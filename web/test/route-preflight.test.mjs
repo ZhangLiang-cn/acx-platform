@@ -25,7 +25,10 @@ test('console health shares route expiration and duplicate semantics',()=>{
  assert.equal(healthStates([p],now).get('a'),'RESPONDED');
  assert.equal(healthStates([p],now+86400000).get('a'),'STALE');
  assert.equal(healthStates([p,p],now).get('a'),'STALE');
- assert.equal(healthStates([{modelId:'a',state:'FAILED'}],now).get('a'),'FAILED');
+ assert.equal(healthStates([{modelId:'a',state:'FAILED',testedAt:p.testedAt}],now).get('a'),'FAILED');
+ assert.equal(healthStates([{modelId:'a',state:'FAILED',testedAt:p.testedAt}],now+86400000).get('a'),'STALE');
+ assert.equal(healthStates([{modelId:'a',state:'FAILED'}],now).get('a'),'STALE');
+ assert.equal(healthStates([{modelId:'a',state:'FAILED',testedAt:new Date(now+1000).toISOString()}],now).get('a'),'STALE');
  assert.equal(healthStates([{modelId:'a',state:'UNTESTED'}],now).get('a'),'UNTESTED');
 });
 
