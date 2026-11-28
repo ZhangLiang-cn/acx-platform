@@ -114,4 +114,15 @@ class ModelGatewayTest {
         assertNull(received.get());
         assertEquals("391",gateway.generateForModelName("local","fixture-model",messages,32).content());
     }
+    @Test void runtimeLimitsReflectConfiguration(){
+        var custom=new ModelGateway("","","","","","",4,12,90);
+        assertEquals(new ModelGateway.RuntimeLimits(4,0,12,90),custom.runtimeLimits());
+        assertEquals(new ModelGateway.RuntimeLimits(2,0,8,40),gateway.runtimeLimits());
+    }
+    @Test void rejectsInvalidRuntimeLimits(){
+        assertThrows(IllegalArgumentException.class,()->new ModelGateway("","","","","","",0,8,40));
+        assertThrows(IllegalArgumentException.class,()->new ModelGateway("","","","","","",33,8,40));
+        assertThrows(IllegalArgumentException.class,()->new ModelGateway("","","","","","",2,61,40));
+        assertThrows(IllegalArgumentException.class,()->new ModelGateway("","","","","","",2,8,241));
+    }
 }
