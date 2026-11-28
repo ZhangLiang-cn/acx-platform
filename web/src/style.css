@@ -641,3 +641,32 @@ input,textarea,select{border-radius:9px}
 .budget-result>strong{font-size:24px;font-weight:700;line-height:1.3;font-variant-numeric:tabular-nums;white-space:nowrap;color:#244b7c}
 .budget-result>span{flex:1;min-width:0}
 @media(max-width:480px){.adaptive-budget-toggle.budget-result{align-items:flex-start;flex-direction:column;padding:14px;gap:8px}.budget-result>strong{font-size:22px}}
+
+/* Workspace viewport and keyboard usability: preserve existing component semantics. */
+@media(min-width:801px){
+ .sidebar{height:100vh;height:100dvh;overflow-y:auto;overscroll-behavior-y:contain;scrollbar-width:thin}
+ .sidebar>button,.brand,.sidebar-foot{flex-shrink:0}
+}
+@media(min-width:801px) and (max-height:740px){
+ .sidebar{padding-top:16px;padding-bottom:12px}
+ .brand{margin-bottom:18px}
+ .sidebar>button{min-height:40px;padding-top:8px;padding-bottom:8px}
+}
+main{isolation:isolate}
+.panel,.metrics article{min-width:0}
+.section-head>div:first-child{min-width:0;overflow-wrap:anywhere}
+.table-wrap{border-radius:8px;scrollbar-gutter:stable}
+.table-wrap th{font-weight:650}
+.table-wrap td:focus-within{background:#edf3fc}
+input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{max-width:100%}
+@media(max-width:600px){
+ h1{font-size:clamp(22px,6vw,28px)}
+ .panel{padding:16px}
+ .header-actions,.section-head,.actions{min-width:0}
+ .header-actions button,.section-head button{max-width:100%;white-space:normal}
+}
+@media(forced-colors:active){
+ .sidebar>button.active{border:2px solid Highlight}
+ .primary,.secondary,.switch{border:1px solid ButtonText}
+ .switch.enabled{outline:2px solid Highlight}
+}
