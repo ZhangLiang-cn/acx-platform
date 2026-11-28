@@ -53,4 +53,42 @@ public class EvaluationBatchService {
         if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"评测批次不存在");
         return Map.of("batch",rows.getFirst(),"items",jdbc.queryForList("SELECT * FROM acx_eval_batch_items WHERE batch_id=? ORDER BY item_no",id));
     }
+    public void start(UUID id){
+        if(jdbc.update("UPDATE acx_eval_batches SET state='READY',updated_at=now() WHERE id=? AND state IN ('DRAFT','PAUSED') AND EXISTS (SELECT 1 FROM acx_eval_batch_items WHERE batch_id=? AND state='PENDING')",id,id)==0)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"批次不存在或当前不可启动");
+    }
+    public void pause(UUID id){
+        if(jdbc.update("UPDATE acx_eval_batches SET state='PAUSED',updated_at=now() WHERE id=? AND state IN ('READY','RUNNING')",id)==0)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"批次当前不可暂停");
+    }
+    public record Claim(UUID batchId,int itemNo,String modelId,String modelName,int budget,String question,String expected){}
+    public Claim claim(){
+        return transactions.execute(status->{
+            var batches=jdbc.queryForList("""
+                SELECT * FROM acx_eval_batches b WHERE state='READY'
+                AND EXISTS (SELECT 1 FROM acx_eval_batch_items i WHERE i.batch_id=b.id AND i.state='PENDING')
+                AND NOT EXISTS (SELECT 1 FROM acx_eval_batch_items i WHERE i.batch_id=b.id AND i.state='RUNNING')
+                ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED
+                """);
+            if(batches.isEmpty())return null;
+            var b=batches.getFirst();UUID id=(UUID)b.get("id");
+            var i=jdbc.queryForList("SELECT * FROM acx_eval_batch_items WHERE batch_id=? AND state='PENDING' ORDER BY item_no LIMIT 1",id).getFirst();
+            int no=((Number)i.get("item_no")).intValue();
+            jdbc.update("UPDATE acx_eval_batches SET state='RUNNING',updated_at=now() WHERE id=?",id);
+            jdbc.update("UPDATE acx_eval_batch_items SET state='RUNNING' WHERE batch_id=? AND item_no=?",id,no);
+            return new Claim(id,no,(String)b.get("model_id"),(String)b.get("model_name"),((Number)b.get("max_output_tokens")).intValue(),(String)i.get("question"),(String)i.get("expected"));
+        });
+    }
+    public void finish(Claim c,UUID runId,String error){
+        transactions.executeWithoutResult(status->{
+            jdbc.queryForList("SELECT id FROM acx_eval_batches WHERE id=? FOR UPDATE",c.batchId());
+            if(jdbc.update("UPDATE acx_eval_batch_items SET state=?,run_id=?,error=? WHERE batch_id=? AND item_no=? AND state='RUNNING'",error==null?"DONE":"FAILED",runId,error,c.batchId(),c.itemNo())==0)return;
+            jdbc.update("""
+                UPDATE acx_eval_batches b SET updated_at=now(),state=CASE
+                  WHEN EXISTS (SELECT 1 FROM acx_eval_batch_items i WHERE i.batch_id=b.id AND i.state='FAILED') THEN 'FAILED'
+                  WHEN NOT EXISTS (SELECT 1 FROM acx_eval_batch_items i WHERE i.batch_id=b.id AND i.state='PENDING') THEN 'COMPLETED'
+                  WHEN b.state='PAUSED' THEN 'PAUSED' ELSE 'READY' END WHERE b.id=?
+                """,c.batchId());
+        });
+    }
 }
