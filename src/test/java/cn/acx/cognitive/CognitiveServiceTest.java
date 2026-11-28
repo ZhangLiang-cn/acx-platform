@@ -11,6 +11,16 @@ import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
 
 class CognitiveServiceTest {
+    @Test void auditsSourceLabelsWithoutClaimingFactualVerification(){
+        var refs=List.of(new CognitiveService.Reference("S1",UUID.randomUUID(),"KNOWLEDGE","a","source",0),new CognitiveService.Reference("S2",UUID.randomUUID(),"MEMORY","b","source",1));
+        var result=CognitiveService.auditCitations("Claim [S1], repeat [S1], unknown [S9]",refs);
+        assertEquals(List.of("S1"),result.recognized());
+        assertEquals(List.of("S9"),result.unknown());
+        assertEquals(List.of("S2"),result.unused());
+        assertEquals(List.of("S1","S2"),CognitiveService.auditCitations(null,refs).unused());
+        assertEquals(List.of("S1"),CognitiveService.auditCitations("[S1]",List.of()).unknown());
+    }
+
     @Test void includesActualRetrievedSourceOnlyWhenRequested(){
         var gateway=mock(ModelGateway.class);
         var skills=mock(SkillRegistry.class);
