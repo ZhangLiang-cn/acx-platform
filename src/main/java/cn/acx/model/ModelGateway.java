@@ -58,7 +58,7 @@ public class ModelGateway {
     public List<ModelView> list() {
         return models.values().stream().map(m -> new ModelView(m.id,m.name,m.type,"CONFIGURED")).toList();
     }
-    Object configurationIdentity(String id){return models.get(id);}
+    public Object configurationIdentity(String id){return models.get(id);}
     public String modelName(String id) { return require(id).name; }
     private Model require(String id) {
         Model m=models.get(id);
@@ -70,6 +70,11 @@ public class ModelGateway {
     }
     public Answer generate(String id,List<Map<String,String>> messages,int maxTokens) {
         return generate(require(id),messages,maxTokens);
+    }
+    public Answer generateForConfiguration(String id,Object identity,List<Map<String,String>> messages,int maxTokens) {
+        Model m=require(id);
+        if(m!=identity)throw new ResponseStatusException(HttpStatus.CONFLICT,"评测模型配置已变化，请重新开始实验");
+        return generate(m,messages,maxTokens);
     }
     public Answer generateForModelName(String id,String expectedName,List<Map<String,String>> messages,int maxTokens) {
         Model m=require(id);
