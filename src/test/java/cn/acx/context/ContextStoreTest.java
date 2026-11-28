@@ -40,4 +40,12 @@ class ContextStoreTest {
         hits.add(distinct);hits.add(memory);
         assertEquals(java.util.List.of(hits.getFirst(),distinct,memory),ContextStore.diversify(hits));
     }
+    @Test void retrievalPreservesWhitespaceSensitiveChunks(){
+        var first=new ContextStore.Hit(java.util.UUID.randomUUID(),"KNOWLEDGE","code","manual",0,"    run()",3);
+        var second=new ContextStore.Hit(java.util.UUID.randomUUID(),"KNOWLEDGE","code","manual",0,"run()",2);
+        var duplicate=new ContextStore.Hit(java.util.UUID.randomUUID(),"KNOWLEDGE","copy","manual",0,"    run()",1);
+        var result=ContextStore.diversifyDetailed(java.util.List.of(first,second,duplicate));
+        assertEquals(java.util.List.of(first,second),result.hits());
+        assertEquals(1,result.duplicatesSkipped());
+    }
 }
