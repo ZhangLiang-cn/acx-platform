@@ -17,3 +17,9 @@ test('normal finish and call counts are separate from text presence',()=>{
  const s=summarizeInference([{request:{model:'m',mode:'direct'},response:{content:'ok',finishReason:'stop'}},{request:{model:'m',mode:'enhanced'},response:{content:'partial',finishReason:'length',calls:2}},{request:{model:'m',mode:'enhanced'},response:{content:'x'}}]);
  assert.equal(s.output,3);assert.equal(s.complete,1);assert.equal(s.calls,3);assert.equal(s.knownCalls,2);
 });
+
+test('call fallback uses the corresponding request even when response objects are shared',()=>{
+ const response={content:'ok',finishReason:'stop'};
+ const s=summarizeInference([{request:{model:'m',mode:'direct'},response},{request:{model:'m',mode:'enhanced'},response}]);
+ assert.equal(s.knownCalls,1);assert.equal(s.calls,1);
+});
