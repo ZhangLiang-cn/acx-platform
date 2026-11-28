@@ -298,3 +298,14 @@ input,textarea,select{border-radius:9px}
 .model-row-actions .model-probe-action:hover:not(:disabled){background:#dfeafa;border-color:#8faed7}
 @media(max-width:1050px){.model .model-row-actions{max-width:100%;width:100%;justify-content:flex-start}}
 @media(max-width:460px){.model .model-row-actions>button{flex:1 1 calc(33.33% - 7px)}}
+
+
+/* Answer integrity: prioritize actionable evidence warnings before reading the output. */
+.answer-integrity-warning{display:grid;gap:8px;margin:16px 0;padding:15px 17px;border:1px solid #ebc5b8;border-left:4px solid #ad5137;border-radius:10px;background:#fff7f3;color:#823b2c;overflow-wrap:anywhere}
+.answer-integrity-warning b{font-size:15px;font-weight:650}
+.answer-integrity-warning span{font-size:13px;line-height:1.7}
+.answer-integrity-warning a{width:fit-content;color:inherit;font-size:13px;font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.answer-integrity-warning.missing-citations{border-color:#d6e1ef;border-left-color:#668ab8;background:#f4f8fd;color:#395978}
+#answer-citation-audit{scroll-margin-top:24px}
+#answer-citation-audit:target{outline:2px solid #9ab3d5;outline-offset:4px;border-radius:10px}
+@media(max-width:520px){.answer-integrity-warning{padding:12px 14px}}
