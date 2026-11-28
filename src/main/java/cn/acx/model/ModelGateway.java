@@ -27,9 +27,9 @@ public class ModelGateway {
     public record CacheResult(Answer answer,boolean cacheHit,int calls,boolean coalesced) {
         public CacheResult(Answer answer,boolean cacheHit,int calls){this(answer,cacheHit,calls,false);}
     }
-    public record CacheStatus(int entries,int capacity,int ttlSeconds,long hits,long misses,long coalesced,int inFlight,int waiting) {}
+    public record CacheStatus(int entries,int capacity,int ttlSeconds,long hits,long misses,long coalesced,int inFlight,int waiting,long waitFailed,long queueRejected) {}
     private final Map<CacheKey,CacheEntry> directCache=new LinkedHashMap<>(16,0.75f,true);
-    private long cacheHits,cacheMisses,cacheCoalesced;
+    private long cacheHits,cacheMisses,cacheCoalesced,cacheWaitFailed,cacheQueueRejected;
     private static final int MAX_CACHE_WAITERS=32;
     private int cacheWaiters;
     private record FlightKey(CacheKey key,long generation) {}
@@ -116,7 +116,7 @@ public class ModelGateway {
         return Map.of("role",role,"content",content);
     }
     private void expireCache(long now){directCache.values().removeIf(v->now-v.created>=CACHE_TTL_NANOS);}
-    public CacheStatus cacheStatus(){synchronized(directCache){expireCache(System.nanoTime());return new CacheStatus(directCache.size(),CACHE_LIMIT,300,cacheHits,cacheMisses,cacheCoalesced,cacheFlights.size(),cacheWaiters);}}
+    public CacheStatus cacheStatus(){synchronized(directCache){expireCache(System.nanoTime());return new CacheStatus(directCache.size(),CACHE_LIMIT,300,cacheHits,cacheMisses,cacheCoalesced,cacheFlights.size(),cacheWaiters,cacheWaitFailed,cacheQueueRejected);}}
     public void clearCache(){synchronized(directCache){directCache.clear();cacheGeneration++;}}
     private long cacheGeneration;
     public CacheResult generateDirectCached(String id,String prompt,int maxTokens){
@@ -131,23 +131,23 @@ public class ModelGateway {
             if(hit!=null){cacheHits++;return new CacheResult(new Answer(hit.content,0L,0L,0L,"stop",0),true,0);}
             flightKey=new FlightKey(key,generation);flight=cacheFlights.get(flightKey);leader=flight==null;
             if(leader){
-                if(cacheFlights.size()>=32)throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"缓存执行队列已满");
+                if(cacheFlights.size()>=32){cacheQueueRejected++;throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"缓存执行队列已满");}
                 cacheMisses++;flight=new java.util.concurrent.CompletableFuture<>();cacheFlights.put(flightKey,flight);
             }else{
-                if(cacheWaiters>=MAX_CACHE_WAITERS)throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"缓存等待队列已满");
+                if(cacheWaiters>=MAX_CACHE_WAITERS){cacheQueueRejected++;throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"缓存等待队列已满");}
                 cacheWaiters++;
             }
         }
         if(!leader){
-            long started=System.nanoTime();
+            long started=System.nanoTime();boolean returned=false;
             try{
                 Answer shared=flight.get(connectTimeoutSeconds+readTimeoutSeconds+5L,java.util.concurrent.TimeUnit.SECONDS);
-                synchronized(directCache){cacheCoalesced++;}
+                synchronized(directCache){cacheCoalesced++;}returned=true;
                 return new CacheResult(new Answer(shared.content,0L,0L,0L,shared.finishReason,(System.nanoTime()-started)/1_000_000),false,0,true);
             }catch(java.util.concurrent.TimeoutException e){throw new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT,"合并请求等待超时，原请求可能仍在运行");}
             catch(InterruptedException e){Thread.currentThread().interrupt();throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"合并请求等待已中断");}
             catch(java.util.concurrent.ExecutionException e){if(e.getCause() instanceof ResponseStatusException status)throw status;throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"合并请求执行失败");}
-            finally{synchronized(directCache){cacheWaiters--;}}
+            finally{synchronized(directCache){cacheWaiters--;if(!returned)cacheWaitFailed++;}}
         }
         try{
         Answer answer=generate(model,List.of(message("user",prompt)),maxTokens);
