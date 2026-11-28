@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {createStreamDecoder} from './stream-decoder.mjs'
 import {inferenceBudget,inferenceBlockReason as validateInference} from './inference-preflight.mjs'
 import {routePreflight,healthStates} from './route-preflight.mjs'
 import {summarizeInference} from './inference-stats.mjs'
@@ -407,23 +408,10 @@ async function streamChat(body:object,controller:AbortController):Promise<Chat>{
  try{
   const response=await fetch('/api/v1/chat/stream',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/x-ndjson','X-ACX-Key':key.value},body:JSON.stringify(body),cache:'no-store',signal:controller.signal})
   if(!response.ok||!response.body||!response.headers.get('content-type')?.includes('application/x-ndjson'))throw Error('流式接口不可用或请求被拒绝（HTTP '+response.status+'）')
-  reader=response.body.getReader();const decoder=new TextDecoder('utf-8',{fatal:true});let buffer='',total=0;let result:Chat|undefined
-  const consume=(line:string)=>{
-   if(!line.trim())return
-   if(result)throw Error('流式结束后收到额外数据')
-   const event=JSON.parse(line)
-   if(event.type==='delta'&&typeof event.text==='string'){
-    if(streamText.value.length+event.text.length>131072)throw Error('流式文本超过安全容量')
-    streamText.value+=event.text;streamState.value='receiving'
-   }else if(event.type==='done'&&event.result&&typeof event.result.content==='string'&&event.result.content===streamText.value&&typeof event.result.finishReason==='string'&&Number.isFinite(event.result.latencyMs)){
-    result={...event.result,streamed:true,calls:1}
-   }else if(event.type==='error')throw Error(typeof event.message==='string'?event.message:'服务端流式推理失败')
-   else throw Error('无法识别的流式协议事件')
-  }
-  for(;;){const chunk=await reader.read();if(chunk.done)break;total+=chunk.value.byteLength;if(total>4194304)throw Error('流式响应超过安全容量');buffer+=decoder.decode(chunk.value,{stream:true});let i:number;while((i=buffer.indexOf('\n'))>=0){consume(buffer.slice(0,i));buffer=buffer.slice(i+1)}if(buffer.length>262144)throw Error('流式事件超过安全容量')}
-  buffer+=decoder.decode();if(buffer.trim())throw Error('流式末尾事件不完整')
-  if(!result)throw Error('未收到完整结束事件')
-  return result
+  reader=response.body.getReader()
+  const decoder=createStreamDecoder((text:string)=>{streamText.value+=text;streamState.value='receiving'})
+  for(;;){const chunk=await reader.read();if(chunk.done)break;decoder.push(chunk.value)}
+  return decoder.finish() as Chat
  }catch(e){inferenceUncertain.value=true;streamState.value='incomplete';throw Error(controller.signal.aborted?'已停止等待；部分文本不代表完整结果，供应商可能仍在执行。':e instanceof Error?e.message:'流式请求失败')}
  finally{window.clearTimeout(timeout);if(reader){try{await reader.cancel()}catch{}reader.releaseLock()}}
 }
