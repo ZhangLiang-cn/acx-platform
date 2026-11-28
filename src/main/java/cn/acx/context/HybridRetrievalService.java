@@ -13,9 +13,10 @@ public class HybridRetrievalService {
     public HybridRetrievalService(ContextStore context,VectorStore vectors,EmbeddingGateway gateway){
         this.context=context;this.vectors=vectors;this.gateway=gateway;
     }
-    public record Match(ContextStore.Hit hit,Integer lexicalRank,Integer semanticRank,Double cosine,double fusionScore){}
+    public record Match(ContextStore.Hit hit,Integer lexicalRank,Integer semanticRank,Double cosine,double fusionScore,Integer originalRank,Double rerankScore){public Match(ContextStore.Hit hit,Integer lexicalRank,Integer semanticRank,Double cosine,double fusionScore){this(hit,lexicalRank,semanticRank,cosine,fusionScore,null,null);}}
     public record Result(List<Match> hits,int lexicalCandidates,int semanticCandidates,int indexedCandidates,long elapsedMs,String method){}
-    public Result search(String query,boolean knowledge,boolean memory,boolean consent){
+    public Result search(String query,boolean knowledge,boolean memory,boolean consent){return search(query,knowledge,memory,consent,false);}
+    public Result search(String query,boolean knowledge,boolean memory,boolean consent,boolean rerank){
         EvaluationService.validate(query,16000,"检索问题");
         if(!knowledge&&!memory)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"请选择检索范围");
         if(!consent)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"混合检索需要确认发送查询文本至向量服务");
@@ -46,7 +47,21 @@ public class HybridRetrievalService {
             ranked.add(scored);
             metadata.put(rank.key(),new Match(scored,lexRanks.get(rank.key()),semRanks.get(rank.key()),cosines.get(rank.key()),rank.score()));
         }
-        return new Result(ContextStore.diversify(ranked).stream().map(h->metadata.get(key(h))).toList(),lexical.size(),semantic.size(),indexed.size(),(System.nanoTime()-started)/1_000_000,"BM25_EMBEDDING_RRF");
+        if(rerank){
+            var candidates=ranked.stream().map(h->{
+                var m=metadata.get(key(h));
+                return new EvidenceReranker.Candidate(key(h),m.fusionScore(),h.matchedTerms(),h.queryTerms(),h.exactPhrase(),m.lexicalRank(),m.semanticRank());
+            }).toList();
+            var reordered=EvidenceReranker.rank(candidates);
+            ranked.clear();
+            for(var row:reordered){
+                var k=row.candidate().key();
+                var m=metadata.get(k);
+                ranked.add(m.hit());
+                metadata.put(k,new Match(m.hit(),m.lexicalRank(),m.semanticRank(),m.cosine(),m.fusionScore(),row.originalRank(),row.score()));
+            }
+        }
+        return new Result(ContextStore.diversify(ranked).stream().map(h->metadata.get(key(h))).toList(),lexical.size(),semantic.size(),indexed.size(),(System.nanoTime()-started)/1_000_000,rerank?"BM25_EMBEDDING_RRF_RERANK":"BM25_EMBEDDING_RRF");
     }
     private static RankFusion.Key key(ContextStore.Hit hit){return new RankFusion.Key(hit.id(),hit.chunk());}
 }
