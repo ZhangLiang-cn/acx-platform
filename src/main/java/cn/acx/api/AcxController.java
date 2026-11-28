@@ -1,5 +1,6 @@
 package cn.acx.api;
 import cn.acx.model.ModelGateway;
+import cn.acx.model.ModelHealthService;
 import cn.acx.evaluation.EvaluationService;
 import java.util.*;
 import org.springframework.http.HttpStatus;
@@ -10,13 +11,14 @@ import org.springframework.web.server.ResponseStatusException;
 public class AcxController {
     private final ModelGateway gateway;
     private final EvaluationService evaluations;
-    public AcxController(ModelGateway gateway,EvaluationService evaluations) {this.gateway=gateway;this.evaluations=evaluations;}
+    private final ModelHealthService health;
+    public AcxController(ModelGateway gateway,EvaluationService evaluations,ModelHealthService health) {this.gateway=gateway;this.evaluations=evaluations;this.health=health;}
     public record Chat(String modelId,String message) {}
     @GetMapping("/api/v1/models") public Object models(){return gateway.list();}
     @PostMapping("/api/v1/models/{id}/probe") public Object probe(@PathVariable String id){
-        var answer=gateway.generate(id,List.of(ModelGateway.message("user","Reply with OK.")),32);
-        return Map.of("state","RESPONDED","latencyMs",answer.latencyMs(),"content",answer.content());
+        return health.probe(id);
     }
+    @GetMapping("/api/v1/model-profiles") public Object profiles(){return health.profiles();}
     @PostMapping("/api/v1/chat") public Object chat(@RequestBody Chat request){
         EvaluationService.validate(request.message(),16000,"消息");
         return gateway.generate(request.modelId(),List.of(ModelGateway.message("user",request.message())),1024);
