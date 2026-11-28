@@ -81,7 +81,14 @@ public class CognitiveService {
         if((r.useKnowledge()||r.useMemory())&&!r.contextSharingConfirmed())throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"使用知识或记忆前必须明确确认资料共享");
         long started=System.nanoTime();
         String retrieval=r.retrievalStrategy()==null?"LOCAL":r.retrievalStrategy();
-        if(!Set.of("LOCAL","HYBRID","HYBRID_RERANK").contains(retrieval))throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"未知检索策略");
+        if(!Set.of("LOCAL","HYBRID","HYBRID_RERANK","AUTO").contains(retrieval))throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"未知检索策略");
+        cn.acx.context.AdaptiveRetrieval.Decision retrievalDecision=null;
+        if("AUTO".equals(retrieval)){
+            if(!(r.useKnowledge()||r.useMemory()))throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"自适应检索须选择资料范围");
+            if(hybrid==null)throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE,"自适应检索服务不可用");
+            retrievalDecision=hybrid.decide(r.message(),r.useKnowledge(),r.useMemory(),r.embeddingConsent());
+            retrieval=retrievalDecision.strategy();
+        }
         boolean rerankRequested="HYBRID_RERANK".equals(retrieval);
         boolean hybridRequested="HYBRID".equals(retrieval)||rerankRequested;
         if(hybridRequested&&(!(r.useKnowledge()||r.useMemory())||!r.embeddingConsent()))throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"混合检索须选择资料范围并单独确认向量查询授权");
@@ -174,6 +181,7 @@ public class CognitiveService {
         int calls=1;
         int chars=messages.stream().mapToInt(m->m.get("content").length()).sum();
         var stages=new ArrayList<>(List.of("任务输入校验","启用技能检索","资料检索："+refs.size()+" 个片段","有限上下文组装",firstCallFailed?"首次供应商调用异常（用量未知）":"模型调用完成"));
+        if(retrievalDecision!=null)stages.add("自适应检索："+retrievalDecision.strategy()+" · "+retrievalDecision.reason());
         if(hybridResult!=null)stages.add("混合检索 BM25 + Embedding + RRF"+(rerankRequested?" + 本地规则重排序":"")+"：有效向量 "+hybridResult.indexedCandidates()+"，语义候选 "+hybridResult.semanticCandidates()+"，检索耗时 "+hybridResult.elapsedMs()+" ms；额外向量调用 1 次，未计入生成模型调用及 Token 统计");
         else if(hybridRequested)stages.add("上下文预算不足，未执行混合检索，未调用向量模型");
         else if(evidenceEnabled)stages.add("本地 BM25 检索，无向量模型调用");
