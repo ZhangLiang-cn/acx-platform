@@ -22,7 +22,8 @@ export function healthStates(profiles,now=Date.now()){
   if(states.has(p.modelId)){states.set(p.modelId,'STALE');continue}
   const time=typeof p.testedAt==='string'?Date.parse(p.testedAt):NaN;
   const fresh=Number.isFinite(time)&&time<=now&&now-time<86400000;
-  states.set(p.modelId,p.state==='RESPONDED'?(fresh?'RESPONDED':'STALE'):p.state==='FAILED'?'FAILED':p.state==='STALE'?'STALE':p.state==='UNTESTED'?'UNTESTED':'STALE');
+  const validLatency=typeof p.latencyMs==='number'&&Number.isFinite(p.latencyMs)&&p.latencyMs>=0;
+  states.set(p.modelId,p.state==='RESPONDED'?(fresh&&validLatency?'RESPONDED':'STALE'):p.state==='FAILED'?'FAILED':p.state==='STALE'?'STALE':p.state==='UNTESTED'?'UNTESTED':'STALE');
  }
  return states;
 }
