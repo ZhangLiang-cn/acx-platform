@@ -13,3 +13,5 @@ test('missing sharing consent',()=>assert.match(inferenceBlockReason({...ready,r
 test('oversize prompt',()=>assert.match(inferenceBlockReason({...ready,prompt:'a'.repeat(16001)}),/超过/));
 test('unregistered model',()=>assert.match(inferenceBlockReason({...ready,registered:false}),/注册/));
 test('automatic route unavailable',()=>assert.match(inferenceBlockReason({...ready,automatic:true,routeBlocked:true}),/候选/));
+
+test('unknown inference modes are rejected even with valid token budgets',()=>{for(const mode of ['unknown','',null,undefined]){const r=inferenceBudget({...base,mode});assert.equal(r.valid,false);assert.equal(r.maxOutput,null)}});
