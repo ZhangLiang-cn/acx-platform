@@ -1,9 +1,10 @@
 // Client-side preliminary eligibility only; the server remains authoritative.
 export function routePreflight(models, profiles, prices, capabilities, strategy, currency, now=Date.now()) {
- const validPrice=p=>p?.currency===currency&&[p.inputRate,p.outputRate].every(v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1000000);
+ const validPrice=p=>p!=null&&p.currency===currency&&[p.inputRate,p.outputRate].every(v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1000000);
  const validCapability=c=>['LIGHT','STANDARD','ADVANCED'].includes(c?.tier);
  const health=healthStates(profiles,now);
  const candidates=[],excluded={health:0,local:0,price:0,capability:0};
+ if(!['LOCAL_FIRST','LOCAL_ONLY','LOW_LATENCY','LOW_COST','CAPABILITY'].includes(strategy))return {candidates,excluded,invalidStrategy:true};
  for(const m of models){
   if(health.get(m.id)!=='RESPONDED'){excluded.health++;continue}
   if(strategy==='LOCAL_ONLY'&&m.type!=='LOCAL'){excluded.local++;continue}
