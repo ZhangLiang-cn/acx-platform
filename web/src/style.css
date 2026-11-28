@@ -451,3 +451,15 @@ input,textarea,select{border-radius:9px}
 .archive-usage{display:flex;flex-wrap:wrap;gap:12px;font-size:13px;color:#475569}
 .archive-usage span{padding:7px 12px;background:#f1f5f9;border-radius:6px}
 @media(max-width:600px){.archive-row{gap:4px}.archive-open{padding:9px}.archive-detail .output{max-height:320px}.archive-panel .section-head{flex-wrap:wrap}}
+
+/* Archive search toolbar: consistent field sizing and clear filter feedback. */
+.archive-panel .archive-filters{display:grid;grid-template-columns:minmax(180px,2fr) minmax(120px,1fr) minmax(160px,1.5fr) auto;align-items:end;gap:12px;padding:16px;margin:16px 0;background:#f8fafc;border:1px solid #e1e7ef;border-radius:10px}
+.archive-filters label{display:grid;gap:7px;min-width:0;font-size:12px;font-weight:600}
+.archive-filters input,.archive-filters select{width:100%;min-width:0;box-sizing:border-box}
+.archive-filter-actions{display:flex;gap:8px;align-items:center;flex-wrap:nowrap}
+.archive-filter-actions button{white-space:nowrap}
+.archive-count{font-size:13px;line-height:1.65;color:var(--muted,#64748b);overflow-wrap:anywhere;margin:12px 0}
+.archive-open b{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.archive-open:focus-visible,.archive-filter-actions button:focus-visible{outline:2px solid #547cb8;outline-offset:2px}
+@media(max-width:1100px){.archive-panel .archive-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:540px){.archive-panel .archive-filters{grid-template-columns:minmax(0,1fr);padding:12px}.archive-filter-actions button{flex:1}}
