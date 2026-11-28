@@ -184,3 +184,21 @@ CREATE TABLE IF NOT EXISTS acx_context_vectors (
  FOREIGN KEY(item_id,chunk_index) REFERENCES acx_context_chunks(item_id,chunk_index) ON DELETE CASCADE
 );
 CREATE INDEX IF NOT EXISTS acx_context_vectors_model_idx ON acx_context_vectors(model_fingerprint,dimensions);
+
+-- Retrieval benchmark snapshots. No credentials or document body are stored.
+CREATE TABLE IF NOT EXISTS acx_retrieval_evaluations (
+    id UUID PRIMARY KEY,
+    query_text TEXT NOT NULL,
+    knowledge BOOLEAN NOT NULL,
+    memory BOOLEAN NOT NULL,
+    compare_hybrid BOOLEAN NOT NULL,
+    relevance_labels JSONB NOT NULL,
+    result_json JSONB NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CHECK (char_length(query_text) BETWEEN 1 AND 16000),
+    CHECK (knowledge OR memory),
+    CHECK (jsonb_typeof(relevance_labels) = 'array'),
+    CHECK (jsonb_typeof(result_json) = 'object')
+);
+CREATE INDEX IF NOT EXISTS acx_retrieval_evaluations_created_idx
+    ON acx_retrieval_evaluations (created_at DESC, id DESC);
