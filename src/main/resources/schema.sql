@@ -134,6 +134,8 @@ CREATE TABLE IF NOT EXISTS acx_eval_batch_items (
  error TEXT,
  PRIMARY KEY(batch_id,item_no)
 );
+ALTER TABLE acx_eval_batch_items ADD COLUMN IF NOT EXISTS lease_until TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS acx_eval_batch_items_lease_idx ON acx_eval_batch_items(lease_until) WHERE state='RUNNING';
 CREATE INDEX IF NOT EXISTS acx_eval_batches_state_idx ON acx_eval_batches(state,created_at);
 
 -- Explicit administrator-entered prices per million tokens; no implicit free tier.
