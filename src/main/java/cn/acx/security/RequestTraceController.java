@@ -77,4 +77,13 @@ public class RequestTraceController {
             GROUP BY operation ORDER BY total DESC, operation
             """, window);
     }
+    @GetMapping("/lookup")
+    public List<Map<String,Object>> lookup(@RequestParam UUID id) {
+        return jdbc.queryForList("""
+            SELECT request_id,client_request_id,operation,state,http_status,elapsed_ms,started_at,finished_at
+            FROM acx_request_traces
+            WHERE request_id=? OR client_request_id=?
+            ORDER BY started_at DESC,request_id DESC LIMIT 200
+            """, id, id);
+    }
 }
