@@ -17,6 +17,10 @@ public class RetrievalEvaluationController {
     public RetrievalEvaluationService.Result run(@RequestBody RetrievalEvaluationService.Request input){
         return evaluations.evaluate(input);
     }
+    @PostMapping("/batch")
+    public RetrievalEvaluationService.BatchResult batch(@RequestBody RetrievalEvaluationService.BatchRequest input){
+        return evaluations.evaluateBatch(input);
+    }
     public record SavedRun(UUID id,RetrievalEvaluationService.Result result){}
     @PostMapping("/run-and-save")
     public SavedRun runAndSave(@RequestBody RetrievalEvaluationService.Request input){
