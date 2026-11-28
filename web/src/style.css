@@ -900,3 +900,9 @@ pre,code{overflow-wrap:anywhere}
 .citation-retention>span{color:#7890ac}
 .citation-comparison .citation-retention-warning{padding:10px 12px;background:#fffbf3;border:1px solid #eadbbd;border-left:3px solid #b58a43;border-radius:8px;color:#725623;line-height:1.65}
 @media(max-width:480px){.citation-retention{gap:8px;padding:10px}.citation-retention strong{font-size:18px}}
+
+/* Evaluation completion status: separate protocol integrity from answer mismatch. */
+.results article .evaluation-completion-note{margin:9px 0 0;padding:8px 10px;border-radius:6px;background:#fff7e9;color:#765522;font-size:12px;line-height:1.65;overflow-wrap:anywhere}
+.results article .error{overflow-wrap:anywhere}
+.results article .request-snapshot pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:280px;overflow:auto;line-height:1.7}
+@media(max-width:480px){.results article .evaluation-completion-note{padding:7px 8px}}
