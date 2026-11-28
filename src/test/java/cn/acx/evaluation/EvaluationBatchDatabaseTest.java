@@ -1,0 +1,65 @@
+package cn.acx.evaluation;
+
+import cn.acx.model.ModelGateway;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+
+@EnabledIfEnvironmentVariable(named="ACX_TEST_DB_URL",matches=".+")
+class EvaluationBatchDatabaseTest {
+    static JdbcTemplate jdbc;
+    static TransactionTemplate tx;
+    @BeforeAll static void setup(){
+        var ds=new DriverManagerDataSource(System.getenv("ACX_TEST_DB_URL"),System.getenv("ACX_TEST_DB_USER"),System.getenv("ACX_TEST_DB_PASSWORD"));
+        new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(ds);
+        jdbc=new JdbcTemplate(ds);
+        tx=new TransactionTemplate(new DataSourceTransactionManager(ds));
+    }
+    private EvaluationBatchService service(){
+        var model=mock(ModelGateway.class);
+        when(model.modelName("fixture")).thenReturn("test-model");
+        return new EvaluationBatchService(jdbc,model,tx);
+    }
+    private UUID create(EvaluationBatchService s){
+        return s.create(new EvaluationBatchService.Create("cancel fixture","fixture",128,List.of(new EvaluationBatchService.Item("1+1","2"),new EvaluationBatchService.Item("2+2","4"))));
+    }
+    private String state(UUID id){
+        return jdbc.queryForObject("SELECT state FROM acx_eval_batches WHERE id=?",String.class,id);
+    }
+    @Test void cancelledDraftCannotStart(){
+        var s=service();var id=create(s);
+        try{
+            s.cancel(id);
+            assertEquals("CANCELLED",state(id));
+            assertThrows(ResponseStatusException.class,()->s.start(id));
+            assertThrows(ResponseStatusException.class,()->s.cancel(id));
+            assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM acx_eval_batch_items WHERE batch_id=? AND state='PENDING'",Integer.class,id));
+        }finally{jdbc.update("DELETE FROM acx_eval_batches WHERE id=?",id);}
+    }
+    @Test void pauseThenCancelPreservesCompletedCheckpoint(){
+        var s=service();var id=create(s);
+        try{
+            s.start(id);var claim=s.claim();
+            assertNotNull(claim);assertEquals(id,claim.batchId());
+            s.pause(id);
+            assertThrows(ResponseStatusException.class,()->s.cancel(id));
+            s.finish(claim,null,null);
+            assertEquals("PAUSED",state(id));
+            s.cancel(id);
+            assertEquals("CANCELLED",state(id));
+            assertEquals("DONE",jdbc.queryForObject("SELECT state FROM acx_eval_batch_items WHERE batch_id=? AND item_no=1",String.class,id));
+            assertEquals("PENDING",jdbc.queryForObject("SELECT state FROM acx_eval_batch_items WHERE batch_id=? AND item_no=2",String.class,id));
+        }finally{jdbc.update("DELETE FROM acx_eval_batches WHERE id=?",id);}
+    }
+}
