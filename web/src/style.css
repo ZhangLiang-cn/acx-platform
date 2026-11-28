@@ -42,3 +42,21 @@
 
 /* Cognitive review controls */
 .review-control{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:18px 20px;margin:18px 0;background:#f7f9fd;border:1px solid #dce5f2;border-radius:12px}.review-control>div{flex:1;min-width:0}.review-control h3{font-size:15px;color:#263b5b}.review-control p{font-size:13px;line-height:1.65;margin:6px 0 0}.review-control .switch{flex-shrink:0;width:44px;height:26px}.review-control .switch span{width:20px;height:20px}.review-control .switch.enabled span{left:21px}.trace{padding:12px 0;gap:7px}.trace span{border-radius:7px;background:#f4f7fc;border-color:#dce5f2;color:#405b83}.output{padding:20px;background:#fafbfd;border-color:#e2e8f0}@media(max-width:600px){.review-control{padding:14px;gap:12px}.output{padding:12px}}
+
+
+/* Task operations and console polish */
+.task-filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(105px,.7fr);gap:10px;padding:12px 0 16px}
+.task-filters label{margin:0;font-size:12px;color:#52637b;min-width:0}
+.task-filters input,.task-filters select{width:100%;min-height:38px;padding:8px 10px;margin-top:5px}
+.task-filters small{grid-column:1/-1;color:var(--muted);font-size:12px}
+.task-list .info{font-size:13px;line-height:1.6;margin:8px 0}
+.task-item{min-height:64px;padding:12px;border-radius:9px;margin-bottom:4px}
+.task-item.selected{box-shadow:inset 3px 0 var(--accent)}
+.task-detail .task-controls{flex-wrap:wrap}
+.task-events{background:#fff}
+.task-heading .task-metrics>div{background:white}
+.task-heading .task-metrics>div:hover{border-color:#b9cbe6}
+.panel{border-radius:14px}
+button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #83a7e8;outline-offset:2px}
+@media(min-width:1100px){.task-layout{grid-template-columns:minmax(300px,1fr) minmax(0,1.65fr)}}
+@media(max-width:480px){.task-filters{grid-template-columns:1fr}.task-controls button{width:100%}}
