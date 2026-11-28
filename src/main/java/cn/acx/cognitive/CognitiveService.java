@@ -28,7 +28,7 @@ public class CognitiveService {
             this(content,tokens,latencyMs,calls,skills,stages,references,contextChars,selectedModel,reviewStatus,contextBudgetChars,finishReason,auditCitations(content,references),null,null,null,null,List.of(),"DISABLED",null);
         }
     }
-    public record ContextUsage(int userChars,int policyChars,int skillChars,int evidenceChars,int reviewReserveChars,int skippedSkills,int duplicateEvidence,int duplicateEvidenceChars,int skippedEvidenceByBudget) {}
+    public record ContextUsage(int userChars,int policyChars,int skillChars,int evidenceChars,int reviewReserveChars,int skippedSkills,int duplicateEvidence,int duplicateEvidenceChars,int skippedEvidenceByBudget,int overlapEvidenceChars) {}
     public record Attempt(String modelId,Long promptTokens,Long completionTokens,Long tokens,String outcome) {}
     public record CitationAudit(List<String> recognized,List<String> unknown,List<String> unused) {}
     static CitationAudit auditCitations(String output,List<Reference> references){
@@ -61,6 +61,14 @@ public class CognitiveService {
         String normalized=java.text.Normalizer.normalize(text,java.text.Normalizer.Form.NFC);
         return kind+"\u0000"+(structured?normalized:normalized.replaceAll("(?U)\\s+"," ").strip());
     }
+    // Only the exact configured overlap of consecutive chunks from the same document may be removed.
+    static int adjacentOverlap(ContextStore.Hit previous,ContextStore.Hit current){
+        if(!previous.id().equals(current.id())||!previous.kind().equals(current.kind())||previous.chunk()+1!=current.chunk())return 0;
+        String a=previous.text(),b=current.text();
+        if(a.codePointCount(0,a.length())!=1000||b.codePointCount(0,b.length())<=200)return 0;
+        int start=a.offsetByCodePoints(0,800),end=b.offsetByCodePoints(0,200);
+        return a.substring(start).equals(b.substring(0,end))?end:0;
+    }
     public Response run(Request r){
         EvaluationService.validate(r.message(),16000,"消息");
         if((r.useKnowledge()||r.useMemory())&&!r.contextSharingConfirmed())throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"使用知识或记忆前必须明确确认资料共享");
@@ -80,15 +88,20 @@ public class CognitiveService {
         var refs=new ArrayList<Reference>();
         var evidence=new StringBuilder();
         var acceptedEvidence=new HashSet<String>();
+        var acceptedHits=new ArrayList<ContextStore.Hit>();
+        int overlapEvidenceChars=0;
         int duplicateEvidence=0,duplicateEvidenceChars=0,skippedEvidenceByBudget=0;
         for(var hit:evidenceBudget>0?context.search(r.message(),r.useKnowledge(),r.useMemory()):List.<ContextStore.Hit>of()){
             String identity=evidenceIdentity(hit.kind(),hit.text());
             if(acceptedEvidence.contains(identity)){duplicateEvidence++;duplicateEvidenceChars+=hit.text().length();continue;}
+            int overlap=acceptedHits.stream().mapToInt(previous->adjacentOverlap(previous,hit)).max().orElse(0);
             String label="S"+(refs.size()+1);
-            String entry="\n["+label+"] "+hit.title()+" | 来源: "+hit.source()+" | 类型: "+hit.kind()+" | 片段: "+hit.chunk()+"\n"+hit.text()+"\n";
+            String entry="\n["+label+"] "+hit.title()+" | 来源: "+hit.source()+" | 类型: "+hit.kind()+" | 片段: "+hit.chunk()+"\n"+hit.text().substring(overlap)+"\n";
             if(evidence.length()+entry.length()>evidenceBudget){skippedEvidenceByBudget++;continue;}
             evidence.append(entry);
             acceptedEvidence.add(identity);
+            acceptedHits.add(hit);
+            overlapEvidenceChars+=overlap;
             refs.add(new Reference(label,hit.id(),hit.kind(),hit.title(),hit.source(),hit.chunk()));
         }
         remaining=Math.min(16000,Math.max(0,remaining-evidence.length()-(refs.isEmpty()?0:overhead)));
@@ -138,7 +151,7 @@ public class CognitiveService {
         stages.add("单次输出上限："+outputLimit+" Token");
         stages.add("初次输入："+chars+" / "+MAX_CONTEXT_CHARS+" 字符（非 Token）");
         int evidenceChars=evidence.length()+(refs.isEmpty()?0:overhead);
-        var contextUsage=new ContextUsage(r.message().length(),policy.length(),chars-r.message().length()-policy.length()-evidenceChars,evidenceChars,r.review()?REVIEW_RESERVE_CHARS:0,skippedSkills,duplicateEvidence,duplicateEvidenceChars,skippedEvidenceByBudget);
+        var contextUsage=new ContextUsage(r.message().length(),policy.length(),chars-r.message().length()-policy.length()-evidenceChars,evidenceChars,r.review()?REVIEW_RESERVE_CHARS:0,skippedSkills,duplicateEvidence,duplicateEvidenceChars,skippedEvidenceByBudget,overlapEvidenceChars);
         var attempts=new ArrayList<Attempt>();
         attempts.add(new Attempt(selectedModel,promptTokens,completionTokens,tokens,finishReason));
         String escalationStatus=r.allowEscalation()?"NOT_NEEDED":"DISABLED";
