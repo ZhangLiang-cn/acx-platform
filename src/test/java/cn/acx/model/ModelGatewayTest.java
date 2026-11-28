@@ -208,4 +208,23 @@ class ModelGatewayTest {
         assertFalse(gateway.generateDirectCached("local","test",32).cacheHit());
         assertEquals(0,gateway.cacheStatus().entries());
     }
+    @Test void concurrentIdenticalAuthorizedRequestsShareOneProviderCall() throws Exception {
+        holdResponse=true;
+        var executor=java.util.concurrent.Executors.newFixedThreadPool(2);
+        try{
+            var first=executor.submit(()->gateway.generateDirectCached("local","shared",32));
+            assertTrue(entered.await(5,java.util.concurrent.TimeUnit.SECONDS));
+            var second=executor.submit(()->gateway.generateDirectCached("local","shared",32));
+            long deadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(3);
+            while(gateway.cacheStatus().waiting()==0&&System.nanoTime()<deadline)Thread.sleep(10);
+            assertEquals(1,gateway.cacheStatus().waiting());
+            release.countDown();
+            assertEquals(1,first.get(5,java.util.concurrent.TimeUnit.SECONDS).calls());
+            var follower=second.get(5,java.util.concurrent.TimeUnit.SECONDS);
+            assertTrue(follower.coalesced());assertEquals(0,follower.calls());assertEquals(0L,follower.answer().tokens());
+            assertEquals(1,gateway.runtimeCounters().accepted());
+            assertEquals(1,gateway.cacheStatus().coalesced());
+            assertEquals(0,gateway.cacheStatus().inFlight());
+        }finally{release.countDown();executor.shutdownNow();}
+    }
 }
