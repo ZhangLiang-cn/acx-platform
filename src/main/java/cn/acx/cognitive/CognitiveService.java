@@ -89,7 +89,7 @@ public class CognitiveService {
         String routeStrategy=r.routingStrategy()==null?"LOCAL_FIRST":r.routingStrategy();
         int initialInputEstimate=Math.max(1,messages.stream().mapToInt(m->m.get("content").getBytes(java.nio.charset.StandardCharsets.UTF_8).length+16).sum());
         int routingInputEstimate=r.review()?initialInputEstimate+MAX_CONTEXT_CHARS*4+128:initialInputEstimate;
-        var route=automatic?("LOW_COST".equals(routeStrategy)?health.selectLowestCost(r.routingCurrency(),routingInputEstimate,outputLimit*(r.review()?2:1)):(r.routingStrategy()==null?health.select():health.select(routeStrategy))):null;
+        var route=automatic?("LOW_COST".equals(routeStrategy)?health.selectLowestCost(r.routingCurrency(),routingInputEstimate,outputLimit*(r.review()?2:1)):("CAPABILITY".equals(routeStrategy)?health.selectByCapability(complexity.level()):(r.routingStrategy()==null?health.select():health.select(routeStrategy)))):null;
         String selectedModel=route==null?r.modelId():route.modelId();
         long started=System.nanoTime();
         var answer=gateway.generate(selectedModel,messages,outputLimit);
@@ -101,6 +101,7 @@ public class CognitiveService {
         int chars=messages.stream().mapToInt(m->m.get("content").length()).sum();
         var stages=new ArrayList<>(List.of("任务输入校验","启用技能检索","资料检索："+refs.size()+" 个片段","有限上下文组装","模型调用完成"));
         if(route!=null)stages.add("自动路由："+routeStrategy+" · "+route.modelName()+" · 探测延迟 "+route.latencyMs()+" ms");
+        if(automatic&&"CAPABILITY".equals(routeStrategy))stages.add("能力匹配：任务 "+complexity.level()+"，优先选择满足要求的最低声明等级（非实际能力保证）");
         if(automatic&&"LOW_COST".equals(routeStrategy))stages.add("成本排序："+r.routingCurrency()+" · 输入估算 "+routingInputEstimate+" · 输出预算 "+outputLimit*(r.review()?2:1)+"（字节启发式，非实际 Token 或费用上限）");
         if(skippedSkills>0)stages.add("上下文预算不足，跳过 "+skippedSkills+" 个技能");
         stages.add("单次输出上限："+outputLimit+" Token");
