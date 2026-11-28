@@ -171,3 +171,16 @@ CREATE TABLE IF NOT EXISTS acx_inference_archives (
  latency_ms BIGINT CHECK(latency_ms >= 0)
 );
 CREATE INDEX IF NOT EXISTS acx_inference_archives_created_idx ON acx_inference_archives(created_at DESC,id DESC);
+
+-- One current embedding per chunk; model identity includes an operator-controlled revision.
+CREATE TABLE IF NOT EXISTS acx_context_vectors (
+ item_id UUID NOT NULL,
+ chunk_index INTEGER NOT NULL,
+ model_fingerprint VARCHAR(64) NOT NULL CHECK(char_length(model_fingerprint)=64),
+ dimensions INTEGER NOT NULL CHECK(dimensions BETWEEN 1 AND 4096),
+ embedding BYTEA NOT NULL CHECK(octet_length(embedding)=dimensions*4),
+ indexed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ PRIMARY KEY(item_id,chunk_index),
+ FOREIGN KEY(item_id,chunk_index) REFERENCES acx_context_chunks(item_id,chunk_index) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS acx_context_vectors_model_idx ON acx_context_vectors(model_fingerprint,dimensions);
