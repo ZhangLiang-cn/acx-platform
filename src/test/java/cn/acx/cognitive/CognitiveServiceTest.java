@@ -23,10 +23,28 @@ class CognitiveServiceTest {
         when(health.select()).thenReturn(new ModelHealthService.Profile("local","fixture","LOCAL","RESPONDED",1L,Instant.now(),null));
         when(gateway.generate(eq("local"),anyList(),eq(1024))).thenReturn(new ModelGateway.Answer("answer",10L,8L,2L,"stop",5));
         var service=new CognitiveService(gateway,skills,context,health);
-        var response=service.run(new CognitiveService.Request("acx-auto","project question",List.of(),true,false));
+        var response=service.run(new CognitiveService.Request("acx-auto","project question",List.of(),true,false,false,null,true));
         assertEquals("local",response.selectedModel());
         assertEquals(id,response.references().getFirst().id());
         verify(gateway).generate(eq("local"),argThat(messages->messages.stream().anyMatch(m->m.get("content").contains("known fact"))),eq(1024));
+    }
+    @Test void unconfirmedSharingIsRejectedBeforeRetrievalOrInference(){
+        var gateway=mock(ModelGateway.class);
+        var skills=mock(SkillRegistry.class);
+        var context=mock(ContextStore.class);
+        var health=mock(ModelHealthService.class);
+        var service=new CognitiveService(gateway,skills,context,health);
+        for(var scope:List.of(new boolean[]{true,false},new boolean[]{false,true},new boolean[]{true,true})){
+            var error=assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.run(
+                new CognitiveService.Request("local","question",List.of(),scope[0],scope[1],false,512,false)));
+            assertEquals(400,error.getStatusCode().value());
+        }
+        verifyNoInteractions(gateway,skills,context,health);
+    }
+    @Test void combinedUsageNeverOverflows(){
+        assertEquals(15L,CognitiveService.combineUsage(10L,5L));
+        assertNull(CognitiveService.combineUsage(Long.MAX_VALUE,1L));
+        assertNull(CognitiveService.combineUsage(1L,null));
     }
     @Test void defaultContextOptOutDoesNotReturnSources(){
         var gateway=mock(ModelGateway.class);
