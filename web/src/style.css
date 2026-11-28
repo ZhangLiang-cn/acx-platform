@@ -929,3 +929,10 @@ pre,code{overflow-wrap:anywhere}
 .readiness-pending .readiness-pending-breakdown{display:flex;flex-wrap:wrap;gap:5px 8px;margin-top:9px}
 .readiness-pending-breakdown span{display:inline-block;font-size:11px;line-height:1.5;padding:3px 7px;background:#fff;border:1px solid #e0e6ef;border-radius:5px;color:#526781;font-variant-numeric:tabular-nums}
 @media(max-width:480px){.readiness-pending .readiness-pending-breakdown{gap:4px}}
+
+/* Model-specific probe feedback, including reduced motion preference. */
+.model-probe-action{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:104px}
+.model-probe-action[aria-busy="true"]{background:#eef4fc;border-color:#bacde7;color:#345580;opacity:1;cursor:wait}
+.model-probe-spinner{width:12px;height:12px;border:2px solid #b8cbe4;border-top-color:#345f9c;border-radius:50%;animation:acx-probe-spin .8s linear infinite;flex:none}
+@keyframes acx-probe-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.model-probe-spinner{animation:none}}
