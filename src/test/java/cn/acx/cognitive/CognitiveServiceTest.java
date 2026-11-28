@@ -294,4 +294,21 @@ class CognitiveServiceTest {
         assertTrue(result.contextChars()+usage.reviewReserveChars()<=result.contextBudgetChars());
         verify(gateway).generate(eq("local"),argThat(ms->ms.stream().mapToInt(m->m.get("content").length()).sum()==result.contextChars()),eq(1024));
     }
+    @Test void duplicateEvidenceRetainsFirstRankedSourceWithinKind(){
+        var gateway=mock(ModelGateway.class);
+        var context=mock(ContextStore.class);
+        UUID first=UUID.randomUUID(),second=UUID.randomUUID(),memory=UUID.randomUUID();
+        when(context.search("question",true,true)).thenReturn(List.of(
+            new ContextStore.Hit(first,"KNOWLEDGE","primary","manual",0,"same fact",3.0),
+            new ContextStore.Hit(second,"KNOWLEDGE","duplicate","copy",0,"same fact",2.0),
+            new ContextStore.Hit(memory,"MEMORY","remembered","user",0,"same fact",1.0)));
+        when(gateway.generate(eq("local"),anyList(),eq(1024))).thenReturn(new ModelGateway.Answer("answer [S1] [S2]",10L,8L,2L,"stop",1));
+        var result=new CognitiveService(gateway,mock(SkillRegistry.class),context,mock(ModelHealthService.class))
+            .run(new CognitiveService.Request("local","question",List.of(),true,true,false,1024,true));
+        assertEquals(List.of(first,memory),result.references().stream().map(CognitiveService.Reference::id).toList());
+        assertEquals(1,result.contextUsage().duplicateEvidence());
+        assertEquals(List.of("S1","S2"),result.citationAudit().recognized());
+        assertTrue(result.citationAudit().unknown().isEmpty());
+        verify(gateway).generate(eq("local"),argThat(ms->ms.stream().noneMatch(m->m.get("content").contains("duplicate"))),eq(1024));
+    }
 }
