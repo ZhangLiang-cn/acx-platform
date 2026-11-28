@@ -11,6 +11,33 @@ import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
 
 class CognitiveServiceTest {
+    @Test void reviewReceivesUnknownCitationFeedbackAndReturnsBothSnapshots(){
+        var gateway=mock(ModelGateway.class);
+        var context=mock(ContextStore.class);
+        when(context.search("question",true,false)).thenReturn(List.of(new ContextStore.Hit(UUID.randomUUID(),"KNOWLEDGE","manual","source",0,"known fact",2.0)));
+        when(gateway.generate(eq("local"),anyList(),eq(1024))).thenReturn(
+            new ModelGateway.Answer("draft [S9]",12L,8L,4L,"stop",1),
+            new ModelGateway.Answer("revised [S1]",20L,15L,5L,"stop",2));
+        var result=new CognitiveService(gateway,mock(SkillRegistry.class),context,mock(ModelHealthService.class))
+            .run(new CognitiveService.Request("local","question",List.of(),true,false,true,1024,true));
+        assertEquals(List.of("S9"),result.initialCitationAudit().unknown());
+        assertTrue(result.citationAudit().unknown().isEmpty());
+        assertEquals(List.of("S1"),result.citationAudit().recognized());
+        assertEquals(2,result.calls());
+        verify(gateway).generate(eq("local"),argThat(ms->ms.stream().anyMatch(m->m.get("content").contains("系统标签检查发现不存在的引用：S9"))),eq(1024));
+    }
+    @Test void failedReviewPreservesCitationSnapshot(){
+        var gateway=mock(ModelGateway.class);
+        when(gateway.generate(eq("local"),anyList(),eq(1024))).thenReturn(
+            new ModelGateway.Answer("draft [S9]",12L,8L,4L,"stop",1),
+            new ModelGateway.Answer("incomplete",20L,15L,5L,"length",2));
+        var result=new CognitiveService(gateway,mock(SkillRegistry.class),mock(ContextStore.class),mock(ModelHealthService.class))
+            .run(new CognitiveService.Request("local","question",List.of(),false,false,true));
+        assertEquals("FAILED",result.reviewStatus());
+        assertEquals(result.initialCitationAudit(),result.citationAudit());
+        assertEquals(List.of("S9"),result.citationAudit().unknown());
+    }
+
     @Test void auditsSourceLabelsWithoutClaimingFactualVerification(){
         var refs=List.of(new CognitiveService.Reference("S1",UUID.randomUUID(),"KNOWLEDGE","a","source",0),new CognitiveService.Reference("S2",UUID.randomUUID(),"MEMORY","b","source",1));
         var result=CognitiveService.auditCitations("Claim [S1], repeat [S1], unknown [S9]",refs);
