@@ -22,9 +22,9 @@ public class CognitiveService {
         public Request(String modelId,String message,List<String> skillIds,boolean useKnowledge,boolean useMemory){this(modelId,message,skillIds,useKnowledge,useMemory,false);}
     }
     public record Reference(String label,UUID id,String kind,String title,String source,int chunk) {}
-    public record Response(String content,Long tokens,long latencyMs,int calls,List<String> skills,List<String> stages,List<Reference> references,int contextChars,String selectedModel,String reviewStatus,int contextBudgetChars,String finishReason,CitationAudit citationAudit,CitationAudit initialCitationAudit,Long promptTokens,Long completionTokens) {
+    public record Response(String content,Long tokens,long latencyMs,int calls,List<String> skills,List<String> stages,List<Reference> references,int contextChars,String selectedModel,String reviewStatus,int contextBudgetChars,String finishReason,CitationAudit citationAudit,CitationAudit initialCitationAudit,Long promptTokens,Long completionTokens,TaskComplexity.Assessment complexity) {
         public Response(String content,Long tokens,long latencyMs,int calls,List<String> skills,List<String> stages,List<Reference> references,int contextChars,String selectedModel,String reviewStatus,int contextBudgetChars,String finishReason){
-            this(content,tokens,latencyMs,calls,skills,stages,references,contextChars,selectedModel,reviewStatus,contextBudgetChars,finishReason,auditCitations(content,references),null,null,null);
+            this(content,tokens,latencyMs,calls,skills,stages,references,contextChars,selectedModel,reviewStatus,contextBudgetChars,finishReason,auditCitations(content,references),null,null,null,null);
         }
     }
     public record CitationAudit(List<String> recognized,List<String> unknown,List<String> unused) {}
@@ -84,6 +84,7 @@ public class CognitiveService {
         String user=r.message();
         if(!refs.isEmpty())user=EVIDENCE_PREFIX+evidence+EVIDENCE_SUFFIX+r.message();
         messages.add(ModelGateway.message("user",user));
+        var complexity=TaskComplexity.assess(r.message(),used.size(),refs.size(),r.review());
         boolean automatic="acx-auto".equals(r.modelId());
         String routeStrategy=r.routingStrategy()==null?"LOCAL_FIRST":r.routingStrategy();
         int initialInputEstimate=Math.max(1,messages.stream().mapToInt(m->m.get("content").getBytes(java.nio.charset.StandardCharsets.UTF_8).length+16).sum());
@@ -117,7 +118,7 @@ public class CognitiveService {
             reviewMessages.add(ModelGateway.message("user",feedback));
             if(reviewMessages.stream().mapToLong(m->m.get("content").length()).sum()>MAX_CONTEXT_CHARS){
                 stages.add("审查输入超出字符预算，保留初始回答");
-                return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,"SKIPPED_BUDGET",MAX_CONTEXT_CHARS,finishReason,auditCitations(output,refs),initialAudit,promptTokens,completionTokens);
+                return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,"SKIPPED_BUDGET",MAX_CONTEXT_CHARS,finishReason,auditCitations(output,refs),initialAudit,promptTokens,completionTokens,complexity);
             }
             calls++;
             try{
@@ -145,6 +146,6 @@ public class CognitiveService {
                 stages.add("二次审查调用失败，保留初始回答");
             }
         }
-        return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,reviewStatus,MAX_CONTEXT_CHARS,finishReason,auditCitations(output,refs),initialAudit,promptTokens,completionTokens);
+        return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,reviewStatus,MAX_CONTEXT_CHARS,finishReason,auditCitations(output,refs),initialAudit,promptTokens,completionTokens,complexity);
     }
 }
