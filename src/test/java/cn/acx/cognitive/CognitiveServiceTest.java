@@ -448,4 +448,21 @@ class CognitiveServiceTest {
         assertEquals("FIXED",fixed.outputBudgetStrategy());
         verify(gateway).generate(eq("local"),anyList(),eq(256));
     }
+    @Test void duplicateChunkCannotReferenceAnAlreadyOmittedBoundary(){
+        var gateway=mock(ModelGateway.class);
+        var context=mock(ContextStore.class);
+        UUID id=UUID.randomUUID();
+        String boundary="X".repeat(200);
+        when(context.search("question",true,false)).thenReturn(List.of(
+            new ContextStore.Hit(id,"KNOWLEDGE","document","manual",0,"a".repeat(800)+boundary,4),
+            new ContextStore.Hit(id,"KNOWLEDGE","document","manual",1,boundary+"tail",3),
+            new ContextStore.Hit(id,"KNOWLEDGE","document","manual",0,"b".repeat(800)+boundary,2)));
+        when(gateway.generate(eq("local"),anyList(),eq(1024))).thenReturn(new ModelGateway.Answer("answer",10L,8L,2L,"stop",1));
+        var result=new CognitiveService(gateway,mock(SkillRegistry.class),context,mock(ModelHealthService.class))
+            .run(new CognitiveService.Request("local","question",List.of(),true,false,false,1024,true));
+        assertEquals(3,result.references().size());
+        assertEquals(200,result.contextUsage().overlapEvidenceChars());
+        assertNull(result.references().getLast().suffixOverlapSourceLabel());
+        assertTrue(result.references().getLast().inputExcerpt().endsWith(boundary));
+    }
 }
