@@ -1,6 +1,6 @@
 export function inferenceBudget({mode,adaptive,budget,review,escalate}){
  const perCall=mode==='enhanced'&&adaptive?0:budget;
- const valid=[256,512,1024,2048].includes(perCall)||(mode==='enhanced'&&adaptive&&perCall===0);
+ const valid=['direct','enhanced'].includes(mode)&&([256,512,1024,2048].includes(perCall)||(mode==='enhanced'&&adaptive===true&&perCall===0));
  const calls=mode==='enhanced'&&(review||escalate)?2:1;
  return {perCall,calls,maxOutput:valid?(perCall||2048)*calls:null,valid};
 }
