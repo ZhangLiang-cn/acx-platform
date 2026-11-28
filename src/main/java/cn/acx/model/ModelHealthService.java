@@ -36,6 +36,7 @@ public class ModelHealthService {
             var answer=gateway.generate(id,List.of(ModelGateway.message("user","Reply with OK.")),32);
             synchronized(gateway){
                 if(identity!=gateway.configurationIdentity(id))throw new ResponseStatusException(HttpStatus.CONFLICT,"模型配置已变更，本次测试结果已作废，请重新实测");
+                if(answer.content()==null||answer.content().isBlank()||!"stop".equals(answer.finishReason()))throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"模型连接已响应，但未返回正常结束的有效文本，请检查模型配置");
                 persist(id,name,"RESPONDED",answer.latencyMs(),null);
             }
             return Map.of("state","RESPONDED","latencyMs",answer.latencyMs(),"content",answer.content());
