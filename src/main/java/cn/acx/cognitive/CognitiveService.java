@@ -102,9 +102,9 @@ public class CognitiveService {
             String overlapLabel=null,suffixOverlapLabel=null;
             for(int j=0;j<acceptedHits.size();j++){
                 int candidate=adjacentOverlap(acceptedHits.get(j),hit);
-                if(candidate>overlap){overlap=candidate;overlapLabel=refs.get(j).label();}
+                if(candidate>overlap&&refs.get(j).omittedSuffixChars()==0){overlap=candidate;overlapLabel=refs.get(j).label();}
                 int reverse=adjacentOverlap(hit,acceptedHits.get(j));
-                if(reverse>suffixOverlap){suffixOverlap=reverse;suffixOverlapLabel=refs.get(j).label();}
+                if(reverse>suffixOverlap&&refs.get(j).omittedPrefixChars()==0){suffixOverlap=reverse;suffixOverlapLabel=refs.get(j).label();}
             }
             String label="S"+(refs.size()+1);
             String excerpt=hit.text().substring(overlap,hit.text().length()-suffixOverlap);
