@@ -535,4 +535,29 @@ class CognitiveServiceTest {
         verify(hybrid).search("question",true,false,true,true);
         verifyNoInteractions(context);
     }
+
+    @Test void nullReviewContentPreservesDraft(){
+        var gateway=mock(ModelGateway.class);
+        when(gateway.generate(eq("local"),anyList(),eq(1024))).thenReturn(
+            new ModelGateway.Answer("draft",12L,8L,4L,"stop",1),
+            new ModelGateway.Answer(null,5L,4L,1L,"stop",1));
+        var response=new CognitiveService(gateway,mock(SkillRegistry.class),mock(ContextStore.class),mock(ModelHealthService.class))
+            .run(new CognitiveService.Request("local","question",List.of(),false,false,true));
+        assertEquals("draft",response.content());
+        assertEquals("FAILED",response.reviewStatus());
+        assertEquals(17L,response.tokens());
+        assertEquals(2,response.calls());
+    }
+    @Test void nullInitialContentCanEscalateButNullUpgradeIsRejected(){
+        var gateway=mock(ModelGateway.class);var health=mock(ModelHealthService.class);
+        when(health.selectByCapability("LOW")).thenReturn(candidate("light"));
+        when(health.selectUpgrade("light")).thenReturn(Optional.of(candidate("standard")));
+        when(gateway.generate(anyString(),anyList(),eq(512))).thenReturn(new ModelGateway.Answer(null,10L,7L,3L,"stop",1));
+        var response=new CognitiveService(gateway,mock(SkillRegistry.class),mock(ContextStore.class),health)
+            .run(new CognitiveService.Request("acx-auto","question",List.of(),false,false,false,512,false,"CAPABILITY",null,true));
+        assertEquals("REJECTED",response.escalationStatus());
+        assertTrue(response.content().isBlank());
+        assertEquals(2,response.calls());
+        assertEquals(20L,response.tokens());
+    }
 }
