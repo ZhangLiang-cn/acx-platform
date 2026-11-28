@@ -848,3 +848,12 @@ pre,code{overflow-wrap:anywhere}
 .task-list .task-item.selected strong{color:#294f8e}
 .task-list .task-item:focus-visible{outline:2px solid #6388c1;outline-offset:2px}
 @media(prefers-reduced-motion:reduce){.task-list .task-item,.task-progress .track span{transition:none}}
+
+/* Deliverable toolbar: distinct from node diagnostics; wraps on compact screens. */
+.task-deliverable .task-result-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;max-width:100%;min-width:0}
+.task-result-actions button{min-height:36px;padding:8px 13px;font-size:13px;white-space:nowrap}
+.task-result-actions button:first-child{color:#294f8e;background:#edf3ff;border-color:#cad9f1}
+.task-result-actions small{flex-basis:100%;text-align:right;color:#526781;font-size:12px;overflow-wrap:anywhere}
+.task-result-actions small:empty{display:none}
+.task-deliverable pre{user-select:text;scrollbar-width:thin}
+@media(max-width:600px){.task-deliverable .task-result-actions{width:100%;justify-content:flex-start}.task-result-actions button{flex:1 1 auto}.task-result-actions small{text-align:left}}
