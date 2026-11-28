@@ -13,6 +13,8 @@ public class SkillController {
     public SkillController(SkillRegistry skills,CognitiveService cognitive){this.skills=skills;this.cognitive=cognitive;}
     @GetMapping("/skills") public Object list(){return skills.list();}
     @PostMapping("/skills") public Object install(@RequestBody SkillRegistry.Install input){return skills.install(input);}
+    @PostMapping("/skills/{id}/edit") public Object edit(@PathVariable String id,@RequestBody SkillRegistry.Edit input){return skills.edit(id,input);}
+    @PostMapping("/skills/{id}/delete") public Object delete(@PathVariable String id){skills.remove(id);return Map.of("deleted",true);}
     public record Activation(boolean enabled){}
     @PostMapping("/skills/{id}/activation") public Object activate(@PathVariable String id,@RequestBody Activation input){
         skills.enable(id,input.enabled());return Map.of("enabled",input.enabled());
