@@ -65,12 +65,14 @@ public class ContextStore {
         if(!knowledge&&!memory)return new SearchResult(List.of(),0,0,0);
         var terms=terms(query);
         if(terms.isEmpty())return new SearchResult(List.of(),0,0,0);
-        List<Hit> hits=jdbc.query("""
+        return diversifyDetailed(rank(candidates(knowledge,memory),query));
+    }
+    List<Hit> candidates(boolean knowledge,boolean memory){
+        return jdbc.query("""
             SELECT i.id,i.kind,i.title,i.source,c.chunk_index,c.content
             FROM acx_context_items i JOIN acx_context_chunks c ON i.id=c.item_id
             WHERE (i.kind='KNOWLEDGE' AND ?) OR (i.kind='MEMORY' AND ?)
             """,(rs,n)->new Hit(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),rs.getString(4),rs.getInt(5),rs.getString(6),0),knowledge,memory);
-        return diversifyDetailed(rank(hits,query));
     }
     static List<Hit> rank(List<Hit> hits,String query){
         var terms=terms(query);
