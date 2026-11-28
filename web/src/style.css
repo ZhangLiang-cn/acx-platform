@@ -260,3 +260,14 @@ input,textarea,select{border-radius:9px}
 .panel .section-head>div,.top>div:first-child{min-width:0;overflow-wrap:anywhere}
 @media(max-width:800px){.sidebar{border-right:0;border-bottom:1px solid var(--border);max-width:100%;overflow:visible}.sidebar>button{flex:1 0 auto;justify-content:center}.brand{flex:0 0 100%;margin-bottom:6px}.top{align-items:flex-start;flex-wrap:wrap}.header-actions{max-width:100%;flex-shrink:1}.panel .actions{max-width:100%}.panel .actions button{white-space:normal;overflow-wrap:anywhere}}
 @media(max-width:460px){.sidebar{gap:6px;padding:10px}.sidebar>button{flex-basis:calc(50% - 6px);justify-content:flex-start;padding:8px 10px}.feedback-banner{gap:8px;padding:10px 12px}.feedback-banner>button{flex-basis:30px}.section-head .primary,.section-head .secondary{white-space:normal;max-width:100%}}
+
+
+/* Task detail: readable diagnostics and retry guidance. */
+.node-usage{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:12px 0 4px}
+.node-usage>span{display:flex;flex-direction:column;gap:3px;padding:8px 12px;background:#f5f8fc;border:1px solid var(--border);border-radius:8px;color:var(--muted);font-size:12px}
+.node-usage b{color:#28486c;font-size:15px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.task-recovery-note{border-left:3px solid #7796c0;line-height:1.7}
+.task-item.selected{box-shadow:inset 3px 0 var(--accent)}
+.node-body:has(.state-running){border-color:#b4c9eb;background:#fbfdff}
+.state-cancelled{background:#edf1f5;color:#556579}
+@media(max-width:460px){.node-usage{grid-template-columns:1fr}.node-usage>span{flex-direction:row;justify-content:space-between}}
