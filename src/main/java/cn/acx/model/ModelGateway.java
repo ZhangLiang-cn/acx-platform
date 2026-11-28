@@ -21,8 +21,11 @@ public class ModelGateway {
     private final Map<String,Model> models = new java.util.concurrent.ConcurrentSkipListMap<>();
     private final RestClient client;
     private final Semaphore slots;
+    private final java.util.concurrent.atomic.LongAdder accepted=new java.util.concurrent.atomic.LongAdder(), rejected=new java.util.concurrent.atomic.LongAdder(), succeeded=new java.util.concurrent.atomic.LongAdder(), failed=new java.util.concurrent.atomic.LongAdder();
     private final int concurrencyLimit, connectTimeoutSeconds, readTimeoutSeconds;
     public record RuntimeLimits(int concurrencyLimit,int activeRequests,int connectTimeoutSeconds,int readTimeoutSeconds) {}
+    public record RuntimeCounters(long accepted,long rejected,long succeeded,long failed) {}
+    public RuntimeCounters runtimeCounters(){return new RuntimeCounters(accepted.sum(),rejected.sum(),succeeded.sum(),failed.sum());}
     public RuntimeLimits runtimeLimits(){return new RuntimeLimits(concurrencyLimit,concurrencyLimit-slots.availablePermits(),connectTimeoutSeconds,readTimeoutSeconds);}
     public ModelGateway(String cloudUrl,String cloudModel,String cloudKey,String localUrl,String localModel,String localKey){
         this(cloudUrl,cloudModel,cloudKey,localUrl,localModel,localKey,2,8,40);
@@ -99,7 +102,9 @@ public class ModelGateway {
     }
     private Answer generate(Model m,List<Map<String,String>> messages,int maxTokens) {
         if(maxTokens<1 || maxTokens>2048) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"输出预算不合法");
-        if(!slots.tryAcquire()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"推理并发已满");
+        if(!slots.tryAcquire()){rejected.increment();throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"推理并发已满");}
+        accepted.increment();
+        boolean completed=false;
         long start=System.nanoTime();
         try {
             Map<String,Object> body=Map.of("model",m.name,"messages",messages,"stream",false,"max_tokens",maxTokens);
@@ -116,6 +121,7 @@ public class ModelGateway {
             if(total==null && prompt!=null && completion!=null && !usage.containsKey("total_tokens")) {
                 try { total=Math.addExact(prompt,completion); } catch(ArithmeticException ignored) { /* unknown */ }
             }
+            completed=true;
             return new Answer(content,total,prompt,
                 completion,choice.get("finish_reason") instanceof String f?f:null,
                 (System.nanoTime()-start)/1_000_000);
@@ -135,7 +141,7 @@ public class ModelGateway {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,message+" (HTTP "+status+")");
         } catch(RestClientException e) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"供应商连接、超时或响应解析异常");
-        } finally { slots.release(); }
+        } finally { if(completed)succeeded.increment();else failed.increment();slots.release(); }
     }
     static Long number(Object o) {
         if(!(o instanceof Number n)) return null;
