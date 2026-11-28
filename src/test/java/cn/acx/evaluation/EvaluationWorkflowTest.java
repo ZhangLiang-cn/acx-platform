@@ -21,9 +21,9 @@ class EvaluationWorkflowTest {
         });
         var service=new EvaluationService(gateway,mock(JdbcTemplate.class),mock(TransactionTemplate.class));
         var run=service.run(new EvaluationService.Request("local","Find a hidden value","SECRET_EXPECTED_123"));
-        assertEquals(4,requests.size());
+        assertEquals(6,requests.size());
         assertTrue(requests.stream().flatMap(List::stream).noneMatch(m->m.get("content").contains("SECRET_EXPECTED_123")));
-        assertEquals(List.of(1,1,2),run.results().stream().map(EvaluationService.Result::calls).toList());
+        assertEquals(List.of(1,1,2,2),run.results().stream().map(EvaluationService.Result::calls).toList());
         assertEquals(20L,run.results().getLast().tokens());
         assertFalse(run.results().getLast().passed());
     }
@@ -33,7 +33,7 @@ class EvaluationWorkflowTest {
         when(gateway.generate(eq("local"),anyList(),eq(512))).thenReturn(new ModelGateway.Answer("OK",3L,2L,1L,"stop",1));
         var service=new EvaluationService(gateway,mock(JdbcTemplate.class),mock(TransactionTemplate.class));
         var run=service.run(new EvaluationService.Request("local","Answer OK","OK"));
-        verify(gateway,times(3)).generate(eq("local"),anyList(),eq(512));
+        verify(gateway,times(5)).generate(eq("local"),anyList(),eq(512));
         assertTrue(run.results().stream().allMatch(EvaluationService.Result::passed));
     }
 }
