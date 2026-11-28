@@ -107,3 +107,6 @@ CREATE TABLE IF NOT EXISTS acx_task_events (
 );
 CREATE INDEX IF NOT EXISTS acx_task_queue_idx ON acx_tasks(state,created_at);
 CREATE INDEX IF NOT EXISTS acx_task_events_idx ON acx_task_events(task_id,event_id);
+
+-- Preserve experimental configuration; older runs remain explicitly unknown.
+ALTER TABLE acx_eval_runs ADD COLUMN IF NOT EXISTS max_output_tokens INTEGER CHECK (max_output_tokens BETWEEN 32 AND 512);
