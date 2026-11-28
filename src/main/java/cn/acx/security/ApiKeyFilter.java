@@ -21,6 +21,8 @@ public class ApiKeyFilter extends OncePerRequestFilter {
     }
     @Override protected void doFilterInternal(HttpServletRequest r, HttpServletResponse s, FilterChain chain) throws ServletException, IOException {
         String requestId = java.util.UUID.randomUUID().toString();
+        String clientId = r.getHeader("X-ACX-Client-Request-Id");
+        if (clientId == null || !clientId.matches("(?i)[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}")) clientId = "none";
         s.setHeader("X-ACX-Request-Id", requestId);
         s.setHeader("Cache-Control", "no-store");
         String supplied = r.getHeader("X-ACX-Key");
@@ -32,7 +34,8 @@ public class ApiKeyFilter extends OncePerRequestFilter {
             s.getWriter().write("{\"error\":{\"code\":\"UNAUTHORIZED\",\"message\":\"无效的 ACX 管理密钥\"}}");
             return;
         }
-        try (var context = org.slf4j.MDC.putCloseable("acxRequestId", requestId)) {
+        try (var context = org.slf4j.MDC.putCloseable("acxRequestId", requestId);
+             var clientContext = org.slf4j.MDC.putCloseable("acxClientRequestId", clientId)) {
             chain.doFilter(r,s);
         }
     }
