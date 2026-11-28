@@ -43,6 +43,14 @@ public class VectorStore {
             """,fingerprint,vector.length,bytes,id,chunk,expectedText)==1;
     }
     record Indexed(ContextStore.Hit hit,double[] vector){}
+    boolean hasCurrent(String fingerprint,int dimensions,boolean knowledge,boolean memory){
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            SELECT EXISTS(SELECT 1 FROM acx_context_vectors v
+            JOIN acx_context_items i ON i.id=v.item_id
+            WHERE v.model_fingerprint=? AND v.dimensions=?
+              AND ((i.kind='KNOWLEDGE' AND ?) OR (i.kind='MEMORY' AND ?)))
+            """,Boolean.class,fingerprint,dimensions,knowledge,memory));
+    }
     List<Indexed> current(String fingerprint,int dimensions,boolean knowledge,boolean memory){
         return jdbc.query("""
             SELECT i.id,i.kind,i.title,i.source,c.chunk_index,c.content,v.embedding
