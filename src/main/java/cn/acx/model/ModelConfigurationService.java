@@ -70,6 +70,25 @@ public class ModelConfigurationService {
         gateway.registerConfigured(id,c.name().strip(),endpoint.url(),c.apiKey(),endpoint.type());
         return id;
     }
+    public record CredentialUpdate(String apiKey){}
+    public synchronized void updateCredential(String id,CredentialUpdate input){
+        if(key==null)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"服务器未启用凭据加密");
+        if(input==null||input.apiKey()==null||input.apiKey().length()>4096)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"凭据无效");
+        if(!id.startsWith("custom-"))throw new ResponseStatusException(HttpStatus.NOT_FOUND,"自定义模型不存在");
+        var rows=jdbc.queryForList("SELECT name,url FROM acx_custom_models WHERE id=?",id);
+        if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"自定义模型不存在");
+        String name=(String)rows.getFirst().get("name"),url=(String)rows.getFirst().get("url");
+        var endpoint=endpoints.stream().filter(e->e.url().equals(url)).findFirst()
+            .orElseThrow(()->new ResponseStatusException(HttpStatus.BAD_REQUEST,"供应商地址不在服务器授权清单中"));
+        if(endpoint.type().equals("LOCAL")&&!input.apiKey().isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"HTTP 本地端点不允许传输 API 密钥");
+        String encrypted=encrypt(input.apiKey(),id);
+        jdbc.update("DELETE FROM acx_model_probes WHERE model_id=?",id);
+        if(jdbc.update("UPDATE acx_custom_models SET encrypted_key=? WHERE id=?",encrypted,id)==0)
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,"自定义模型不存在");
+        gateway.registerConfigured(id,name,url,input.apiKey(),endpoint.type());
+    }
     public synchronized void delete(String id){
         if(!id.startsWith("custom-")||jdbc.update("DELETE FROM acx_custom_models WHERE id=?",id)==0)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND,"自定义模型不存在");
