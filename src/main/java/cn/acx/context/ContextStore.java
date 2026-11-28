@@ -63,17 +63,30 @@ public class ContextStore {
             FROM acx_context_items i JOIN acx_context_chunks c ON i.id=c.item_id
             WHERE (i.kind='KNOWLEDGE' AND ?) OR (i.kind='MEMORY' AND ?)
             """,(rs,n)->new Hit(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),rs.getString(4),rs.getInt(5),rs.getString(6),0),knowledge,memory);
-        // Corpus-based IDF-weighted lexical overlap; no external embedding call.
+        // Local BM25 ranking: term frequency, corpus rarity, length normalization.
+        // Titles are a separate bounded boost; no external embedding request.
         var frequencies=new HashMap<String,Integer>();
-        var indexed=new ArrayList<Set<String>>();
+        var indexed=new ArrayList<Map<String,Integer>>();
+        var titles=new ArrayList<Set<String>>();
+        double totalLength=0;
         for(var hit:hits){
-            var t=terms(hit.title()+" "+hit.text());indexed.add(t);
-            for(String word:terms)if(t.contains(word))frequencies.merge(word,1,Integer::sum);
+            var t=termCounts(hit.text());var title=terms(hit.title());
+            indexed.add(t);titles.add(title);
+            totalLength+=t.values().stream().mapToInt(Integer::intValue).sum();
+            for(String word:terms)if(t.containsKey(word)||title.contains(word))frequencies.merge(word,1,Integer::sum);
         }
+        double avg=Math.max(1,totalLength/Math.max(1,hits.size()));
         var ranked=new ArrayList<Hit>();
         for(int i=0;i<hits.size();i++){
-            var hit=hits.get(i); double score=0;
-            for(String word:terms)if(indexed.get(i).contains(word))score+=Math.log(1.0+(hits.size()+1.0)/(frequencies.get(word)+1.0));
+            var hit=hits.get(i);var counts=indexed.get(i);double score=0;
+            int length=counts.values().stream().mapToInt(Integer::intValue).sum();
+            for(String word:terms){
+                int tf=counts.getOrDefault(word,0);
+                boolean title=titles.get(i).contains(word);
+                if(tf==0&&!title)continue;
+                double idf=Math.log1p((hits.size()-frequencies.get(word)+0.5)/(frequencies.get(word)+0.5));
+                score+=idf*(bm25(tf,length,avg)+(title?0.75:0));
+            }
             if(score>0)ranked.add(new Hit(hit.id(),hit.kind(),hit.title(),hit.source(),hit.chunk(),hit.text(),score));
         }
         ranked.sort(Comparator.comparingDouble(Hit::score).reversed().thenComparing(Hit::id).thenComparingInt(Hit::chunk));
@@ -84,6 +97,23 @@ public class ContextStore {
             if(result.size()==5)break;
         }
         return List.copyOf(result);
+    }
+    static double bm25(int tf,int length,double avg){
+        if(tf<=0)return 0;
+        return tf*2.2/(tf+1.2*(0.25+0.75*length/Math.max(1,avg)));
+    }
+    static Map<String,Integer> termCounts(String text){
+        var counts=new LinkedHashMap<String,Integer>();
+        var matcher=WORD.matcher(text.toLowerCase(Locale.ROOT));
+        while(matcher.find()){
+            String token=matcher.group();
+            int[] cp=token.codePoints().toArray();
+            if(token.codePoints().allMatch(c->Character.UnicodeScript.of(c)==Character.UnicodeScript.HAN)){
+                if(cp.length==1)counts.merge(token,1,Integer::sum);
+                else for(int i=0;i<cp.length-1;i++)counts.merge(new String(cp,i,2),1,Integer::sum);
+            }else if(token.length()>=2)counts.merge(token,1,Integer::sum);
+        }
+        return counts;
     }
     static Set<String> terms(String text){
         var result=new LinkedHashSet<String>();
