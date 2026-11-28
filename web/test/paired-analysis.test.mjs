@@ -1,0 +1,24 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {pairedStats,exactMcNemar} from '../src/paired-analysis.mjs'
+const row=(id,mode,passed,tokens=10,error_code=null)=>({id,mode,passed,tokens,error_code,calls:mode==='ACX'?1:2})
+test('exact McNemar known values and symmetry',()=>{
+ assert.equal(exactMcNemar(0,0),1)
+ assert.equal(exactMcNemar(5,0),0.0625)
+ assert.equal(exactMcNemar(0,5),0.0625)
+ assert.equal(exactMcNemar(2,2),1)
+ assert.equal(exactMcNemar(6,0),0.03125)
+})
+test('four paired outcomes, matched costs and excluded failures',()=>{
+ const a='ACX',b='RETRY_CONTROL'
+ const s=pairedStats([row(1,a,true),row(1,b,true,20),row(2,a,true,null),row(2,b,false),row(3,a,false),row(3,b,true),row(4,a,false),row(4,b,false),row(5,a,true),row(6,a,false,10,'failure'),row(6,b,true),row(7,a,true),row(7,a,true),row(7,b,true)])
+ assert.equal(s.total,4);assert.equal(s.excluded,3)
+ assert.deepEqual([s.both,s.acxOnly,s.controlOnly,s.neither],[1,1,1,1])
+ assert.equal(s.delta,0);assert.equal(s.pValue,1)
+ assert.equal(s.knownPairs,3);assert.equal(s.tokenDelta,-10)
+ assert.equal(s.acxCalls,4);assert.equal(s.controlCalls,8)
+})
+test('empty data is unknown rather than zero effect',()=>{
+ const s=pairedStats([])
+ assert.equal(s.delta,null);assert.equal(s.pValue,null);assert.equal(s.tokenDelta,null)
+})
