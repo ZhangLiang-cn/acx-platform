@@ -745,3 +745,25 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{m
 .feedback-banner .request-trace>button.secondary{width:auto;height:auto;min-height:30px;padding:5px 10px;border:1px solid #d9c7c5;border-radius:6px;background:#fff;color:#744b47;font-size:12px;white-space:nowrap}
 .feedback-banner .request-trace>button.secondary:hover{background:#fff3f2}
 @media(max-width:600px){.feedback-banner .request-trace{align-items:flex-start;gap:8px}.request-trace>code{flex-basis:100%}}
+
+
+/* Console usability: constrained layouts, accessible controls and stable data tables. */
+html{scrollbar-gutter:stable}
+body{min-width:0}
+main,.panel,.section-head>div,.top>div,.header-actions,.actions{min-width:0}
+.top h1,.panel h2,.panel h3,.panel p{overflow-wrap:anywhere}
+.sidebar{overscroll-behavior:contain;scrollbar-width:thin}
+.panel{border-color:#e0e6ef;box-shadow:0 2px 5px #172b4d06,0 10px 28px #172b4d05}
+button,input,select,textarea{transition:background-color .15s,border-color .15s,box-shadow .15s}
+button:not(:disabled):active{filter:brightness(.96)}
+input:focus,select:focus,textarea:focus{border-color:#6689ca;box-shadow:0 0 0 3px #345fbd12}
+.table-wrap,.trace-table-wrap{max-width:100%;overscroll-behavior-inline:contain;scrollbar-width:thin}
+.table-wrap th,.trace-table th{position:sticky;top:0;z-index:1;background:#f1f5fa}
+.table-wrap tbody tr:nth-child(even),.trace-table tbody tr:nth-child(even){background:#fbfcfe}
+.table-wrap tbody tr:hover,.trace-table tbody tr:hover{background:#edf3fc}
+pre,code{overflow-wrap:anywhere}
+::selection{background:#dce8ff;color:#183b76}
+@media(min-width:801px) and (max-height:720px){.sidebar{padding-top:14px}.brand{margin-bottom:16px}.sidebar>button{min-height:38px;padding-block:7px}}
+@media(max-width:800px){.sidebar{overflow:visible}.top{flex-wrap:wrap}.header-actions{flex-wrap:wrap}.panel .section-head>div{max-width:100%}.panel .actions{flex-wrap:wrap}.table-wrap,.trace-table-wrap{border-radius:8px}}
+@media(max-width:460px){.header-actions{width:100%;flex-shrink:1}.section-head .actions{width:100%}.section-head .actions button{white-space:normal}.segmented{max-width:100%;flex-wrap:wrap}.segmented button{padding:7px 10px}.hero{min-height:0}.hero h2{overflow-wrap:anywhere}.status,.tag{max-width:100%;white-space:normal;overflow-wrap:anywhere}}
+@media(prefers-reduced-motion:reduce){button,input,select,textarea{transition:none!important}}
