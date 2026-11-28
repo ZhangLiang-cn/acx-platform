@@ -83,7 +83,10 @@ public class CognitiveService {
         String user=r.message();
         if(!refs.isEmpty())user=EVIDENCE_PREFIX+evidence+EVIDENCE_SUFFIX+r.message();
         messages.add(ModelGateway.message("user",user));
-        String selectedModel="acx-auto".equals(r.modelId())?(r.routingStrategy()==null?health.select():health.select(r.routingStrategy())).modelId():r.modelId();
+        boolean automatic="acx-auto".equals(r.modelId());
+        String routeStrategy=r.routingStrategy()==null?"LOCAL_FIRST":r.routingStrategy();
+        var route=automatic?(r.routingStrategy()==null?health.select():health.select(routeStrategy)):null;
+        String selectedModel=route==null?r.modelId():route.modelId();
         long started=System.nanoTime();
         var answer=gateway.generate(selectedModel,messages,outputLimit);
         String output=answer.content();
@@ -92,6 +95,7 @@ public class CognitiveService {
         int calls=1;
         int chars=messages.stream().mapToInt(m->m.get("content").length()).sum();
         var stages=new ArrayList<>(List.of("任务输入校验","启用技能检索","资料检索："+refs.size()+" 个片段","有限上下文组装","模型调用完成"));
+        if(route!=null)stages.add("自动路由："+routeStrategy+" · "+route.modelName()+" · 探测延迟 "+route.latencyMs()+" ms");
         if(skippedSkills>0)stages.add("上下文预算不足，跳过 "+skippedSkills+" 个技能");
         stages.add("单次输出上限："+outputLimit+" Token");
         stages.add("初次输入："+chars+" / "+MAX_CONTEXT_CHARS+" 字符（非 Token）");
