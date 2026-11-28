@@ -18,6 +18,9 @@ class EvaluationServiceTest {
         assertEquals(12L,EvaluationService.add(5L,7L));
         assertNull(EvaluationService.add(5L,null));
         assertNull(EvaluationService.add(null,7L));
+        assertNull(EvaluationService.add(Long.MAX_VALUE,1L));
+        assertNull(EvaluationService.add(-1L,7L));
+        assertEquals(Long.MAX_VALUE,EvaluationService.add(Long.MAX_VALUE,0L));
     }
     @Test void validationRejectsOversizedInput(){
         assertThrows(org.springframework.web.server.ResponseStatusException.class,
