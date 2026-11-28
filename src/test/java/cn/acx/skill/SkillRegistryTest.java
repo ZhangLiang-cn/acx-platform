@@ -43,4 +43,21 @@ class SkillRegistryTest {
         when(jdbc.update("DELETE FROM acx_skills WHERE id=? AND enabled=false","test")).thenReturn(1);
         assertDoesNotThrow(()->registry.remove("test"));
     }
+
+    @Test void multilingualMatchingNormalizesFullWidthAndPunctuation(){
+        var skill=new SkillRegistry.Skill("code-review","代码审查","Java：测试、调试","检查代码",true);
+        assertTrue(SkillRegistry.score(skill,"请使用 ＪＡＶＡ 测试")>=2);
+        assertTrue(SkillRegistry.score(skill,"CODE review")>=2);
+        assertEquals(0,SkillRegistry.score(skill,null));
+        assertEquals(0,SkillRegistry.score(skill,"  "));
+    }
+    @Test void installReturnsPersistedTrimmedFields(){
+        var jdbc=mock(JdbcTemplate.class);
+        when(jdbc.update("INSERT INTO acx_skills(id,name,description,instructions,enabled) VALUES (?,?,?,?,false) ON CONFLICT(id) DO NOTHING","custom-test","Name","keywords","instructions")).thenReturn(1);
+        var skill=new SkillRegistry(jdbc).install(new SkillRegistry.Install("custom-test"," Name "," keywords "," instructions "));
+        assertEquals("Name",skill.name());
+        assertEquals("keywords",skill.description());
+        assertEquals("instructions",skill.instructions());
+        assertFalse(skill.enabled());
+    }
 }
