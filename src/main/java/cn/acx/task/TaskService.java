@@ -87,7 +87,7 @@ public class TaskService {
             // Lock task first, consistently with cancel, finish and retry.
             var expired=jdbc.queryForList("""
                 SELECT t.id FROM acx_tasks t WHERE t.state='RUNNING' AND EXISTS
-                (SELECT 1 FROM acx_task_steps n WHERE n.task_id=t.id AND n.state='RUNNING' AND n.lease_until<now())
+                (SELECT 1 FROM acx_task_steps n WHERE n.task_id=t.id AND n.state='RUNNING' AND (n.lease_until IS NULL OR n.lease_until<=now()))
                 ORDER BY t.created_at LIMIT 10 FOR UPDATE OF t SKIP LOCKED
                 """);
             for(var row:expired){
@@ -96,7 +96,7 @@ public class TaskService {
                 jdbc.update("UPDATE acx_tasks SET tokens=NULL WHERE id=?",id);
                 state(id,"FAILED");event(id,"LEASE_EXPIRED","结果不确定，须人工批准重试以避免重复调用");
             }
-            var rows=jdbc.queryForList("SELECT * FROM acx_tasks WHERE state='READY' ORDER BY created_at LIMIT 1 FOR UPDATE SKIP LOCKED");
+            var rows=jdbc.queryForList("SELECT * FROM acx_tasks WHERE state='READY' ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED");
             if(rows.isEmpty())return null;
             var t=rows.getFirst();UUID id=(UUID)t.get("id");
             List<Map<String,Object>> nodes=steps(id);
@@ -155,7 +155,7 @@ public class TaskService {
                 state(c.taskId(),"FAILED");event(c.taskId(),"LEASE_EXPIRED","迟到响应不再接受，须人工批准重试");return;
             }
             Long tokens=a==null?null:a.tokens();
-            jdbc.update("UPDATE acx_tasks SET tokens=CASE WHEN tokens IS NULL OR CAST(? AS bigint) IS NULL THEN NULL ELSE tokens+CAST(? AS bigint) END WHERE id=?",tokens,tokens,c.taskId());
+            jdbc.update("UPDATE acx_tasks SET tokens=CASE WHEN tokens IS NULL OR CAST(? AS bigint) IS NULL OR tokens::numeric+CAST(? AS numeric)>9223372036854775807 THEN NULL ELSE tokens+CAST(? AS bigint) END WHERE id=?",tokens,tokens,tokens,c.taskId());
             jdbc.update("UPDATE acx_task_steps SET state=?,output=?,error=?,tokens=?,latency_ms=?,lease_id=NULL,lease_until=NULL WHERE task_id=? AND step_no=?",
                 error==null?"DONE":"FAILED",a==null?null:bounded(a.content(),16000),error,tokens,a==null?null:a.latencyMs(),c.taskId(),c.number());
             if(error!=null){state(c.taskId(),"FAILED");event(c.taskId(),"STEP_FAILED","节点 "+c.number()+"："+error);}
