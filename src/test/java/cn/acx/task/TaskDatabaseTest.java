@@ -109,4 +109,39 @@ class TaskDatabaseTest {
             assertEquals(2,jdbc.queryForObject("SELECT calls FROM acx_tasks WHERE id=?",Integer.class,id));
         }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}
     }
+
+    @Test void missingLeaseIsRecoveredWithoutAutomaticRetry(){
+        var model=mock(ModelGateway.class);
+        when(model.modelName("fixture")).thenReturn("test-model");
+        when(model.generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(768))).thenReturn(answer("1|-|分析\n2|1|综合"));
+        var service=new TaskService(jdbc,tx,model);
+        UUID id=(UUID)((java.util.Map<?,?>)service.create(new TaskService.Create("missing lease test","Analyze","fixture",null)).get("task")).get("id");
+        try{
+            service.approve(id);
+            assertNotNull(service.claim());
+            jdbc.update("UPDATE acx_task_steps SET lease_until=NULL WHERE task_id=? AND step_no=1",id);
+            assertNull(service.claim());
+            var task=(java.util.Map<?,?>)service.detail(id).get("task");
+            assertEquals("FAILED",task.get("state"));
+            assertNull(task.get("tokens"));
+            assertEquals("FAILED",jdbc.queryForObject("SELECT state FROM acx_task_steps WHERE task_id=? AND step_no=1",String.class,id));
+        }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}
+    }
+    @Test void usageOverflowDoesNotDiscardCompletedCheckpoint(){
+        var model=mock(ModelGateway.class);
+        when(model.modelName("fixture")).thenReturn("test-model");
+        when(model.generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(768))).thenReturn(answer("1|-|分析\n2|1|综合"));
+        when(model.generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(1024))).thenReturn(answer("analysis"));
+        var service=new TaskService(jdbc,tx,model);
+        UUID id=(UUID)((java.util.Map<?,?>)service.create(new TaskService.Create("overflow test","Analyze","fixture",null)).get("task")).get("id");
+        try{
+            service.approve(id);
+            jdbc.update("UPDATE acx_tasks SET tokens=? WHERE id=?",Long.MAX_VALUE,id);
+            service.execute(service.claim());
+            var task=(java.util.Map<?,?>)service.detail(id).get("task");
+            assertEquals("READY",task.get("state"));
+            assertNull(task.get("tokens"));
+            assertEquals("DONE",jdbc.queryForObject("SELECT state FROM acx_task_steps WHERE task_id=? AND step_no=1",String.class,id));
+        }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}
+    }
 }
