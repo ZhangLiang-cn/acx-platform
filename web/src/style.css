@@ -919,3 +919,8 @@ pre,code{overflow-wrap:anywhere}
 .paired-cost dd.latency-faster{color:#24715f;font-weight:650;font-variant-numeric:tabular-nums}
 .paired-cost dd.latency-slower{color:#956324;font-weight:650;font-variant-numeric:tabular-nums}
 .paired-cost dt{line-height:1.6;overflow-wrap:anywhere}
+
+/* Unknown supplier usage is distinct from a free or rejected request. */
+.results article .evaluation-unknown-usage{padding:9px 11px;margin:8px 0 0;border:1px solid #e8d8b9;border-radius:7px;background:#fffbf3;color:#725623;font-size:12px;line-height:1.65;overflow-wrap:anywhere}
+.run-summary article small{line-height:1.55;overflow-wrap:anywhere}
+@media(max-width:480px){.results article .evaluation-unknown-usage{padding:8px}}
