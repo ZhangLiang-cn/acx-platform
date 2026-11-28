@@ -325,11 +325,17 @@ class CognitiveServiceTest {
         verify(gateway).generate(eq("local"),argThat(ms->ms.stream().filter(m->m.get("content").contains("核对流程")).count()==1),eq(1024));
     }
     @Test void evidenceIdentityNormalizesUnicodeAndWhitespace(){
-        assertEquals(CognitiveService.evidenceIdentity("KNOWLEDGE","Café\n  ACX"),
+        assertEquals(CognitiveService.evidenceIdentity("KNOWLEDGE","Café\nACX"),
             CognitiveService.evidenceIdentity("KNOWLEDGE","Cafe\u0301 ACX"));
         assertNotEquals(CognitiveService.evidenceIdentity("KNOWLEDGE","ACX"),
             CognitiveService.evidenceIdentity("MEMORY","ACX"));
         assertNotEquals(CognitiveService.evidenceIdentity("KNOWLEDGE","ACX"),
             CognitiveService.evidenceIdentity("KNOWLEDGE","acx"));
+    }
+    @Test void structuredEvidencePreservesWhitespace(){
+        assertNotEquals(CognitiveService.evidenceIdentity("KNOWLEDGE","if x:\n    run()"),
+            CognitiveService.evidenceIdentity("KNOWLEDGE","if x:\n  run()"));
+        assertNotEquals(CognitiveService.evidenceIdentity("KNOWLEDGE","a| b"),CognitiveService.evidenceIdentity("KNOWLEDGE","a|  b"));
+        assertNotEquals(CognitiveService.evidenceIdentity("KNOWLEDGE","a\tb"),CognitiveService.evidenceIdentity("KNOWLEDGE","a b"));
     }
 }
