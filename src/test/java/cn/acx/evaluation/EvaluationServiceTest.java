@@ -8,6 +8,12 @@ class EvaluationServiceTest {
         assertFalse(EvaluationService.matches("43","42"));
         assertFalse(EvaluationService.matches(null,"42"));
     }
+    @Test void incompleteOutputsCannotPassExactEvaluation(){
+        assertFalse(EvaluationService.completeMatch(new cn.acx.model.ModelGateway.Answer("42",10L,5L,5L,"length",1),"42"));
+        assertFalse(EvaluationService.completeMatch(new cn.acx.model.ModelGateway.Answer("42",10L,5L,5L,"content_filter",1),"42"));
+        assertTrue(EvaluationService.completeMatch(new cn.acx.model.ModelGateway.Answer("42",10L,5L,5L,"stop",1),"42"));
+        assertNotNull(EvaluationService.incompleteReason(new cn.acx.model.ModelGateway.Answer(" ",null,null,null,null,1)));
+    }
     @Test void missingUsageIsNotReportedAsZero(){
         assertEquals(12L,EvaluationService.add(5L,7L));
         assertNull(EvaluationService.add(5L,null));
