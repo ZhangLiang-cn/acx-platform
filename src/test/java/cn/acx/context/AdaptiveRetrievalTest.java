@@ -15,6 +15,12 @@ class AdaptiveRetrievalTest {
         assertEquals("HYBRID_RERANK",AdaptiveRetrieval.select("请综合分析企业采购流程的主要风险",true,true,true).strategy());
         assertTrue(AdaptiveRetrieval.select("Compare procurement approaches",true,true,true).embeddingRequired());
     }
+    @Test void comparativeIntentOverridesShortIdentifier(){
+        assertEquals("HYBRID_RERANK",AdaptiveRetrieval.select("对比 acx-model",true,true,true).strategy());
+        assertEquals("HYBRID_RERANK",AdaptiveRetrieval.select("Compare acx-model",true,true,true).strategy());
+        assertEquals("HYBRID",AdaptiveRetrieval.select("Find the uncompared records",true,true,true).strategy());
+        assertEquals("LOCAL",AdaptiveRetrieval.select("对比 acx-model",true,true,false).strategy());
+    }
     @Test void rejectsBlankInput(){
         assertThrows(IllegalArgumentException.class,()->AdaptiveRetrieval.select(" ",true,true,true));
         assertThrows(IllegalArgumentException.class,()->AdaptiveRetrieval.select(null,true,true,true));
