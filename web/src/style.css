@@ -408,3 +408,19 @@ input,textarea,select{border-radius:9px}
 .inference-row .tag{flex-shrink:0}
 .inference-row:focus-visible{outline:2px solid #739bdf;outline-offset:2px}
 @media(max-width:600px){.inference-row{align-items:flex-start;flex-direction:column;padding:12px}.inference-list{max-height:400px}}
+
+/* Inference history management: compact statistics, filters and separate row actions. */
+.inference-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0}
+.inference-metrics>div{display:grid;gap:6px;padding:14px 16px;border:1px solid #e1e7ef;border-radius:10px;background:#f8fafc;min-width:0}
+.inference-metrics small{font-size:12px;color:var(--muted,#66788e)}
+.inference-metrics strong{font-size:25px;font-weight:650;font-variant-numeric:tabular-nums;color:#22334d}
+.inference-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:end;gap:10px;margin:18px 0}
+.inference-filters label{display:grid;gap:7px;font-size:12px;font-weight:600;min-width:0}
+.inference-filters input,.inference-filters select{min-width:0;width:100%;box-sizing:border-box}
+.inference-filters button{min-height:36px}
+.inference-record{display:flex;align-items:stretch;gap:6px;min-width:0}
+.inference-record .inference-row{flex:1;min-width:0}
+.inference-delete{flex:0 0 auto;align-self:center;padding:8px 10px;border-radius:7px;font-size:12px}
+.inference-delete:hover:not(:disabled){background:#fef2f2}
+@media(max-width:950px){.inference-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:480px){.inference-filters{grid-template-columns:minmax(0,1fr)}.inference-metrics{gap:6px}.inference-metrics>div{padding:10px 8px}.inference-metrics strong{font-size:20px}}
