@@ -11,6 +11,35 @@ import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
 
 class CognitiveServiceTest {
+    @Test void upstreamFailureCanEscalateWithoutInventingUsage(){
+        var gateway=mock(ModelGateway.class);var health=mock(ModelHealthService.class);
+        when(health.selectByCapability("LOW")).thenReturn(candidate("light"));
+        when(health.selectUpgrade("light")).thenReturn(Optional.of(candidate("standard")));
+        when(gateway.generate(eq("light"),anyList(),eq(512))).thenThrow(new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_GATEWAY,"fixture"));
+        when(gateway.generate(eq("standard"),anyList(),eq(512))).thenReturn(new ModelGateway.Answer("complete",20L,10L,10L,"stop",2));
+        var result=new CognitiveService(gateway,mock(SkillRegistry.class),mock(ContextStore.class),health)
+            .run(new CognitiveService.Request("acx-auto","question",List.of(),false,false,false,512,false,"CAPABILITY",null,true));
+        assertEquals("COMPLETED",result.escalationStatus());assertEquals("complete",result.content());assertEquals(2,result.calls());
+        assertNull(result.tokens());assertEquals("ERROR",result.attempts().getFirst().outcome());assertNull(result.attempts().getFirst().tokens());
+    }
+    @Test void localConcurrencyLimitDoesNotTriggerEscalation(){
+        var gateway=mock(ModelGateway.class);var health=mock(ModelHealthService.class);
+        when(health.selectByCapability("LOW")).thenReturn(candidate("light"));
+        when(gateway.generate(eq("light"),anyList(),eq(512))).thenThrow(new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS,"fixture"));
+        var service=new CognitiveService(gateway,mock(SkillRegistry.class),mock(ContextStore.class),health);
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.run(new CognitiveService.Request("acx-auto","question",List.of(),false,false,false,512,false,"CAPABILITY",null,true)));
+        verify(health,never()).selectUpgrade(anyString());
+    }
+    @Test void exhaustedCandidatesReturnNoUsableOutput(){
+        var gateway=mock(ModelGateway.class);var health=mock(ModelHealthService.class);
+        when(health.selectByCapability("LOW")).thenReturn(candidate("light"));
+        when(health.selectUpgrade("light")).thenReturn(Optional.empty());
+        when(gateway.generate(eq("light"),anyList(),eq(512))).thenThrow(new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_GATEWAY,"fixture"));
+        var result=new CognitiveService(gateway,mock(SkillRegistry.class),mock(ContextStore.class),health)
+            .run(new CognitiveService.Request("acx-auto","question",List.of(),false,false,false,512,false,"CAPABILITY",null,true));
+        assertEquals("NO_CANDIDATE",result.escalationStatus());assertTrue(result.content().isBlank());assertEquals(1,result.calls());
+    }
+
     private ModelHealthService.Profile candidate(String id){
         return new ModelHealthService.Profile(id,id,"LOCAL","RESPONDED",5L,Instant.now(),null);
     }
