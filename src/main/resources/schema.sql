@@ -18,3 +18,19 @@ CREATE TABLE IF NOT EXISTS acx_eval_results (
  PRIMARY KEY(run_id,mode)
 );
 CREATE INDEX IF NOT EXISTS acx_eval_runs_created_idx ON acx_eval_runs(created_at DESC);
+
+CREATE TABLE IF NOT EXISTS acx_skills (
+ id VARCHAR(63) PRIMARY KEY,
+ name VARCHAR(100) NOT NULL,
+ description TEXT NOT NULL,
+ instructions TEXT NOT NULL,
+ enabled BOOLEAN NOT NULL DEFAULT FALSE,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+INSERT INTO acx_skills(id,name,description,instructions,enabled) VALUES
+ ('software-review','代码审查','Java Python 代码 编程 测试 调试 SQL','核对输入、边界条件、错误处理、安全和测试。未执行的测试不得称为已通过。',true),
+ ('research-review','研究分析','研究 分析 报告 资料 证据','明确研究问题，区分证据、推断与未知信息。不得编造来源，缺乏证据时说明限制。',true),
+ ('document-writing','文档写作','文档 公文 报告 总结 写作','保留用户提供的事实、格式和约束。组织结构，检查前后内容一致性，不编造数字。',true)
+ON CONFLICT(id) DO NOTHING;
+ALTER TABLE acx_eval_results DROP CONSTRAINT IF EXISTS acx_eval_results_mode_check;
+ALTER TABLE acx_eval_results ADD CONSTRAINT acx_eval_results_mode_check CHECK (mode IN ('DIRECT','SKILL','ACX','RETRY_CONTROL'));
