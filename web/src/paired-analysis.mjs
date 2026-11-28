@@ -1,9 +1,19 @@
-// Exact two-sided McNemar test on discordant pairs; no asymptotic approximation.
+// Exact two-sided McNemar test on discordant pairs; weights normalized around the binomial mode.
+// Starting at 2^-n underflows for large samples even when the true p-value is substantial.
 export function exactMcNemar(acxOnly,controlOnly){
+ if(![acxOnly,controlOnly].every(v=>Number.isSafeInteger(v)&&v>=0)||!Number.isSafeInteger(acxOnly+controlOnly))throw new RangeError('Invalid discordant counts')
  const n=acxOnly+controlOnly;if(!n)return 1
- const k=Math.min(acxOnly,controlOnly);let term=Math.pow(0.5,n),sum=term
- for(let i=1;i<=k;i++){term*= (n-i+1)/i;sum+=term}
- return Math.min(1,2*sum)
+ const k=Math.min(acxOnly,controlOnly),mode=Math.floor(n/2)
+ if(k===mode)return 1
+ let weight=1,half=1,tail=0
+ for(let i=mode;i>0;i--){
+  weight*=i/(n-i+1)
+  half+=weight
+  if(i-1<=k)tail+=weight
+  if(weight===0)break
+ }
+ const total=2*half-(n%2===0?1:0)
+ return Math.min(1,2*tail/total)
 }
 export function pairedStats(records){
  const groups=new Map()
