@@ -11,6 +11,25 @@ import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
 
 class CognitiveServiceTest {
+    @Test void costRoutingUsesExplicitCurrencyAndCombinedReviewBudget(){
+        var gateway=mock(ModelGateway.class);
+        var health=mock(ModelHealthService.class);
+        when(health.selectLowestCost(eq("CNY"),anyInt(),eq(4096))).thenReturn(new ModelHealthService.Profile("cheap","fixture","CLOUD","RESPONDED",9L,Instant.now(),null));
+        when(gateway.generate(eq("cheap"),anyList(),eq(2048))).thenReturn(new ModelGateway.Answer("draft",12L,8L,4L,"stop",1),new ModelGateway.Answer("reviewed",20L,15L,5L,"stop",2));
+        var result=new CognitiveService(gateway,mock(SkillRegistry.class),mock(ContextStore.class),health).run(new CognitiveService.Request("acx-auto","question",List.of(),false,false,true,2048,false,"LOW_COST","CNY"));
+        assertEquals("cheap",result.selectedModel());assertEquals(23L,result.promptTokens());assertEquals(9L,result.completionTokens());
+        verify(health).selectLowestCost(eq("CNY"),intThat(n->n>0),eq(4096));
+        verify(gateway,times(2)).generate(eq("cheap"),anyList(),eq(2048));
+    }
+    @Test void unavailableCostRouteDoesNotInvokeProvider(){
+        var gateway=mock(ModelGateway.class);
+        var health=mock(ModelHealthService.class);
+        when(health.selectLowestCost(eq("USD"),anyInt(),eq(512))).thenThrow(new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,"no candidate"));
+        var service=new CognitiveService(gateway,mock(SkillRegistry.class),mock(ContextStore.class),health);
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.run(new CognitiveService.Request("acx-auto","question",List.of(),false,false,false,512,false,"LOW_COST","USD")));
+        verifyNoInteractions(gateway);
+    }
+
     @Test void reviewReceivesUnknownCitationFeedbackAndReturnsBothSnapshots(){
         var gateway=mock(ModelGateway.class);
         var context=mock(ContextStore.class);
