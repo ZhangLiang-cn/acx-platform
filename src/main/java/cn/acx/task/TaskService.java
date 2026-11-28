@@ -22,9 +22,12 @@ public class TaskService {
         return jdbc.queryForList("SELECT id,title,model_id,model_name,state,calls,max_calls,tokens,created_at,updated_at FROM acx_tasks ORDER BY created_at DESC LIMIT 100");
     }
     public Map<String,Object> detail(UUID id){
-        var task=require(id,false);
-        return Map.of("task",task,"steps",steps(id),"events",jdbc.queryForList(
-            "SELECT event_id,event_type,detail,created_at FROM acx_task_events WHERE task_id=? ORDER BY event_id DESC LIMIT 100",id));
+        // Serialize the snapshot with task mutations so state, steps and events agree.
+        return tx.execute(status->{
+            var task=require(id,true);
+            return Map.of("task",task,"steps",steps(id),"events",jdbc.queryForList(
+                "SELECT event_id,event_type,detail,created_at FROM acx_task_events WHERE task_id=? ORDER BY event_id DESC LIMIT 100",id));
+        });
     }
     public Map<String,Object> create(Create request){
         EvaluationService.validate(request.title(),120,"任务名称");
