@@ -492,3 +492,10 @@ input,textarea,select{border-radius:9px}
 .model-probe-result.failed{border-color:#efd0cc;background:#fff7f6;color:#983c32}
 .model-main{min-width:0}
 @media(max-width:600px){.model-probe-result{padding:8px 10px}.model-row-actions{flex-wrap:wrap;gap:6px}}
+
+/* Inference submission and response feedback */
+.inference-submit{min-height:44px;min-width:156px;font-weight:600;letter-spacing:.02em}
+.response-actions{align-items:center;flex-wrap:wrap;row-gap:8px}
+.copy-feedback{font-size:13px;color:var(--muted,#64748b);line-height:1.5;min-width:0;overflow-wrap:anywhere}
+.response-actions button:focus-visible,.inference-submit:focus-visible{outline:2px solid #638ac7;outline-offset:3px}
+@media(max-width:600px){.inference-submit{width:100%}.response-actions button{flex:1 1 auto}.copy-feedback{flex:1 0 100%}}
