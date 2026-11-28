@@ -41,18 +41,19 @@ public class InferenceArchiveController {
         @RequestHeader(value="X-ACX-Key",required=false) String key,
         @RequestParam(defaultValue="") String q,
         @RequestParam(defaultValue="ALL") String mode,
+        @RequestParam(defaultValue="") String modelId,
         @RequestParam(defaultValue="0") int offset,
         @RequestParam(defaultValue="20") int limit){
         authorize(key);
-        if(q==null||q.length()>200||!Set.of("ALL","direct","enhanced").contains(mode)
+        if(q==null||q.length()>200||modelId==null||modelId.length()>200||mode==null||!Set.of("ALL","direct","enhanced").contains(mode)
             ||offset<0||offset>1000||limit<1||limit>50)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"归档检索参数不合法");
-        String term=q.strip();
-        String where=" WHERE (? = 'ALL' OR mode = ?) AND (? = '' OR strpos(lower(prompt),lower(?)) > 0 OR strpos(lower(response_text),lower(?)) > 0 OR strpos(lower(model_id),lower(?)) > 0)";
-        Long total=jdbc.queryForObject("SELECT count(*) FROM acx_inference_archives"+where,Long.class,mode,mode,term,term,term,term);
+        String term=q.strip(), model=modelId.strip();
+        String where=" WHERE (? = 'ALL' OR mode = ?) AND (? = '' OR model_id = ?) AND (? = '' OR strpos(lower(prompt),lower(?)) > 0 OR strpos(lower(response_text),lower(?)) > 0 OR strpos(lower(model_id),lower(?)) > 0)";
+        Long total=jdbc.queryForObject("SELECT count(*) FROM acx_inference_archives"+where,Long.class,mode,mode,model,model,term,term,term,term);
         var rows=jdbc.query("SELECT id,created_at,model_id,mode,left(prompt,160),tokens,latency_ms FROM acx_inference_archives"+where+" ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?",
             (rs,n)->new Summary(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),rs.getString(4),rs.getString(5),rs.getObject(6,Long.class),rs.getObject(7,Long.class)),
-            mode,mode,term,term,term,term,limit,offset);
+            mode,mode,model,model,term,term,term,term,limit,offset);
         return new SearchPage(rows,total==null?0:total);
     }
     private Archive read(UUID id){
