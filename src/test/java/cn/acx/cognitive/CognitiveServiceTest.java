@@ -366,4 +366,23 @@ class CognitiveServiceTest {
         assertEquals(0,CognitiveService.adjacentOverlap(first,new ContextStore.Hit(id,"KNOWLEDGE","source","manual",2,overlap+"tail",2)));
         assertEquals(0,CognitiveService.adjacentOverlap(first,new ContextStore.Hit(id,"KNOWLEDGE","source","manual",1,"b".repeat(200)+"tail",2)));
     }
+    @Test void adjacentOverlapIsRemovedFromActualModelInput(){
+        var gateway=mock(ModelGateway.class);
+        var context=mock(ContextStore.class);
+        UUID id=UUID.randomUUID();
+        String overlap="unique-overlap-".repeat(20).substring(0,200);
+        when(context.search("question",true,false)).thenReturn(List.of(
+            new ContextStore.Hit(id,"KNOWLEDGE","document","manual",0,"a".repeat(800)+overlap,3),
+            new ContextStore.Hit(id,"KNOWLEDGE","document","manual",1,overlap+"unique-tail",2)));
+        when(gateway.generate(eq("local"),anyList(),eq(1024))).thenReturn(new ModelGateway.Answer("answer [S1] [S2]",10L,8L,2L,"stop",1));
+        var result=new CognitiveService(gateway,mock(SkillRegistry.class),context,mock(ModelHealthService.class))
+            .run(new CognitiveService.Request("local","question",List.of(),true,false,false,1024,true));
+        assertEquals(200,result.contextUsage().overlapEvidenceChars());
+        assertEquals(2,result.references().size());
+        assertEquals(List.of("S1","S2"),result.citationAudit().recognized());
+        verify(gateway).generate(eq("local"),argThat(ms->ms.stream().anyMatch(m->{
+            String input=m.get("content");
+            return input.contains(overlap)&&input.indexOf(overlap)==input.lastIndexOf(overlap)&&input.contains("unique-tail");
+        })),eq(1024));
+    }
 }
