@@ -362,7 +362,7 @@ function logout(){resetSavedBatchFilters();resetHistoryFilters();history.value=[
     </section>
    </template>
    <template v-if="tab==='lab'">
-    <section class="panel"><div class="section-head"><div><h2>新建对照实验</h2><p>固定模型与测试题，比较四种运行策略。四种策略共用相同单次输出预算。</p></div><span class="tag">精确答案验证</span></div>
+    <section class="panel"><div class="section-head"><div><h2>新建对照实验</h2><p>固定模型与测试题，比较四种运行策略。四种策略共用相同单次输出预算。</p></div><span class="tag">精确答案验证</span></div><div class="evaluation-integrity-note"><strong>实验一致性保护</strong><p>单次实验固定模型配置及输出预算。运行期间如模型配置发生变化，后续调用将被拒绝，异常结果不会计入有效对照统计。配置锁定不等同于供应商版本锁定。</p></div>
     <div class="experiment-steps"><div v-for="(label,id) in modes" :key="id"><span>{{id==='DIRECT'?'01':id==='SKILL'?'02':id==='ACX'?'03':'04'}}</span>{{label}}</div></div>
     <label>基础模型<select v-model="selected"><option disabled value="">请选择模型</option><option v-for="m in models" :key="m.id" :value="m.id">{{m.name}}</option></select></label><label>测试题<textarea rows="3" v-model="question"></textarea></label><label>标准答案<input v-model="expected"></label><div class="budget-box"><label>单次输出预算<select v-model.number="evaluationBudget"><option :value="32">32 Token</option><option :value="64">64 Token</option><option :value="128">128 Token</option><option :value="256">256 Token</option><option :value="512">512 Token</option></select></label><div><small>最多六次模型调用 · 理论输出上限</small><strong>{{evaluationBudget*6}} Token</strong><small>不含输入 Token；不是实际费用上限</small></div></div>
     <div class="info">标准答案不进入模型上下文。验证反馈组失败时最多修复一次，盲重试组固定两次；实际消耗分别记录，不等同于严格同成本实验。</div>
