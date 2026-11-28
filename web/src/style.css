@@ -520,3 +520,12 @@ input,textarea,select{border-radius:9px}
 .source-row>div{min-width:0;overflow-wrap:anywhere}
 .retrieval-hit pre,#context-source-detail pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.8}
 @media(max-width:600px){.context-draft-meter{grid-template-columns:1fr auto;gap:7px}.context-draft-meter progress{grid-row:2;grid-column:1/-1}}
+
+/* Skill editor: readable metadata and consistent responsive actions. */
+.skill-editor-meta{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;line-height:1.6;color:var(--muted,#64748b);font-size:13px}
+.skill-capacity{font-variant-numeric:tabular-nums;white-space:nowrap;padding:4px 9px;border-radius:6px;background:#edf2f8;color:#405675}
+.skill-card{min-width:0;overflow-wrap:anywhere}
+.skill-card pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}
+.skill-card-actions{flex-wrap:wrap;gap:8px}
+.skill-card-actions button:focus-visible,.skill-card .switch:focus-visible{outline:2px solid #648ac6;outline-offset:3px}
+@media(max-width:600px){.skill-card-actions button{flex:1 1 auto}.skill-editor-meta{align-items:flex-start}}
