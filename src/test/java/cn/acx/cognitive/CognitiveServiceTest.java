@@ -430,4 +430,22 @@ class CognitiveServiceTest {
         assertEquals("a".repeat(799)+"🌍",earlier.inputExcerpt());
         assertEquals(400,result.contextUsage().overlapEvidenceChars());
     }
+    @Test void adaptiveBudgetMatchesActualGatewayLimit(){
+        var gateway=mock(ModelGateway.class);
+        when(gateway.generate(eq("local"),anyList(),anyInt())).thenReturn(new ModelGateway.Answer("complete",10L,8L,2L,"stop",1));
+        var service=new CognitiveService(gateway,mock(SkillRegistry.class),mock(ContextStore.class),mock(ModelHealthService.class));
+        var cases=Map.of("你好",512,"比较两个方案",1024,"比较数据库架构并核验证据",2048);
+        for(var entry:cases.entrySet()){
+            clearInvocations(gateway);
+            var result=service.run(new CognitiveService.Request("local",entry.getKey(),List.of(),false,false,false,0,false));
+            assertEquals(entry.getValue(),result.allocatedOutputTokens());
+            assertEquals("COMPLEXITY_RULES_V1",result.outputBudgetStrategy());
+            verify(gateway).generate(eq("local"),anyList(),eq(entry.getValue().intValue()));
+        }
+        clearInvocations(gateway);
+        var fixed=service.run(new CognitiveService.Request("local","比较数据库架构并核验证据",List.of(),false,false,false,256,false));
+        assertEquals(256,fixed.allocatedOutputTokens());
+        assertEquals("FIXED",fixed.outputBudgetStrategy());
+        verify(gateway).generate(eq("local"),anyList(),eq(256));
+    }
 }
