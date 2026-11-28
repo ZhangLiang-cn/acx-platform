@@ -18,6 +18,7 @@ export function exactMcNemar(acxOnly,controlOnly){
 export function pairedStats(records){
  const groups=new Map()
  for(const r of records){if(r.id==null)continue;const k=String(r.id);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)}
+ const latencyPairs=[]
  let total=0,both=0,acxOnly=0,controlOnly=0,neither=0,excluded=0,acxCalls=0,controlCalls=0,acxTokens=0,controlTokens=0,knownPairs=0,knownCallPairs=0,mismatched=0,tokenOverflow=false
  for(const rows of groups.values()){
   const aa=rows.filter(r=>r.mode==='ACX'),bb=rows.filter(r=>r.mode==='RETRY_CONTROL')
@@ -26,9 +27,12 @@ export function pairedStats(records){
   // Reject pairs whose recorded experimental conditions disagree.
   if(['model_id','model_name','question','expected','max_output_tokens'].some(key=>(a[key]??null)!==(b[key]??null))){excluded++;mismatched++;continue}
   total++;
+  if([a.latency_ms,b.latency_ms].every(v=>Number.isSafeInteger(v)&&v>=0))latencyPairs.push(a.latency_ms-b.latency_ms);
   if(Number.isSafeInteger(a.calls)&&a.calls>=1&&a.calls<=2&&b.calls===2){knownCallPairs++;acxCalls+=a.calls;controlCalls+=b.calls}
   if(Number.isSafeInteger(a.tokens)&&a.tokens>=0&&Number.isSafeInteger(b.tokens)&&b.tokens>=0 ){knownPairs++;if(!tokenOverflow&&Number.isSafeInteger(acxTokens+a.tokens)&&Number.isSafeInteger(controlTokens+b.tokens)){acxTokens+=a.tokens;controlTokens+=b.tokens}else{tokenOverflow=true}}
   if(a.passed&&b.passed)both++;else if(a.passed)acxOnly++;else if(b.passed)controlOnly++;else neither++
  }
- return {total,both,acxOnly,controlOnly,neither,excluded,mismatched,delta:total?100*(acxOnly-controlOnly)/total:null,acxCalls:knownCallPairs?acxCalls:null,controlCalls:knownCallPairs?controlCalls:null,knownCallPairs,knownPairs,acxTokens:knownPairs&&!tokenOverflow?acxTokens:null,controlTokens:knownPairs&&!tokenOverflow?controlTokens:null,tokenDelta:knownPairs&&!tokenOverflow?acxTokens-controlTokens:null,pValue:total?exactMcNemar(acxOnly,controlOnly):null}
+ const sorted=latencyPairs.sort((a,b)=>a-b),mid=Math.floor(sorted.length/2);
+ const medianLatencyDeltaMs=sorted.length?(sorted.length%2?sorted[mid]:sorted[mid-1]/2+sorted[mid]/2):null;
+ return {knownLatencyPairs:sorted.length,medianLatencyDeltaMs,total,both,acxOnly,controlOnly,neither,excluded,mismatched,delta:total?100*(acxOnly-controlOnly)/total:null,acxCalls:knownCallPairs?acxCalls:null,controlCalls:knownCallPairs?controlCalls:null,knownCallPairs,knownPairs,acxTokens:knownPairs&&!tokenOverflow?acxTokens:null,controlTokens:knownPairs&&!tokenOverflow?controlTokens:null,tokenDelta:knownPairs&&!tokenOverflow?acxTokens-controlTokens:null,pValue:total?exactMcNemar(acxOnly,controlOnly):null}
 }
