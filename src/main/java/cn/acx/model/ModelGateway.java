@@ -55,6 +55,7 @@ public class ModelGateway {
     public List<ModelView> list() {
         return models.values().stream().map(m -> new ModelView(m.id,m.name,m.type,"CONFIGURED")).toList();
     }
+    Object configurationIdentity(String id){return models.get(id);}
     public String modelName(String id) { return require(id).name; }
     private Model require(String id) {
         Model m=models.get(id);
