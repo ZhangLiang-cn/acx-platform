@@ -29,3 +29,12 @@ test('rejects malformed UTF-8 and unterminated done',()=>{
  let d=createStreamDecoder(()=>{});assert.throws(()=>d.push(Uint8Array.of(255)));
  d=createStreamDecoder(()=>{});d.push(encode(delta('ok')+done('ok').trimEnd()));assert.throws(()=>d.finish(),/末尾事件/);
 });
+
+test('decoder remains invalid after a malformed frame or trailing event',()=>{
+ for(const raw of ['not-json\n',delta('ok')+done('ok')+delta('extra')]){
+  const d=createStreamDecoder(()=>{});
+  assert.throws(()=>d.push(encode(raw)));
+  assert.throws(()=>d.push(encode(delta('ok')+done('ok'))),/已结束/);
+  assert.throws(()=>d.finish(),/已结束/);
+ }
+});
