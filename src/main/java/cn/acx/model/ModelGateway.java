@@ -80,8 +80,13 @@ public class ModelGateway {
                 || !(msg.get("content") instanceof String content))
                 throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"供应商未返回文本结果");
             Map<?,?> usage=response.get("usage") instanceof Map<?,?> u?u:Map.of();
-            return new Answer(content,number(usage.get("total_tokens")),number(usage.get("prompt_tokens")),
-                number(usage.get("completion_tokens")),choice.get("finish_reason") instanceof String f?f:null,
+            Long prompt=number(usage.get("prompt_tokens")),completion=number(usage.get("completion_tokens"));
+            Long total=number(usage.get("total_tokens"));
+            if(total==null && prompt!=null && completion!=null && !usage.containsKey("total_tokens")) {
+                try { total=Math.addExact(prompt,completion); } catch(ArithmeticException ignored) { /* unknown */ }
+            }
+            return new Answer(content,total,prompt,
+                completion,choice.get("finish_reason") instanceof String f?f:null,
                 (System.nanoTime()-start)/1_000_000);
         } catch (RestClientResponseException e) {
             int status=e.getStatusCode().value();
@@ -101,5 +106,11 @@ public class ModelGateway {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"供应商连接、超时或响应解析异常");
         } finally { slots.release(); }
     }
-    private static Long number(Object o) { return o instanceof Number n && n.longValue() >= 0?n.longValue():null; }
+    static Long number(Object o) {
+        if(!(o instanceof Number n)) return null;
+        try {
+            long value=new java.math.BigDecimal(n.toString()).longValueExact();
+            return value>=0?value:null;
+        } catch(NumberFormatException|ArithmeticException e) { return null; }
+    }
 }
