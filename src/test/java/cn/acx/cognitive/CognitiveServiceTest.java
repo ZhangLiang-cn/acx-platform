@@ -391,4 +391,25 @@ class CognitiveServiceTest {
             return input.contains(overlap)&&input.indexOf(overlap)==input.lastIndexOf(overlap)&&input.contains("unique-tail")&&input.contains("重叠前缀见 [S1]，本标签仅对应下方正文");
         })),eq(1024));
     }
+    @Test void reverseRankedOverlapRetainsBothBoundaries(){
+        var gateway=mock(ModelGateway.class);
+        var context=mock(ContextStore.class);
+        UUID id=UUID.randomUUID();
+        String left="L".repeat(200),right="R".repeat(200);
+        when(context.search("question",true,false)).thenReturn(List.of(
+            new ContextStore.Hit(id,"KNOWLEDGE","document","manual",2,right+"tail",3),
+            new ContextStore.Hit(id,"KNOWLEDGE","document","manual",0,"a".repeat(800)+left,2),
+            new ContextStore.Hit(id,"KNOWLEDGE","document","manual",1,left+"b".repeat(600)+right,1)));
+        when(gateway.generate(eq("local"),anyList(),eq(1024))).thenReturn(new ModelGateway.Answer("answer [S3]",10L,8L,2L,"stop",1));
+        var result=new CognitiveService(gateway,mock(SkillRegistry.class),context,mock(ModelHealthService.class))
+            .run(new CognitiveService.Request("local","question",List.of(),true,false,false,1024,true));
+        assertEquals(3,result.references().size());
+        var middle=result.references().getLast();
+        assertEquals("S2",middle.overlapSourceLabel());
+        assertEquals("S1",middle.suffixOverlapSourceLabel());
+        assertEquals(200,middle.omittedPrefixChars());
+        assertEquals(200,middle.omittedSuffixChars());
+        assertEquals("b".repeat(600),middle.inputExcerpt());
+        assertEquals(400,result.contextUsage().overlapEvidenceChars());
+    }
 }
