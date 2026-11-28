@@ -5,6 +5,21 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 class ModelHealthServiceTest {
+    @Test void routingPoliciesRespectLocalOnlyAndLatency(){
+        Instant now=Instant.now();
+        var cloud=profile("cloud","CLOUD","RESPONDED",10,now);
+        var local=profile("local","LOCAL","RESPONDED",100,now);
+        assertEquals("cloud",ModelHealthService.select(List.of(cloud,local),"LOW_LATENCY").orElseThrow().modelId());
+        assertEquals("local",ModelHealthService.select(List.of(cloud,local),"LOCAL_ONLY").orElseThrow().modelId());
+        assertTrue(ModelHealthService.select(List.of(cloud),"LOCAL_ONLY").isEmpty());
+    }
+    @Test void invalidProbeMetadataCannotWinRouting(){
+        Instant now=Instant.now();
+        var valid=profile("valid","LOCAL","RESPONDED",100,now);
+        assertEquals("valid",ModelHealthService.select(List.of(valid,profile("future","LOCAL","RESPONDED",1,now.plusSeconds(60)),profile("negative","LOCAL","RESPONDED",-1,now)),"LOW_LATENCY").orElseThrow().modelId());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->ModelHealthService.select(List.of(valid),"INVALID"));
+    }
+
     private ModelHealthService.Profile profile(String id,String type,String state,long latency,Instant date){
         return new ModelHealthService.Profile(id,id,type,state,latency,date,null);
     }
