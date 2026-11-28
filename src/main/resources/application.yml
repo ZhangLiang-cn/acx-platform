@@ -18,4 +18,4 @@ spring:
 
 logging:
   pattern:
-    level: '%5p [acxRequestId:%X{acxRequestId:-none}]'
+    level: '%5p [acxRequestId:%X{acxRequestId:-none} clientId:%X{acxClientRequestId:-none}]'
