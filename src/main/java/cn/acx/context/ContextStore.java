@@ -14,7 +14,9 @@ public class ContextStore {
     public record Create(String kind,String title,String source,String content) {}
     public record Item(UUID id,String kind,String title,String source,String content) {}
     public record Summary(UUID id,String kind,String title,String source,int chars,String createdAt) {}
-    public record Hit(UUID id,String kind,String title,String source,int chunk,String text,double score) {}
+    public record Hit(UUID id,String kind,String title,String source,int chunk,String text,double score,int matchedTerms,int queryTerms,boolean exactPhrase) {
+        public Hit(UUID id,String kind,String title,String source,int chunk,String text,double score){this(id,kind,title,source,chunk,text,score,0,0,false);}
+    }
     private final JdbcTemplate jdbc;
     private static final Pattern WORD=Pattern.compile("[a-z0-9_]+|[\\p{IsHan}]+");
     public ContextStore(JdbcTemplate jdbc){this.jdbc=jdbc;}
@@ -68,6 +70,11 @@ public class ContextStore {
             FROM acx_context_items i JOIN acx_context_chunks c ON i.id=c.item_id
             WHERE (i.kind='KNOWLEDGE' AND ?) OR (i.kind='MEMORY' AND ?)
             """,(rs,n)->new Hit(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),rs.getString(4),rs.getInt(5),rs.getString(6),0),knowledge,memory);
+        return diversifyDetailed(rank(hits,query));
+    }
+    static List<Hit> rank(List<Hit> hits,String query){
+        var terms=terms(query);
+        if(terms.isEmpty())return List.of();
         // Local BM25 ranking: term frequency, corpus rarity, length normalization.
         // Titles are a separate bounded boost; no external embedding request.
         var frequencies=new HashMap<String,Integer>();
@@ -76,6 +83,14 @@ public class ContextStore {
         double totalLength=0;
         for(var hit:hits){
             var t=termCounts(hit.text());var title=terms(hit.title());
+            for(String word:terms){
+                if(word.codePointCount(0,word.length())==1&&word.codePoints().allMatch(c->Character.UnicodeScript.of(c)==Character.UnicodeScript.HAN)){
+                    int cp=word.codePointAt(0);
+                    int count=(int)hit.text().codePoints().filter(c->c==cp).count();
+                    if(count>0)t.put(word,count);
+                    if(hit.title().codePoints().anyMatch(c->c==cp))title.add(word);
+                }
+            }
             indexed.add(t);titles.add(title);
             totalLength+=t.values().stream().mapToInt(Integer::intValue).sum();
             for(String word:terms)if(t.containsKey(word)||title.contains(word))frequencies.merge(word,1,Integer::sum);
@@ -83,19 +98,33 @@ public class ContextStore {
         double avg=Math.max(1,totalLength/Math.max(1,hits.size()));
         var ranked=new ArrayList<Hit>();
         for(int i=0;i<hits.size();i++){
-            var hit=hits.get(i);var counts=indexed.get(i);double score=0;
+            var hit=hits.get(i);var counts=indexed.get(i);double score=0;int matched=0;
             int length=counts.values().stream().mapToInt(Integer::intValue).sum();
             for(String word:terms){
                 int tf=counts.getOrDefault(word,0);
                 boolean title=titles.get(i).contains(word);
                 if(tf==0&&!title)continue;
+                matched++;
                 double idf=Math.log1p((hits.size()-frequencies.get(word)+0.5)/(frequencies.get(word)+0.5));
                 score+=idf*(bm25(tf,length,avg)+(title?0.75:0));
             }
-            if(score>0)ranked.add(new Hit(hit.id(),hit.kind(),hit.title(),hit.source(),hit.chunk(),hit.text(),score));
+            if(score>0){
+                boolean phrase=exactPhrase(query,hit.text())||exactPhrase(query,hit.title());
+                score*=1+0.25*matched/terms.size()+(phrase?0.35:0);
+                ranked.add(new Hit(hit.id(),hit.kind(),hit.title(),hit.source(),hit.chunk(),hit.text(),score,matched,terms.size(),phrase));
+            }
         }
         ranked.sort(Comparator.comparingDouble(Hit::score).reversed().thenComparing(Hit::id).thenComparingInt(Hit::chunk));
-        return diversifyDetailed(ranked);
+        return List.copyOf(ranked);
+    }
+    static boolean exactPhrase(String query,String candidate){
+        String q=query.strip().toLowerCase(Locale.ROOT).replaceAll("\\s+"," ");
+        if(q.length()<2||q.length()>120)return false;
+        String c=candidate.toLowerCase(Locale.ROOT).replaceAll("\\s+"," ");
+        // Latin phrases require word boundaries; Han phrases match contiguous text.
+        String boundary="[a-z0-9_]";
+        String expression=(q.substring(0,1).matches(boundary)?"(?<![a-z0-9_])":"")+Pattern.quote(q)+(q.substring(q.length()-1).matches(boundary)?"(?![a-z0-9_])":"");
+        return Pattern.compile(expression).matcher(c).find();
     }
     static List<Hit> diversify(List<Hit> ranked){return diversifyDetailed(ranked).hits();}
     static SearchResult diversifyDetailed(List<Hit> ranked){
