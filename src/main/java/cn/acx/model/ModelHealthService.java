@@ -61,7 +61,7 @@ public class ModelHealthService {
         return select(profiles(),strategy).orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,"LOCAL_ONLY".equals(strategy)?"仅本地路由需要至少一个 24 小时内实测响应成功的本地模型":"自动路由需要至少一个 24 小时内实测响应成功的模型"));
     }
     public Profile selectLowestCost(String currency,int inputEstimate,int outputBudget){
-        if(currency==null||!Set.of("CNY","USD").contains(currency)||inputEstimate<1||inputEstimate>1000000||outputBudget<1||outputBudget>2048)
+        if(currency==null||!Set.of("CNY","USD").contains(currency)||inputEstimate<1||inputEstimate>1000000||outputBudget<1||outputBudget>4096)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"成本路由需要有效币种、输入估算和输出预算");
         synchronized(gateway){
             return selectLowestCost(profiles(),new ModelPriceService(jdbc,gateway).list(),currency,inputEstimate,outputBudget)
