@@ -30,11 +30,15 @@ final class RankFusion {
                 matched.merge(key,1,Integer::sum);
             }
         }
-        return scores.entrySet().stream()
-            .map(e->new Ranked(e.getKey(),e.getValue(),matched.get(e.getKey())))
-            .sorted(Comparator.comparingDouble(Ranked::score).reversed()
-                .thenComparing(Comparator.comparingInt(Ranked::matchedLists).reversed())
-                .thenComparing(e->e.key().id()).thenComparingInt(e->e.key().chunk()))
-            .limit(limit).toList();
+        var bestFirst=Comparator.comparingDouble(Ranked::score).reversed()
+            .thenComparing(Comparator.comparingInt(Ranked::matchedLists).reversed())
+            .thenComparing(e->e.key().id()).thenComparingInt(e->e.key().chunk());
+        var top=new PriorityQueue<Ranked>(Math.min(limit,64),bestFirst.reversed());
+        for(var e:scores.entrySet()){
+            var ranked=new Ranked(e.getKey(),e.getValue(),matched.get(e.getKey()));
+            if(top.size()<limit)top.add(ranked);
+            else if(bestFirst.compare(ranked,top.peek())<0){top.poll();top.add(ranked);}
+        }
+        return top.stream().sorted(bestFirst).toList();
     }
 }
