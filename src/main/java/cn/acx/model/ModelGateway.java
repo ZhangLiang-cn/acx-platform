@@ -72,7 +72,7 @@ public class ModelGateway {
         long start=System.nanoTime();
         try {
             Map<String,Object> body=Map.of("model",m.name,"messages",messages,"stream",false,"max_tokens",maxTokens);
-            var request=client.post().uri(m.url+"/chat/completions").body(body);
+            var request=client.post().uri(m.url+"/chat/completions").contentType(org.springframework.http.MediaType.APPLICATION_JSON).accept(org.springframework.http.MediaType.APPLICATION_JSON).body(body);
             if(!m.secret.isBlank()) request.header("Authorization","Bearer "+m.secret);
             Map<?,?> response=request.retrieve().body(Map.class);
             if(response==null || !(response.get("choices") instanceof List<?> choices) || choices.isEmpty()
@@ -86,10 +86,14 @@ public class ModelGateway {
         } catch (RestClientResponseException e) {
             int status=e.getStatusCode().value();
             String message=switch(status) {
-                case 401,403 -> "模型认证或权限失败";
+                case 400,422 -> "供应商不接受当前请求参数或模型配置";
+                case 401 -> "模型认证失败，请检查 API Key";
+                case 403 -> "模型访问权限不足";
                 case 402 -> "模型余额或支付异常";
                 case 404 -> "模型或接口地址不存在";
                 case 429 -> "供应商限流或配额不足";
+                case 408,504 -> "供应商请求超时";
+                case 500,502,503 -> "供应商服务暂时异常";
                 default -> "供应商请求失败";
             };
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,message+" (HTTP "+status+")");
@@ -97,5 +101,5 @@ public class ModelGateway {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"供应商连接、超时或响应解析异常");
         } finally { slots.release(); }
     }
-    private static Long number(Object o) { return o instanceof Number n?n.longValue():null; }
+    private static Long number(Object o) { return o instanceof Number n && n.longValue() >= 0?n.longValue():null; }
 }
