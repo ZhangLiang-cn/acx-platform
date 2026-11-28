@@ -6,9 +6,9 @@ import java.util.regex.Pattern;
 public final class TaskComplexity {
     private TaskComplexity(){}
     public record Assessment(String level,int score,List<String> reasons,String method){}
-    private static final Pattern MULTI=Pattern.compile("比较|对比|逐步|多步骤|综合|分别|同时|compare|multi.step|step by step",Pattern.CASE_INSENSITIVE);
-    private static final Pattern TECH=Pattern.compile("算法|架构|证明|调试|源码|并发|数据库|数学推导|algorithm|architecture|debug|proof|concurrency",Pattern.CASE_INSENSITIVE);
-    private static final Pattern VERIFY=Pattern.compile("核验|验证|引用|来源|审计|事实|verify|citation|audit|evidence",Pattern.CASE_INSENSITIVE);
+    private static final Pattern MULTI=Pattern.compile("比较|对比|逐步|多步骤|综合|分别|同时|\\b(?:compare|comparison|multi[- ]step|step by step)\\b",Pattern.CASE_INSENSITIVE);
+    private static final Pattern TECH=Pattern.compile("算法|架构|证明|调试|源码|并发|数据库|数学推导|\\b(?:algorithms?|architecture|debug(?:ging)?|proofs?|concurrency)\\b",Pattern.CASE_INSENSITIVE);
+    private static final Pattern VERIFY=Pattern.compile("核验|验证|引用|来源|审计|事实|\\b(?:verify|verification|citations?|audit|evidence)\\b",Pattern.CASE_INSENSITIVE);
     public static Assessment assess(String task,int skills,int references,boolean review){
         String text=task==null?"":task;
         int length=text.codePointCount(0,text.length()),score=0;
