@@ -35,10 +35,12 @@ public class CognitiveService {
         var available=new LinkedHashSet<String>();
         for(var ref:references)available.add(ref.label());
         var recognized=new LinkedHashSet<String>();var unknown=new LinkedHashSet<String>();
-        var matcher=java.util.regex.Pattern.compile("\\[(S[0-9]+)\\]").matcher(output==null?"":output);
+        // Recognize grouped references and Chinese punctuation as well as single labels.
+        var matcher=java.util.regex.Pattern.compile("[\\[［]\\s*(S[0-9]+(?:\\s*[,，、;；]\\s*S[0-9]+)*)\\s*[\\]］]").matcher(output==null?"":output);
         while(matcher.find()){
-            String label=matcher.group(1);
-            if(available.contains(label))recognized.add(label);else unknown.add(label);
+            for(String label:matcher.group(1).split("\\s*[,，、;；]\\s*")){
+                if(available.contains(label))recognized.add(label);else unknown.add(label);
+            }
         }
         var unused=new LinkedHashSet<>(available);unused.removeAll(recognized);
         return new CitationAudit(List.copyOf(recognized),List.copyOf(unknown),List.copyOf(unused));
