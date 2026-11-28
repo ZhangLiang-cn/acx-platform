@@ -30,6 +30,18 @@ public class VectorStore {
               embedding=EXCLUDED.embedding,indexed_at=now()
             """,fingerprint,vector.length,bytes,id,chunk,expectedText)==1;
     }
+    record Indexed(ContextStore.Hit hit,double[] vector){}
+    List<Indexed> current(String fingerprint,int dimensions,boolean knowledge,boolean memory){
+        return jdbc.query("""
+            SELECT i.id,i.kind,i.title,i.source,c.chunk_index,c.content,v.embedding
+            FROM acx_context_vectors v JOIN acx_context_chunks c
+              ON c.item_id=v.item_id AND c.chunk_index=v.chunk_index
+            JOIN acx_context_items i ON i.id=c.item_id
+            WHERE v.model_fingerprint=? AND v.dimensions=?
+              AND ((i.kind='KNOWLEDGE' AND ?) OR (i.kind='MEMORY' AND ?))
+            ORDER BY i.id,c.chunk_index
+            """,(rs,n)->new Indexed(new ContextStore.Hit(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),rs.getString(4),rs.getInt(5),rs.getString(6),0),decode(rs.getBytes(7),dimensions)),fingerprint,dimensions,knowledge,memory);
+    }
     static byte[] encode(double[] vector){
         var normalized=VectorRanking.normalize(vector);
         var buf=ByteBuffer.allocate(normalized.length*4).order(ByteOrder.BIG_ENDIAN);
