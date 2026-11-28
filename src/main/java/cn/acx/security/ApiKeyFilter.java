@@ -10,6 +10,7 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 @Component
 public class ApiKeyFilter extends OncePerRequestFilter {
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ApiKeyFilter.class);
     private final byte[] key;
     public ApiKeyFilter(@Value("${ACX_ADMIN_KEY:}") String key) {
         if (key.length() < 32) throw new IllegalArgumentException("ACX_ADMIN_KEY must contain at least 32 characters");
@@ -36,7 +37,17 @@ public class ApiKeyFilter extends OncePerRequestFilter {
         }
         try (var context = org.slf4j.MDC.putCloseable("acxRequestId", requestId);
              var clientContext = org.slf4j.MDC.putCloseable("acxClientRequestId", clientId)) {
-            chain.doFilter(r,s);
+            long started = System.nanoTime();
+            boolean returned = false;
+            log.debug("Authenticated API request started");
+            try {
+                chain.doFilter(r,s);
+                returned = true;
+            } finally {
+                long elapsed = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started);
+                // A returned HTTP handler is not proof of successful model execution.
+                log.info("API handler returned={} httpStatus={} elapsedMs={}", returned, s.getStatus(), elapsed);
+            }
         }
     }
 }
