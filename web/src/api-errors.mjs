@@ -5,7 +5,9 @@ export const HTTP_HINTS=Object.freeze({
   403:'访问被拒绝，请检查权限。',
   404:'请求的资源不存在，可能已被删除。',
   409:'资源状态已变化，请刷新后再操作。',
+  408:'请求超时，服务端可能仍在处理，请先核实结果。',
   413:'提交内容超出服务端限制。',
+  422:'请求内容无法处理，请检查字段和格式。',
   429:'请求过于频繁，请稍后再试。',
   500:'服务端执行失败，请查看日志。',
   502:'上游服务响应异常。',
@@ -14,7 +16,7 @@ export const HTTP_HINTS=Object.freeze({
 });
 export function responseError(status,data){
   const detail=[data?.message,data?.error?.message,data?.detail].find(v=>typeof v==='string'&&v.trim());
-  return detail||HTTP_HINTS[status]||'请求失败（HTTP '+status+'）';
+  return detail?.trim()||HTTP_HINTS[status]||(status>=500?'服务端异常（HTTP '+status+'），请核实操作结果。':'请求失败（HTTP '+status+'）');
 }
 export function transportError(write,timeout,reading=false){
   if(timeout) return reading
