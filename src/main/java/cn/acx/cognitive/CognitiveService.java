@@ -96,14 +96,22 @@ public class CognitiveService {
         var route=automatic?("LOW_COST".equals(routeStrategy)?health.selectLowestCost(r.routingCurrency(),routingInputEstimate,outputLimit*(r.review()?2:1)):("CAPABILITY".equals(routeStrategy)?health.selectByCapability(complexity.level()):(r.routingStrategy()==null?health.select():health.select(routeStrategy)))):null;
         String selectedModel=route==null?r.modelId():route.modelId();
         long started=System.nanoTime();
-        var answer=gateway.generate(selectedModel,messages,outputLimit);
+        ModelGateway.Answer answer;
+        boolean firstCallFailed=false;
+        try{
+            answer=gateway.generate(selectedModel,messages,outputLimit);
+        }catch(org.springframework.web.server.ResponseStatusException e){
+            if(!r.allowEscalation()||e.getStatusCode().value()!=502)throw e;
+            firstCallFailed=true;
+            answer=new ModelGateway.Answer("",null,null,null,"ERROR",0);
+        }
         String output=answer.content();
         String finishReason=answer.finishReason();
         Long tokens=answer.tokens();
         Long promptTokens=answer.promptTokens(),completionTokens=answer.completionTokens();
         int calls=1;
         int chars=messages.stream().mapToInt(m->m.get("content").length()).sum();
-        var stages=new ArrayList<>(List.of("任务输入校验","启用技能检索","资料检索："+refs.size()+" 个片段","有限上下文组装","模型调用完成"));
+        var stages=new ArrayList<>(List.of("任务输入校验","启用技能检索","资料检索："+refs.size()+" 个片段","有限上下文组装",firstCallFailed?"首次供应商调用异常（用量未知）":"模型调用完成"));
         if(route!=null)stages.add("自动路由："+routeStrategy+" · "+route.modelName()+" · 探测延迟 "+route.latencyMs()+" ms");
         if(automatic&&"CAPABILITY".equals(routeStrategy))stages.add("能力匹配：任务 "+complexity.level()+"，优先选择满足要求的最低声明等级（非实际能力保证）");
         if(automatic&&"LOW_COST".equals(routeStrategy))stages.add("成本排序："+r.routingCurrency()+" · 输入估算 "+routingInputEstimate+" · 输出预算 "+outputLimit*(r.review()?2:1)+"（字节启发式，非实际 Token 或费用上限）");
@@ -117,7 +125,7 @@ public class CognitiveService {
             var upgrade=health.selectUpgrade(selectedModel);
             if(upgrade.isEmpty()){
                 escalationStatus="NO_CANDIDATE";
-                stages.add("未找到更高声明等级的健康模型，保留初稿");
+                stages.add(firstCallFailed?"首次调用失败，且没有符合条件的升级模型":"未找到更高声明等级的健康模型，保留初稿");
             }else{
                 String upgradeId=upgrade.get().modelId();
                 calls++;
@@ -133,13 +141,13 @@ public class CognitiveService {
                         stages.add("已升级至 "+upgrade.get().modelName()+"，通过基本输出与引用标签检查");
                     }else{
                         escalationStatus="REJECTED";
-                        stages.add("升级结果未通过基本检查，保留初稿");
+                        stages.add(firstCallFailed?"升级结果未通过基本检查，无可用回答":"升级结果未通过基本检查，保留初稿");
                     }
                 }catch(org.springframework.web.server.ResponseStatusException e){
                     attempts.add(new Attempt(upgradeId,null,null,null,"ERROR"));
                     tokens=null;promptTokens=null;completionTokens=null;
                     escalationStatus="FAILED";
-                    stages.add("升级调用失败，保留初稿");
+                    stages.add(firstCallFailed?"两次供应商调用均失败，无可用回答":"升级调用失败，保留初稿");
                 }
             }
         }
