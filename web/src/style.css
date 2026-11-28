@@ -560,3 +560,10 @@ input,textarea,select{border-radius:9px}
 .batch-lease-status{color:#526e97;line-height:1.6;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .batch-cancel-summary{color:#64748b;font-size:13px;line-height:1.6}
 @media(max-width:600px){.batch-diagnostic-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.saved-batch-filters{padding:12px}.batch-diagnostic-grid>div{padding:12px}}
+
+/* Experiment integrity and input feedback */
+.evaluation-integrity-note{display:grid;grid-template-columns: minmax(0,1fr);gap:5px;padding:14px 16px;margin:16px 0;border:1px solid #dbe5f0;border-left:3px solid #7394c2;border-radius:8px;background:#f7f9fc;color:#354964}
+.evaluation-integrity-note strong{font-size:14px;font-weight:650}
+.evaluation-integrity-note p{margin:0;color:#64748b;font-size:13px;line-height:1.65;overflow-wrap:anywhere}
+.evaluation-field-count{display:block;text-align:right;color:#64748b;font-size:12px;font-variant-numeric:tabular-nums;font-weight:400;margin-top:4px}
+@media(max-width:600px){.evaluation-integrity-note{padding:12px}}
