@@ -12,6 +12,8 @@ class EvaluationServiceTest {
         assertFalse(EvaluationService.completeMatch(new cn.acx.model.ModelGateway.Answer("42",10L,5L,5L,"length",1),"42"));
         assertFalse(EvaluationService.completeMatch(new cn.acx.model.ModelGateway.Answer("42",10L,5L,5L,"content_filter",1),"42"));
         assertTrue(EvaluationService.completeMatch(new cn.acx.model.ModelGateway.Answer("42",10L,5L,5L,"stop",1),"42"));
+        assertFalse(EvaluationService.completeMatch(new cn.acx.model.ModelGateway.Answer("42",10L,5L,5L,null,1),"42"));
+        assertFalse(EvaluationService.completeMatch(new cn.acx.model.ModelGateway.Answer("42",10L,5L,5L," ",1),"42"));
         assertNotNull(EvaluationService.incompleteReason(new cn.acx.model.ModelGateway.Answer(" ",null,null,null,null,1)));
     }
     @Test void missingUsageIsNotReportedAsZero(){
