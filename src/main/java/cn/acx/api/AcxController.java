@@ -13,7 +13,9 @@ public class AcxController {
     private final EvaluationService evaluations;
     private final ModelHealthService health;
     public AcxController(ModelGateway gateway,EvaluationService evaluations,ModelHealthService health) {this.gateway=gateway;this.evaluations=evaluations;this.health=health;}
-    public record Chat(String modelId,String message) {}
+    public record Chat(String modelId,String message,Integer maxOutputTokens) {
+        public Chat(String modelId,String message){this(modelId,message,null);}
+    }
     @GetMapping("/api/v1/models") public Object models(){return gateway.list();}
     @PostMapping("/api/v1/models/{id}/probe") public Object probe(@PathVariable String id){
         return health.probe(id);
@@ -21,7 +23,7 @@ public class AcxController {
     @GetMapping("/api/v1/model-profiles") public Object profiles(){return health.profiles();}
     @PostMapping("/api/v1/chat") public Object chat(@RequestBody Chat request){
         EvaluationService.validate(request.message(),16000,"消息");
-        return gateway.generate(request.modelId(),List.of(ModelGateway.message("user",request.message())),1024);
+        return gateway.generate(request.modelId(),List.of(ModelGateway.message("user",request.message())),request.maxOutputTokens()==null?1024:request.maxOutputTokens());
     }
     @PostMapping("/api/v1/evaluations/run") public Object run(@RequestBody EvaluationService.Request request){return evaluations.run(request);}
     @GetMapping("/api/v1/evaluations/history") public Object history(){return evaluations.history();}
