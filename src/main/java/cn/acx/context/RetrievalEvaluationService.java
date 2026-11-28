@@ -56,6 +56,10 @@ public class RetrievalEvaluationService {
             if(request==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"评测案例不能为空");
             validateRequest(request);
         }
+        // Compare strategies on identical case populations, never a mixed cohort.
+        boolean compare=batch.cases().getFirst().compareHybrid();
+        if(batch.cases().stream().anyMatch(request->request.compareHybrid()!=compare))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"同一批次必须使用一致的对照策略，避免不同样本造成指标偏差");
         var results=new ArrayList<Result>();
         for(var request:batch.cases())results.add(evaluate(request));
         var grouped=new LinkedHashMap<String,List<Row>>();
