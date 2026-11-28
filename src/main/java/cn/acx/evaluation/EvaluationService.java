@@ -32,7 +32,7 @@ public class EvaluationService {
         if(!runs.tryAcquire()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"已有评测运行中");
         try {
             UUID id=UUID.randomUUID();
-            var results=List.of(execute(request,"DIRECT"),execute(request,"SKILL"),execute(request,"ACX"));
+            var results=List.of(execute(request,"DIRECT"),execute(request,"SKILL"),execute(request,"ACX"),execute(request,"RETRY_CONTROL"));
             transactions.executeWithoutResult(status -> {
                 jdbc.update("INSERT INTO acx_eval_runs(id,model_id,model_name,question,expected) VALUES (?,?,?,?,?)",
                     id,request.modelId(),modelName,request.question(),request.expected());
@@ -51,10 +51,10 @@ public class EvaluationService {
             calls++;
             var answer=gateway.generate(r.modelId(),messages,512);
             output=answer.content(); tokens=add(tokens,answer.tokens());
-            if(mode.equals("ACX")&&!matches(output,r.expected())) {
+            if((mode.equals("ACX")&&!matches(output,r.expected())) || mode.equals("RETRY_CONTROL")) {
                 messages.add(ModelGateway.message("assistant",output));
                 // Never reveal the expected answer; only binary external feedback.
-                messages.add(ModelGateway.message("user","独立校验未通过。重新检查原题约束与答案格式，仅提交修正后的最终答案。"));
+                messages.add(ModelGateway.message("user",mode.equals("ACX")?"独立校验未通过。重新检查原题约束与答案格式，仅提交修正后的最终答案。":"再次独立检查原题约束与答案格式，仅提交最终答案。"));
                 calls++;
                 answer=gateway.generate(r.modelId(),messages,512);
                 output=answer.content(); tokens=add(tokens,answer.tokens());
