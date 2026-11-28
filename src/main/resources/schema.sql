@@ -145,3 +145,12 @@ CREATE TABLE IF NOT EXISTS acx_model_prices (
  output_rate NUMERIC(20,8) NOT NULL CHECK(output_rate BETWEEN 0 AND 1000000),
  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Administrator-declared capability tier; independent of measured quality.
+CREATE TABLE IF NOT EXISTS acx_model_capabilities (
+ model_id TEXT PRIMARY KEY,
+ model_name TEXT NOT NULL,
+ tier VARCHAR(16) NOT NULL CHECK(tier IN ('LIGHT','STANDARD','ADVANCED')),
+ notes VARCHAR(500) NOT NULL DEFAULT '',
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
