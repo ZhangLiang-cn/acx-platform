@@ -33,8 +33,9 @@ final class StreamChunks {
         }
         if(!(root.get("choices") instanceof List<?> choices))throw invalid();
         if(choices.isEmpty())return;
-        if(choices.size()!=1||!(choices.getFirst() instanceof Map<?,?> c))throw invalid();
+        if(reason!=null||choices.size()!=1||!(choices.getFirst() instanceof Map<?,?> c))throw invalid();
         if(c.get("index")!=null&&(!Objects.equals(ModelGateway.number(c.get("index")),0L)))throw invalid();
+        if(c.get("finish_reason")!=null&&(!(c.get("finish_reason") instanceof String f)||f.isBlank()))throw invalid();
         if(c.get("finish_reason") instanceof String value){
             if(reason!=null&&!reason.equals(value))throw invalid();
             reason=value;
