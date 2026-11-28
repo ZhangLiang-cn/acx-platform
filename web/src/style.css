@@ -924,3 +924,8 @@ pre,code{overflow-wrap:anywhere}
 .results article .evaluation-unknown-usage{padding:9px 11px;margin:8px 0 0;border:1px solid #e8d8b9;border-radius:7px;background:#fffbf3;color:#725623;font-size:12px;line-height:1.65;overflow-wrap:anywhere}
 .run-summary article small{line-height:1.55;overflow-wrap:anywhere}
 @media(max-width:480px){.results article .evaluation-unknown-usage{padding:8px}}
+
+/* Readiness breakdown: expired evidence is not a current provider failure. */
+.readiness-pending .readiness-pending-breakdown{display:flex;flex-wrap:wrap;gap:5px 8px;margin-top:9px}
+.readiness-pending-breakdown span{display:inline-block;font-size:11px;line-height:1.5;padding:3px 7px;background:#fff;border:1px solid #e0e6ef;border-radius:5px;color:#526781;font-variant-numeric:tabular-nums}
+@media(max-width:480px){.readiness-pending .readiness-pending-breakdown{gap:4px}}
