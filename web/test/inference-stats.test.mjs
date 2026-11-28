@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {summarizeInference} from '../src/inference-stats.mjs';
 const row=(tokens,latencyMs,content='answer',model='m')=>({request:{model},response:{tokens,latencyMs,content}});
-test('empty history does not report invented measurements',()=>assert.deepEqual(summarizeInference([]),{total:0,output:0,models:0,knownTokens:0,tokens:null,knownLatency:0,medianLatency:null}));
+test('empty history does not report invented measurements',()=>assert.deepEqual(summarizeInference([]),{total:0,output:0,models:0,knownTokens:0,tokens:null,complete:0,knownCalls:0,calls:null,knownLatency:0,medianLatency:null}));
 test('zero is known, null and invalid measurements are excluded',()=>{
  const s=summarizeInference([row(0,0),row(null,null,''),row(20,100),row(-1,-1),row(NaN,Infinity)]);
  assert.equal(s.tokens,20);assert.equal(s.knownTokens,2);assert.equal(s.knownLatency,2);assert.equal(s.medianLatency,50);assert.equal(s.output,4);
@@ -12,3 +12,8 @@ test('median is robust to outliers and counts distinct models',()=>{
  assert.equal(s.medianLatency,200);assert.equal(s.models,2);assert.equal(s.output,2);assert.equal(s.tokens,18);
 });
 test('unsafe token sums remain unknown',()=>assert.equal(summarizeInference([row(Number.MAX_SAFE_INTEGER,1),row(1,2)]).tokens,null));
+
+test('normal finish and call counts are separate from text presence',()=>{
+ const s=summarizeInference([{request:{model:'m',mode:'direct'},response:{content:'ok',finishReason:'stop'}},{request:{model:'m',mode:'enhanced'},response:{content:'partial',finishReason:'length',calls:2}},{request:{model:'m',mode:'enhanced'},response:{content:'x'}}]);
+ assert.equal(s.output,3);assert.equal(s.complete,1);assert.equal(s.calls,3);assert.equal(s.knownCalls,2);
+});
