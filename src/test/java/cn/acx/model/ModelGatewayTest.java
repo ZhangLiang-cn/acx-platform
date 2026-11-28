@@ -102,4 +102,9 @@ class ModelGatewayTest {
         status=200;response=original;
         assertEquals("391",gateway.generate("local",List.of(ModelGateway.message("user","test")),32).content());
     }
+    @Test void rejectsPlaintextLocalCredentials(){
+        assertThrows(IllegalArgumentException.class,()->new ModelGateway("","","","http://127.0.0.1:8080/v1","local-model","secret"));
+        assertDoesNotThrow(()->new ModelGateway("","","","http://127.0.0.1:8080/v1","local-model",""));
+        assertDoesNotThrow(()->new ModelGateway("","","","https://localhost:8443/v1","local-model","secret"));
+    }
 }
