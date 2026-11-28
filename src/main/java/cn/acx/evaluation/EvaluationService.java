@@ -55,14 +55,14 @@ public class EvaluationService {
         try {
             calls++;
             var answer=gateway.generateForConfiguration(r.modelId(),identity,messages,r.budget());
-            output=answer.content(); tokens=add(tokens,answer.tokens());
+            output=Objects.requireNonNullElse(answer.content(),""); tokens=add(tokens,answer.tokens());
             if((mode.equals("ACX")&&!completeMatch(answer,r.expected())) || mode.equals("RETRY_CONTROL")) {
                 messages.add(ModelGateway.message("assistant",output));
                 // Never reveal the expected answer; only binary external feedback.
                 messages.add(ModelGateway.message("user",mode.equals("ACX")?"独立校验未通过。重新检查原题约束与答案格式，仅提交修正后的最终答案。":"再次独立检查原题约束与答案格式，仅提交最终答案。"));
                 calls++;
                 answer=gateway.generateForConfiguration(r.modelId(),identity,messages,r.budget());
-                output=answer.content(); tokens=add(tokens,answer.tokens());
+                output=Objects.requireNonNullElse(answer.content(),""); tokens=add(tokens,answer.tokens());
             }
             return new Result(mode,output,completeMatch(answer,r.expected()),calls,tokens,(System.nanoTime()-start)/1_000_000, incompleteReason(answer));
         } catch(ResponseStatusException e) {
@@ -73,7 +73,8 @@ public class EvaluationService {
     }
     static String incompleteReason(ModelGateway.Answer answer) {
         String reason=answer.finishReason();
-        if(reason!=null && !reason.equals("stop")) return "模型输出未正常结束："+reason;
+        if(reason==null || reason.isBlank()) return "模型未报告结束原因，无法确认完整性";
+        if(!reason.equals("stop")) return "模型输出未正常结束："+reason;
         if(answer.content()==null || answer.content().isBlank()) return "模型输出为空";
         return null;
     }
