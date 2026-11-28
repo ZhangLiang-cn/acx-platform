@@ -17,3 +17,10 @@ test('overflowed total remains unknown',()=>{
  const s=summarizeEvaluation([{passed:true,calls:1,tokens:Number.MAX_SAFE_INTEGER},{passed:true,calls:1,tokens:1}])
  assert.equal(s.tokens,null);assert.equal(s.perSuccess,null)
 })
+
+test('end-to-end success includes unsuccessful and blocked records',()=>{
+ const s=summarizeEvaluation([{passed:true,calls:1,tokens:20},{passed:false,calls:0,tokens:0,error_code:'blocked'},{passed:false,calls:2,tokens:null}]);
+ assert.equal(s.rate,50);assert.equal(s.endToEndRate,33);
+ assert.equal(summarizeEvaluation([]).endToEndRate,null);
+ assert.equal(summarizeEvaluation([{error_code:'timeout'}]).endToEndRate,0);
+});
