@@ -62,4 +62,19 @@ public class RequestTraceController {
             ORDER BY b.bucket
             """, window);
     }
+    @GetMapping("/by-operation")
+    public List<Map<String,Object>> byOperation(@RequestParam(defaultValue="24") int hours) {
+        int window = Math.max(1, Math.min(168, hours));
+        return jdbc.queryForList("""
+            SELECT operation, count(*) AS total,
+                count(*) FILTER (WHERE state='RUNNING') AS unfinished,
+                count(*) FILTER (WHERE state='INTERRUPTED' OR http_status>=400) AS errors,
+                count(elapsed_ms) AS timed_requests,
+                round(avg(elapsed_ms)) AS avg_elapsed_ms,
+                round(percentile_cont(0.95) WITHIN GROUP (ORDER BY elapsed_ms)) AS p95_elapsed_ms
+            FROM acx_request_traces
+            WHERE started_at >= now() - (? * interval '1 hour')
+            GROUP BY operation ORDER BY total DESC, operation
+            """, window);
+    }
 }
