@@ -1,0 +1,69 @@
+package cn.acx.task;
+
+import cn.acx.model.ModelGateway;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeAll;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.transaction.support.TransactionTemplate;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.*;
+
+@EnabledIfEnvironmentVariable(named="ACX_TEST_DB_URL",matches=".+")
+class TaskDatabaseTest {
+    static JdbcTemplate jdbc;
+    static TransactionTemplate tx;
+    @BeforeAll static void setup(){
+        var ds=new DriverManagerDataSource(System.getenv("ACX_TEST_DB_URL"),
+            System.getenv("ACX_TEST_DB_USER"),System.getenv("ACX_TEST_DB_PASSWORD"));
+        new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(ds);
+        jdbc=new JdbcTemplate(ds);tx=new TransactionTemplate(new DataSourceTransactionManager(ds));
+    }
+    static ModelGateway.Answer answer(String content){return new ModelGateway.Answer(content,10L,8L,2L,"stop",1);}
+    @Test void approvalAndCheckpointSurviveServiceReconstruction(){
+        var model=mock(ModelGateway.class);
+        when(model.modelName("fixture")).thenReturn("test-model");
+        when(model.generate(eq("fixture"),anyList(),eq(768))).thenReturn(answer("1|-|分析\n2|1|综合"));
+        when(model.generate(eq("fixture"),anyList(),eq(1024))).thenReturn(answer("analysis"),answer("wrong"),answer("42"));
+        var service=new TaskService(jdbc,tx,model);
+        var created=service.create(new TaskService.Create("checkpoint test","Find answer","fixture","42"));
+        var task=(java.util.Map<?,?>)created.get("task"); UUID id=(UUID)task.get("id");
+        try{
+            assertNull(service.claim(),"draft must not execute");
+            service.approve(id);
+            var first=service.claim();assertEquals(1,first.number());service.execute(first);
+            service=new TaskService(jdbc,tx,model);
+            var second=service.claim();assertEquals(2,second.number());assertTrue(second.inputs().getFirst().contains("analysis"));
+            service.execute(second);
+            assertEquals("FAILED",((java.util.Map<?,?>)service.detail(id).get("task")).get("state"));
+            service.retry(id);
+            var retry=service.claim();assertEquals(2,retry.number());service.execute(retry);
+            var done=(java.util.Map<?,?>)service.detail(id).get("task");
+            assertEquals("COMPLETED",done.get("state"));assertEquals(4,done.get("calls"));
+            assertEquals(40L,done.get("tokens"));
+        }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}
+    }
+    @Test void expiredLeaseRequiresManualRetryAndRejectsLateOutput(){
+        var model=mock(ModelGateway.class);
+        when(model.modelName("fixture")).thenReturn("test-model");
+        when(model.generate(eq("fixture"),anyList(),eq(768))).thenReturn(answer("1|-|分析\n2|1|综合"));
+        when(model.generate(eq("fixture"),anyList(),eq(1024))).thenReturn(answer("late"));
+        var service=new TaskService(jdbc,tx,model);
+        var task=(java.util.Map<?,?>)service.create(new TaskService.Create("lease test","Analyze","fixture",null)).get("task");
+        UUID id=(UUID)task.get("id");
+        try{
+            service.approve(id);var claim=service.claim();
+            jdbc.update("UPDATE acx_task_steps SET lease_until=now()-interval '1 second' WHERE task_id=?",id);
+            assertNull(service.claim());service.execute(claim);
+            var failed=(java.util.Map<?,?>)service.detail(id).get("task");
+            assertEquals("FAILED",failed.get("state"));assertNull(failed.get("tokens"));
+        }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}
+    }
+}
