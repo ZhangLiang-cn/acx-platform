@@ -307,6 +307,7 @@ class CognitiveServiceTest {
             .run(new CognitiveService.Request("local","question",List.of(),true,true,false,1024,true));
         assertEquals(List.of(first,memory),result.references().stream().map(CognitiveService.Reference::id).toList());
         assertEquals(1,result.contextUsage().duplicateEvidence());
+        assertEquals("same fact".length(),result.contextUsage().duplicateEvidenceChars());
         assertEquals(List.of("S1","S2"),result.citationAudit().recognized());
         assertTrue(result.citationAudit().unknown().isEmpty());
         verify(gateway).generate(eq("local"),argThat(ms->ms.stream().noneMatch(m->m.get("content").contains("duplicate"))),eq(1024));
