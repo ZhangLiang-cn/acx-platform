@@ -15,3 +15,12 @@ export function inferenceBlockReason({uncertain,connected,prompt,budgetValid,rou
  if(requiresSharing&&!sharingConfirmed)return '请确认资料共享授权。';
  return '';
 }
+
+/** Compare reported generation usage against the requested cap, not the billed cost. */
+export function outputBudgetUsage(perCall,calls,completionTokens){
+ if(!Number.isSafeInteger(perCall)||perCall<=0||!Number.isSafeInteger(calls)||calls<=0)return null;
+ const limit=perCall*calls;
+ if(!Number.isSafeInteger(limit))return null;
+ const known=Number.isSafeInteger(completionTokens)&&completionTokens>=0;
+ return {limit,used:known?completionTokens:null,percent:known?100*completionTokens/limit:null,overLimit:known&&completionTokens>limit};
+}
