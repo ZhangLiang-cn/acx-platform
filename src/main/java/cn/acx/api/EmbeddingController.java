@@ -1,6 +1,8 @@
 package cn.acx.api;
 
 import cn.acx.context.EmbeddingGateway;
+import cn.acx.context.VectorIndexService;
+import java.util.UUID;
 import java.util.Map;
 import org.springframework.web.bind.annotation.*;
 
@@ -8,7 +10,11 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/embedding")
 public class EmbeddingController {
     private final EmbeddingGateway gateway;
-    public EmbeddingController(EmbeddingGateway gateway){this.gateway=gateway;}
+    private final VectorIndexService index;
+    public EmbeddingController(EmbeddingGateway gateway,VectorIndexService index){this.gateway=gateway;this.index=index;}
+    public record Build(UUID id,boolean consent){}
+    @GetMapping("/index") public Object indexStatus(){return index.status();}
+    @PostMapping("/index/build-next") public Object buildNext(@RequestBody Build input){return index.buildNext(input.id(),input.consent());}
     @GetMapping("/status") public Object status(){return gateway.status();}
     @PostMapping("/probe") public Object probe(){
         long started=System.nanoTime();
