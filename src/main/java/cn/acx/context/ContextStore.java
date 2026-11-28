@@ -80,16 +80,17 @@ public class ContextStore {
         var frequencies=new HashMap<String,Integer>();
         var indexed=new ArrayList<Map<String,Integer>>();
         var titles=new ArrayList<Set<String>>();
+        var singleHan=new HashMap<Integer,String>();
+        for(String word:terms)if(word.codePointCount(0,word.length())==1&&Character.UnicodeScript.of(word.codePointAt(0))==Character.UnicodeScript.HAN)singleHan.put(word.codePointAt(0),word);
+        var phrasePattern=compilePhrase(query);
         double totalLength=0;
         for(var hit:hits){
             var t=termCounts(hit.text());var title=terms(hit.title());
-            for(String word:terms){
-                if(word.codePointCount(0,word.length())==1&&word.codePoints().allMatch(c->Character.UnicodeScript.of(c)==Character.UnicodeScript.HAN)){
-                    int cp=word.codePointAt(0);
-                    int count=(int)hit.text().codePoints().filter(c->c==cp).count();
-                    if(count>0)t.put(word,count);
-                    if(hit.title().codePoints().anyMatch(c->c==cp))title.add(word);
-                }
+            if(!singleHan.isEmpty()){
+                var counts=new HashMap<String,Integer>();
+                hit.text().codePoints().forEach(cp->{String word=singleHan.get(cp);if(word!=null)counts.merge(word,1,Integer::sum);});
+                t.putAll(counts);
+                hit.title().codePoints().forEach(cp->{String word=singleHan.get(cp);if(word!=null)title.add(word);});
             }
             indexed.add(t);titles.add(title);
             totalLength+=t.values().stream().mapToInt(Integer::intValue).sum();
@@ -109,7 +110,7 @@ public class ContextStore {
                 score+=idf*(bm25(tf,length,avg)+(title?0.75:0));
             }
             if(score>0){
-                boolean phrase=exactPhrase(query,hit.text())||exactPhrase(query,hit.title());
+                boolean phrase=matchesPhrase(phrasePattern,hit.text())||matchesPhrase(phrasePattern,hit.title());
                 score*=1+0.25*matched/terms.size()+(phrase?0.35:0);
                 ranked.add(new Hit(hit.id(),hit.kind(),hit.title(),hit.source(),hit.chunk(),hit.text(),score,matched,terms.size(),phrase));
             }
@@ -117,14 +118,17 @@ public class ContextStore {
         ranked.sort(Comparator.comparingDouble(Hit::score).reversed().thenComparing(Hit::id).thenComparingInt(Hit::chunk));
         return List.copyOf(ranked);
     }
-    static boolean exactPhrase(String query,String candidate){
+    static boolean exactPhrase(String query,String candidate){return matchesPhrase(compilePhrase(query),candidate);}
+    private static Pattern compilePhrase(String query){
         String q=query.strip().toLowerCase(Locale.ROOT).replaceAll("\\s+"," ");
-        if(q.length()<2||q.length()>120)return false;
-        String c=candidate.toLowerCase(Locale.ROOT).replaceAll("\\s+"," ");
+        if(q.length()<2||q.length()>120)return null;
         // Latin phrases require word boundaries; Han phrases match contiguous text.
         String boundary="[a-z0-9_]";
         String expression=(q.substring(0,1).matches(boundary)?"(?<![a-z0-9_])":"")+Pattern.quote(q)+(q.substring(q.length()-1).matches(boundary)?"(?![a-z0-9_])":"");
-        return Pattern.compile(expression).matcher(c).find();
+        return Pattern.compile(expression);
+    }
+    private static boolean matchesPhrase(Pattern pattern,String candidate){
+        return pattern!=null&&pattern.matcher(candidate.toLowerCase(Locale.ROOT).replaceAll("\\s+"," ")).find();
     }
     static List<Hit> diversify(List<Hit> ranked){return diversifyDetailed(ranked).hits();}
     static SearchResult diversifyDetailed(List<Hit> ranked){
