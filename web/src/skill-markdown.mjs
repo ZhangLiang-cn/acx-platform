@@ -21,3 +21,11 @@ export function parseSkillMarkdown(source){
  if(!/^[a-z0-9][a-z0-9-]{1,62}$/.test(id||'')||!description||description.length>1000||!instructions||instructions.length>12000)throw Error('SKILL.md 名称、描述或正文不符合 ACX 字段限制');
  return {id,name:id,description,instructions,format:'acx-text-skill',version:1};
 }
+
+/** Portable text-only export; ACX display names are not part of the standard identity. */
+export function exportSkillMarkdown(skill){
+ if(!skill||typeof skill.id!=='string'||!/^[a-z0-9][a-z0-9-]{1,62}$/.test(skill.id)||typeof skill.description!=='string'||!skill.description.trim()||skill.description.length>1000||typeof skill.instructions!=='string'||!skill.instructions.trim()||skill.instructions.length>12000)throw Error('技能字段不符合导出限制');
+ const result=['---','name: '+skill.id,'description: '+JSON.stringify(skill.description.trim()),'---','',skill.instructions.trim(),''].join('\n');
+ parseSkillMarkdown(result);
+ return result;
+}
