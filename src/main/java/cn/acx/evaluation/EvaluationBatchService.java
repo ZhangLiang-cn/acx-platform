@@ -61,6 +61,16 @@ public class EvaluationBatchService {
         if(jdbc.update("UPDATE acx_eval_batches SET state='PAUSED',updated_at=now() WHERE id=? AND state IN ('READY','RUNNING')",id)==0)
             throw new ResponseStatusException(HttpStatus.CONFLICT,"批次当前不可暂停");
     }
+    public void cancel(UUID id){
+        transactions.executeWithoutResult(status->{
+            var rows=jdbc.queryForList("SELECT state FROM acx_eval_batches WHERE id=? FOR UPDATE",id);
+            if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"评测批次不存在");
+            if(!Set.of("DRAFT","READY","PAUSED","FAILED").contains(rows.getFirst().get("state")) ||
+                Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM acx_eval_batch_items WHERE batch_id=? AND state='RUNNING')",Boolean.class,id)))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"批次正在执行或已结束，请等待当前题目结束后再取消");
+            jdbc.update("UPDATE acx_eval_batches SET state='CANCELLED',updated_at=now() WHERE id=?",id);
+        });
+    }
     public record Claim(UUID batchId,int itemNo,String modelId,String modelName,int budget,String question,String expected){}
     public Claim claim(){
         return transactions.execute(status->{
