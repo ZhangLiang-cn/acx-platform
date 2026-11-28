@@ -28,7 +28,7 @@ public class CognitiveService {
             this(content,tokens,latencyMs,calls,skills,stages,references,contextChars,selectedModel,reviewStatus,contextBudgetChars,finishReason,auditCitations(content,references),null,null,null,null,List.of(),"DISABLED",null);
         }
     }
-    public record ContextUsage(int userChars,int policyChars,int skillChars,int evidenceChars,int reviewReserveChars,int skippedSkills,int duplicateEvidence) {}
+    public record ContextUsage(int userChars,int policyChars,int skillChars,int evidenceChars,int reviewReserveChars,int skippedSkills,int duplicateEvidence,int duplicateEvidenceChars) {}
     public record Attempt(String modelId,Long promptTokens,Long completionTokens,Long tokens,String outcome) {}
     public record CitationAudit(List<String> recognized,List<String> unknown,List<String> unused) {}
     static CitationAudit auditCitations(String output,List<Reference> references){
@@ -80,10 +80,10 @@ public class CognitiveService {
         var refs=new ArrayList<Reference>();
         var evidence=new StringBuilder();
         var acceptedEvidence=new HashSet<String>();
-        int duplicateEvidence=0;
+        int duplicateEvidence=0,duplicateEvidenceChars=0;
         for(var hit:evidenceBudget>0?context.search(r.message(),r.useKnowledge(),r.useMemory()):List.<ContextStore.Hit>of()){
             String identity=evidenceIdentity(hit.kind(),hit.text());
-            if(acceptedEvidence.contains(identity)){duplicateEvidence++;continue;}
+            if(acceptedEvidence.contains(identity)){duplicateEvidence++;duplicateEvidenceChars+=hit.text().length();continue;}
             String label="S"+(refs.size()+1);
             String entry="\n["+label+"] "+hit.title()+" | 来源: "+hit.source()+" | 类型: "+hit.kind()+" | 片段: "+hit.chunk()+"\n"+hit.text()+"\n";
             if(evidence.length()+entry.length()>evidenceBudget)continue;
@@ -138,7 +138,7 @@ public class CognitiveService {
         stages.add("单次输出上限："+outputLimit+" Token");
         stages.add("初次输入："+chars+" / "+MAX_CONTEXT_CHARS+" 字符（非 Token）");
         int evidenceChars=evidence.length()+(refs.isEmpty()?0:overhead);
-        var contextUsage=new ContextUsage(r.message().length(),policy.length(),chars-r.message().length()-policy.length()-evidenceChars,evidenceChars,r.review()?REVIEW_RESERVE_CHARS:0,skippedSkills,duplicateEvidence);
+        var contextUsage=new ContextUsage(r.message().length(),policy.length(),chars-r.message().length()-policy.length()-evidenceChars,evidenceChars,r.review()?REVIEW_RESERVE_CHARS:0,skippedSkills,duplicateEvidence,duplicateEvidenceChars);
         var attempts=new ArrayList<Attempt>();
         attempts.add(new Attempt(selectedModel,promptTokens,completionTokens,tokens,finishReason));
         String escalationStatus=r.allowEscalation()?"NOT_NEEDED":"DISABLED";
