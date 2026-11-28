@@ -42,3 +42,19 @@ CREATE TABLE IF NOT EXISTS acx_custom_models (
  encrypted_key TEXT NOT NULL,
  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS acx_context_items (
+ id UUID PRIMARY KEY,
+ kind VARCHAR(16) NOT NULL CHECK(kind IN ('KNOWLEDGE','MEMORY')),
+ title VARCHAR(120) NOT NULL,
+ source VARCHAR(300) NOT NULL,
+ content TEXT NOT NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS acx_context_chunks (
+ item_id UUID NOT NULL REFERENCES acx_context_items(id) ON DELETE CASCADE,
+ chunk_index INTEGER NOT NULL,
+ content TEXT NOT NULL,
+ PRIMARY KEY(item_id,chunk_index)
+);
+CREATE INDEX IF NOT EXISTS acx_context_kind_idx ON acx_context_items(kind,created_at DESC);
