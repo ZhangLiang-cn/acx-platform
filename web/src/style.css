@@ -885,3 +885,9 @@ pre,code{overflow-wrap:anywhere}
 .budget-utilization-foot{font-size:12px;color:#526781;margin-top:10px}
 .budget-utilization p{margin:9px 0 0;font-size:12px;line-height:1.65;color:#65758b}
 @media(max-width:480px){.budget-utilization{padding:12px}.budget-utilization-head strong{font-size:20px}.budget-utilization-foot{gap:6px}}
+
+/* Distinguish the generation cap from the possible cost of additional model requests. */
+.inference-budget .budget-limit-note{font-size:12px;line-height:1.7;color:#65758b}
+.inference-budget .budget-extra-note{padding:10px 12px;border:1px solid #e6d6b7;border-left:3px solid #b58a43;border-radius:8px;background:#fffbf3;color:#725623;font-size:12px;line-height:1.7;overflow-wrap:anywhere}
+.inference-budget .budget-extra-note b{font-weight:650;color:#68491f}
+@media(max-width:480px){.inference-budget .budget-extra-note{padding:8px 10px}}
