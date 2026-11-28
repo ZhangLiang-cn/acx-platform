@@ -339,4 +339,20 @@ class CognitiveServiceTest {
         assertNotEquals(CognitiveService.evidenceIdentity("KNOWLEDGE","a| b"),CognitiveService.evidenceIdentity("KNOWLEDGE","a|  b"));
         assertNotEquals(CognitiveService.evidenceIdentity("KNOWLEDGE","a\tb"),CognitiveService.evidenceIdentity("KNOWLEDGE","a b"));
     }
+    @Test void evidenceBudgetSkipsOversizeButRetainsLaterSmallHit(){
+        var gateway=mock(ModelGateway.class);
+        var context=mock(ContextStore.class);
+        UUID large=UUID.randomUUID(),small=UUID.randomUUID();
+        when(context.search("question",true,false)).thenReturn(List.of(
+            new ContextStore.Hit(large,"KNOWLEDGE","large","source",0,"x".repeat(7000),3.0),
+            new ContextStore.Hit(small,"KNOWLEDGE","small","source",0,"useful fact",2.0)));
+        when(gateway.generate(eq("local"),anyList(),eq(1024))).thenReturn(new ModelGateway.Answer("answer [S1]",10L,8L,2L,"stop",1));
+        var result=new CognitiveService(gateway,mock(SkillRegistry.class),context,mock(ModelHealthService.class))
+            .run(new CognitiveService.Request("local","question",List.of(),true,false,false,1024,true));
+        assertEquals(1,result.contextUsage().skippedEvidenceByBudget());
+        assertEquals(0,result.contextUsage().duplicateEvidence());
+        assertEquals(List.of(small),result.references().stream().map(CognitiveService.Reference::id).toList());
+        assertEquals(List.of("S1"),result.citationAudit().recognized());
+        assertTrue(result.contextChars()<=result.contextBudgetChars());
+    }
 }
