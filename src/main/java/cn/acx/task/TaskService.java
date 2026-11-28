@@ -54,6 +54,7 @@ public class TaskService {
         tx.executeWithoutResult(s->{
             var task=require(id,true);
             if(!"DRAFT".equals(task.get("state")))throw conflict("仅草稿可批准");
+            assertModelAvailable(task);
             state(id,"READY");event(id,"APPROVED","管理员已批准计划，加入执行队列");
         });
         return detail(id);
@@ -63,6 +64,7 @@ public class TaskService {
             var task=require(id,true);
             if(!"FAILED".equals(task.get("state")))throw conflict("仅失败任务可重试");
             if(((Number)task.get("calls")).intValue()>=((Number)task.get("max_calls")).intValue())throw conflict("调用次数预算已耗尽");
+            assertModelAvailable(task);
             if(jdbc.update("UPDATE acx_task_steps SET state='PENDING',error=NULL,output=NULL,tokens=NULL,latency_ms=NULL,lease_id=NULL,lease_until=NULL WHERE task_id=? AND state='FAILED'",id)==0)
                 throw conflict("没有可重试节点");
             state(id,"READY");event(id,"RETRY_APPROVED","管理员批准从失败节点重试，保留已完成节点");
@@ -159,6 +161,10 @@ public class TaskService {
                 event(c.taskId(),"COMPLETED",c.expected()!=null?"最终节点精确匹配通过":"节点执行完成；仅结构校验通过，未验证事实准确性");
             }else{state(c.taskId(),"READY");event(c.taskId(),"STEP_DONE","节点 "+c.number()+" 已保存检查点");}
         });
+    }
+    private void assertModelAvailable(Map<String,Object> task){
+        String id=(String)task.get("model_id"),name=(String)task.get("model_name");
+        if(!Objects.equals(gateway.modelName(id),name))throw conflict("任务模型名称已变化，请重新创建任务");
     }
     private Map<String,Object> require(UUID id,boolean lock){
         return jdbc.queryForList("SELECT * FROM acx_tasks WHERE id=?"+(lock?" FOR UPDATE":""),id).stream().findFirst()
