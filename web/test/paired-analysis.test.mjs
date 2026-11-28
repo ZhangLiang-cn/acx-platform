@@ -46,3 +46,11 @@ test('large discordant samples do not spuriously underflow near the mode',()=>{
  assert.ok(exactMcNemar(1100,900)<p)
  assert.throws(()=>exactMcNemar(-1,2),RangeError)
 })
+
+test('paired token overflow does not silently discard measured pairs',()=>{
+ const a='ACX',b='RETRY_CONTROL';
+ const records=[row(1,a,true,Number.MAX_SAFE_INTEGER),row(1,b,true,1),row(2,a,true,1),row(2,b,false,2)];
+ for(const input of [records,[...records].reverse()]){
+  const s=pairedStats(input);assert.equal(s.knownPairs,2);assert.equal(s.acxTokens,null);assert.equal(s.controlTokens,null);assert.equal(s.tokenDelta,null);assert.equal(s.total,2);
+ }
+});
