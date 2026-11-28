@@ -103,7 +103,7 @@ public class ContextStore {
         int duplicatesSkipped=0,documentLimitSkipped=0;
         for(var hit:ranked){
             if(seen.getOrDefault(hit.id(),0)>=2){documentLimitSkipped++;continue;}
-            if(!unique.add(List.of(hit.kind(),hit.text().strip()))){duplicatesSkipped++;continue;}
+            if(!unique.add(List.of(hit.kind(),hit.text()))){duplicatesSkipped++;continue;}
             result.add(hit);seen.merge(hit.id(),1,Integer::sum);
             if(result.size()==5)break;
         }
