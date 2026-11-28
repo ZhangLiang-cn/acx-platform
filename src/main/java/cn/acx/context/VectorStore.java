@@ -11,12 +11,24 @@ public class VectorStore {
     public VectorStore(JdbcTemplate jdbc){this.jdbc=jdbc;}
     public record Coverage(long total,long current,long stale){}
     public Coverage coverage(String fingerprint,int dimensions){
-        return jdbc.queryForObject("""
-            SELECT count(*),count(*) FILTER(WHERE v.model_fingerprint=? AND v.dimensions=?),
-              count(*) FILTER(WHERE v.item_id IS NOT NULL AND (v.model_fingerprint<>? OR v.dimensions<>?))
+        return coverage(fingerprint,dimensions,true);
+    }
+    public Coverage coverage(String fingerprint,int dimensions,boolean configured){
+        // Match the Java whitespace predicate used by documentStatus and buildNext.
+        var rows=jdbc.query("""
+            SELECT c.content,v.model_fingerprint,v.dimensions
             FROM acx_context_chunks c LEFT JOIN acx_context_vectors v
             ON c.item_id=v.item_id AND c.chunk_index=v.chunk_index
-            """,(rs,n)->new Coverage(rs.getLong(1),rs.getLong(2),rs.getLong(3)),fingerprint,dimensions,fingerprint,dimensions);
+            """,(rs,n)->new Object[]{rs.getString(1),rs.getString(2),rs.getInt(3)});
+        long total=0,current=0,stale=0;
+        for(var row:rows){
+            if(((String)row[0]).isBlank())continue;
+            total++;
+            if(row[1]==null)continue;
+            if(configured&&fingerprint.equals(row[1])&&((Integer)row[2])==dimensions)current++;
+            else stale++;
+        }
+        return new Coverage(total,current,stale);
     }
     public boolean save(UUID id,int chunk,String expectedText,String fingerprint,double[] vector){
         if(!fingerprint.matches("[a-f0-9]{64}"))throw new IllegalArgumentException("Invalid model fingerprint");
