@@ -11,6 +11,38 @@ import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
 
 class CognitiveServiceTest {
+    private ModelHealthService.Profile candidate(String id){
+        return new ModelHealthService.Profile(id,id,"LOCAL","RESPONDED",5L,Instant.now(),null);
+    }
+    @Test void escalationUsesAtMostTwoCallsAndRecordsBothModels(){
+        var gateway=mock(ModelGateway.class);var health=mock(ModelHealthService.class);
+        when(health.selectByCapability("LOW")).thenReturn(candidate("light"));
+        when(health.selectUpgrade("light")).thenReturn(Optional.of(candidate("standard")));
+        when(gateway.generate(eq("light"),anyList(),eq(512))).thenReturn(new ModelGateway.Answer("partial",10L,7L,3L,"length",1));
+        when(gateway.generate(eq("standard"),anyList(),eq(512))).thenReturn(new ModelGateway.Answer("complete",20L,10L,10L,"stop",2));
+        var result=new CognitiveService(gateway,mock(SkillRegistry.class),mock(ContextStore.class),health)
+            .run(new CognitiveService.Request("acx-auto","question",List.of(),false,false,false,512,false,"CAPABILITY",null,true));
+        assertEquals("COMPLETED",result.escalationStatus());assertEquals("standard",result.selectedModel());
+        assertEquals("complete",result.content());assertEquals(2,result.calls());assertEquals(30L,result.tokens());
+        assertEquals(List.of("light","standard"),result.attempts().stream().map(CognitiveService.Attempt::modelId).toList());
+        verify(gateway,times(2)).generate(anyString(),anyList(),eq(512));
+    }
+    @Test void normalOutputDoesNotEscalate(){
+        var gateway=mock(ModelGateway.class);var health=mock(ModelHealthService.class);
+        when(health.selectByCapability("LOW")).thenReturn(candidate("light"));
+        when(gateway.generate(eq("light"),anyList(),eq(512))).thenReturn(new ModelGateway.Answer("complete",10L,7L,3L,"stop",1));
+        var result=new CognitiveService(gateway,mock(SkillRegistry.class),mock(ContextStore.class),health)
+            .run(new CognitiveService.Request("acx-auto","question",List.of(),false,false,false,512,false,"CAPABILITY",null,true));
+        assertEquals("NOT_NEEDED",result.escalationStatus());assertEquals(1,result.calls());
+        verify(health,never()).selectUpgrade(anyString());
+    }
+    @Test void escalationCannotCombineWithReview(){
+        var gateway=mock(ModelGateway.class);var health=mock(ModelHealthService.class);
+        var service=new CognitiveService(gateway,mock(SkillRegistry.class),mock(ContextStore.class),health);
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.run(new CognitiveService.Request("acx-auto","question",List.of(),false,false,true,512,false,"CAPABILITY",null,true)));
+        verifyNoInteractions(gateway,health);
+    }
+
     @Test void costRoutingUsesExplicitCurrencyAndCombinedReviewBudget(){
         var gateway=mock(ModelGateway.class);
         var health=mock(ModelHealthService.class);
