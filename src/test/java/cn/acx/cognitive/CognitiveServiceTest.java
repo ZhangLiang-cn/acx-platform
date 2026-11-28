@@ -355,4 +355,15 @@ class CognitiveServiceTest {
         assertEquals(List.of("S1"),result.citationAudit().recognized());
         assertTrue(result.contextChars()<=result.contextBudgetChars());
     }
+    @Test void adjacentOverlapRequiresSameDocumentAndExactBoundary(){
+        UUID id=UUID.randomUUID();
+        String overlap="🚀".repeat(200);
+        var first=new ContextStore.Hit(id,"KNOWLEDGE","source","manual",0,"a".repeat(800)+overlap,3);
+        var next=new ContextStore.Hit(id,"KNOWLEDGE","source","manual",1,overlap+"tail",2);
+        assertEquals(400,CognitiveService.adjacentOverlap(first,next));
+        assertEquals(0,CognitiveService.adjacentOverlap(next,first));
+        assertEquals(0,CognitiveService.adjacentOverlap(first,new ContextStore.Hit(UUID.randomUUID(),"KNOWLEDGE","other","manual",1,overlap+"tail",2)));
+        assertEquals(0,CognitiveService.adjacentOverlap(first,new ContextStore.Hit(id,"KNOWLEDGE","source","manual",2,overlap+"tail",2)));
+        assertEquals(0,CognitiveService.adjacentOverlap(first,new ContextStore.Hit(id,"KNOWLEDGE","source","manual",1,"b".repeat(200)+"tail",2)));
+    }
 }
