@@ -16,7 +16,7 @@ public class VectorIndexService {
     public record Chunk(UUID id,int chunk,String text){}
     public Status status(){
         var config=gateway.status();
-        var c=store.coverage(gateway.fingerprint(),config.dimensions());
+        var c=store.coverage(gateway.fingerprint(),config.dimensions(),config.configured());
         return new Status(config.configured(),c.total(),c.current(),c.stale(),c.total()-c.current()-c.stale(),indexSlot.availablePermits()==0);
     }
     public record DocumentStatus(UUID id,long total,long current,long stale,long missing,long blank){}
