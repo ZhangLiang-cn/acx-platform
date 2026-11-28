@@ -67,3 +67,43 @@ CREATE TABLE IF NOT EXISTS acx_model_probes (
  tested_at TIMESTAMPTZ NOT NULL,
  error TEXT
 );
+
+-- Durable task runtime, isolated from benchmark runs.
+CREATE TABLE IF NOT EXISTS acx_tasks (
+ id UUID PRIMARY KEY,
+ title VARCHAR(120) NOT NULL,
+ goal TEXT NOT NULL,
+ model_id TEXT NOT NULL,
+ model_name TEXT NOT NULL,
+ state TEXT NOT NULL CHECK(state IN ('DRAFT','READY','RUNNING','FAILED','COMPLETED','CANCELLED')),
+ expected TEXT,
+ calls INTEGER NOT NULL DEFAULT 1 CHECK(calls BETWEEN 1 AND 9),
+ tokens BIGINT,
+ max_calls INTEGER NOT NULL DEFAULT 9 CHECK(max_calls BETWEEN 2 AND 9),
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS acx_task_steps (
+ task_id UUID NOT NULL REFERENCES acx_tasks(id) ON DELETE CASCADE,
+ step_no INTEGER NOT NULL CHECK(step_no BETWEEN 1 AND 4),
+ instruction TEXT NOT NULL,
+ dependencies TEXT NOT NULL,
+ state TEXT NOT NULL CHECK(state IN ('PENDING','RUNNING','DONE','FAILED','CANCELLED')),
+ attempt INTEGER NOT NULL DEFAULT 0,
+ lease_id UUID,
+ lease_until TIMESTAMPTZ,
+ output TEXT,
+ error TEXT,
+ tokens BIGINT,
+ latency_ms BIGINT,
+ PRIMARY KEY(task_id,step_no)
+);
+CREATE TABLE IF NOT EXISTS acx_task_events (
+ event_id BIGSERIAL PRIMARY KEY,
+ task_id UUID NOT NULL REFERENCES acx_tasks(id) ON DELETE CASCADE,
+ event_type TEXT NOT NULL,
+ detail TEXT NOT NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS acx_task_queue_idx ON acx_tasks(state,created_at);
+CREATE INDEX IF NOT EXISTS acx_task_events_idx ON acx_task_events(task_id,event_id);
