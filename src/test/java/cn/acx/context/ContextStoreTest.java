@@ -48,4 +48,20 @@ class ContextStoreTest {
         assertEquals(java.util.List.of(first,second),result.hits());
         assertEquals(1,result.duplicatesSkipped());
     }
+    @Test void ranksExactPhraseAndExplainsCoverage(){
+        var exact=new ContextStore.Hit(java.util.UUID.randomUUID(),"KNOWLEDGE","doc","manual",0,"深圳供电",0);
+        var scattered=new ContextStore.Hit(java.util.UUID.randomUUID(),"KNOWLEDGE","doc","manual",0,"深圳 供电",0);
+        var hits=ContextStore.rank(java.util.List.of(scattered,exact),"深圳供电");
+        assertEquals(exact.id(),hits.getFirst().id());
+        assertTrue(hits.getFirst().exactPhrase());
+        assertEquals(3,hits.getFirst().matchedTerms());
+        assertEquals(3,hits.getFirst().queryTerms());
+        assertFalse(ContextStore.exactPhrase("java","javascript"));
+    }
+    @Test void singleHanCharacterMatchesInsideLongerWords(){
+        var hit=new ContextStore.Hit(java.util.UUID.randomUUID(),"KNOWLEDGE","doc","manual",0,"深圳供电",0);
+        var ranked=ContextStore.rank(java.util.List.of(hit),"电");
+        assertEquals(1,ranked.size());
+        assertEquals(1,ranked.getFirst().matchedTerms());
+    }
 }
