@@ -147,7 +147,7 @@ class ModelGatewayTest {
         assertEquals(new ModelGateway.RuntimeCounters(1,0,0,1),gateway.runtimeCounters());
         status=200;
         assertEquals("391",gateway.generate("local",messages,32).content());
-        assertEquals(new ModelGateway.RuntimeCounters(2,0,1,1),gateway.runtimeCounters());
+        assertEquals(new ModelGateway.RuntimeCounters(2,0,1,1,1,0,"14"),gateway.runtimeCounters());
         assertEquals(0,gateway.runtimeLimits().activeRequests());
     }
     @Test void concurrentLocalRequestIsRejectedWithoutLeakingGlobalSlot() throws Exception {
@@ -167,7 +167,7 @@ class ModelGatewayTest {
             assertEquals(0,gateway.localRuntime().activeRequests());
             assertEquals(0,gateway.runtimeLimits().activeRequests());
             assertEquals("391",gateway.generate("local",messages,32).content());
-            assertEquals(new ModelGateway.RuntimeCounters(2,1,2,0),gateway.runtimeCounters());
+            assertEquals(new ModelGateway.RuntimeCounters(2,1,2,0,2,0,"28"),gateway.runtimeCounters());
         }finally{release.countDown();executor.shutdownNow();}
     }
     @Test void inconsistentProviderTotalsRemainUnknown(){
@@ -183,5 +183,12 @@ class ModelGatewayTest {
             {"choices":[{"message":{"content":"OK"}}],"usage":{"prompt_tokens":9223372036854775807,"completion_tokens":1,"total_tokens":10}}
             """;
         assertNull(gateway.generate("local",List.of(ModelGateway.message("user","test")),32).tokens());
+    }
+    @Test void runtimeUsageCountsKnownAndUnknownSuccessfulResponses(){
+        var messages=List.of(ModelGateway.message("user","test"));
+        gateway.generate("local",messages,32);
+        response="{\"choices\":[{\"message\":{\"content\":\"OK\"}}]}";
+        gateway.generate("local",messages,32);
+        assertEquals(new ModelGateway.RuntimeCounters(2,0,2,0,1,1,"14"),gateway.runtimeCounters());
     }
 }
