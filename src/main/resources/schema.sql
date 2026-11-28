@@ -135,3 +135,13 @@ CREATE TABLE IF NOT EXISTS acx_eval_batch_items (
  PRIMARY KEY(batch_id,item_no)
 );
 CREATE INDEX IF NOT EXISTS acx_eval_batches_state_idx ON acx_eval_batches(state,created_at);
+
+-- Explicit administrator-entered prices per million tokens; no implicit free tier.
+CREATE TABLE IF NOT EXISTS acx_model_prices (
+ model_id TEXT PRIMARY KEY,
+ model_name TEXT NOT NULL,
+ currency VARCHAR(3) NOT NULL CHECK(currency IN ('CNY','USD')),
+ input_rate NUMERIC(20,8) NOT NULL CHECK(input_rate BETWEEN 0 AND 1000000),
+ output_rate NUMERIC(20,8) NOT NULL CHECK(output_rate BETWEEN 0 AND 1000000),
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
