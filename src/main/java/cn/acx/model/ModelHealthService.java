@@ -60,6 +60,26 @@ public class ModelHealthService {
     public Profile select(String strategy){
         return select(profiles(),strategy).orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,"LOCAL_ONLY".equals(strategy)?"仅本地路由需要至少一个 24 小时内实测响应成功的本地模型":"自动路由需要至少一个 24 小时内实测响应成功的模型"));
     }
+    public Profile selectLowestCost(String currency,int inputEstimate,int outputBudget){
+        if(currency==null||!Set.of("CNY","USD").contains(currency)||inputEstimate<1||inputEstimate>1000000||outputBudget<1||outputBudget>2048)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"成本路由需要有效币种、输入估算和输出预算");
+        synchronized(gateway){
+            return selectLowestCost(profiles(),new ModelPriceService(jdbc,gateway).list(),currency,inputEstimate,outputBudget)
+                .orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,"没有近期实测成功且配置了指定币种单价的模型"));
+        }
+    }
+    static Optional<Profile> selectLowestCost(List<Profile> profiles,List<ModelPriceService.Price> prices,String currency,int inputEstimate,int outputBudget){
+        var rates=new HashMap<String,java.math.BigDecimal>();
+        for(var price:prices){
+            if(!currency.equals(price.currency()))continue;
+            rates.put(price.modelId(),price.inputRate().multiply(java.math.BigDecimal.valueOf(inputEstimate))
+                .add(price.outputRate().multiply(java.math.BigDecimal.valueOf(outputBudget))));
+        }
+        Instant now=Instant.now();
+        return profiles.stream().filter(p->"RESPONDED".equals(p.state())&&p.latencyMs()!=null&&p.latencyMs()>=0&&p.testedAt()!=null&&
+            !p.testedAt().isBefore(now.minus(Duration.ofHours(24)))&&!p.testedAt().isAfter(now)&&rates.containsKey(p.modelId()))
+            .min(Comparator.<Profile,java.math.BigDecimal>comparing(p->rates.get(p.modelId())).thenComparingLong(Profile::latencyMs).thenComparing(Profile::modelId));
+    }
     static Optional<Profile> select(List<Profile> profiles){return select(profiles,"LOCAL_FIRST");}
     static Optional<Profile> select(List<Profile> profiles,String strategy){
         if(!Set.of("LOCAL_FIRST","LOW_LATENCY","LOCAL_ONLY").contains(strategy))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"不支持的路由策略");
