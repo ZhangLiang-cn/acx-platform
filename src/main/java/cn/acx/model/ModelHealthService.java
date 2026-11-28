@@ -18,12 +18,13 @@ public class ModelHealthService {
         var saved=jdbc.query("SELECT model_id,model_name,state,latency_ms,tested_at,error FROM acx_model_probes",
             (rs,n)->new Profile(rs.getString(1),rs.getString(2),"",rs.getString(3),rs.getObject(4,Long.class),rs.getTimestamp(5).toInstant(),rs.getString(6)));
         var result=new ArrayList<Profile>();
+        Instant now=Instant.now();
         for(var m:gateway.list()){
             var row=saved.stream().filter(p->p.modelId().equals(m.id())&&p.modelName().equals(m.name())).findFirst();
             if(row.isEmpty())result.add(new Profile(m.id(),m.name(),m.type(),"UNTESTED",null,null,null));
             else{
                 var p=row.get();
-                String state=p.testedAt().isBefore(Instant.now().minus(Duration.ofHours(24)))?"STALE":p.state();
+                String state=p.testedAt().isAfter(now)||!p.testedAt().isAfter(now.minus(Duration.ofHours(24)))||("RESPONDED".equals(p.state())&&(p.latencyMs()==null||p.latencyMs()<0))?"STALE":p.state();
                 result.add(new Profile(m.id(),m.name(),m.type(),state,p.latencyMs(),p.testedAt(),p.error()));
             }
         }
@@ -79,7 +80,7 @@ public class ModelHealthService {
         if(current==0||current>=3)return Optional.empty();
         Instant now=Instant.now();
         return profiles.stream().filter(p->"RESPONDED".equals(p.state())&&p.latencyMs()!=null&&p.latencyMs()>=0&&p.testedAt()!=null&&
-            !p.testedAt().isBefore(now.minus(Duration.ofHours(24)))&&!p.testedAt().isAfter(now)&&ranks.getOrDefault(p.modelId(),0)>current)
+            p.testedAt().isAfter(now.minus(Duration.ofHours(24)))&&!p.testedAt().isAfter(now)&&ranks.getOrDefault(p.modelId(),0)>current)
             .min(Comparator.<Profile>comparingInt(p->ranks.get(p.modelId())).thenComparingLong(Profile::latencyMs).thenComparing(Profile::modelId));
     }
     private static int tierRank(String tier){
@@ -91,7 +92,7 @@ public class ModelHealthService {
         for(var c:capabilities)ranks.put(c.modelId(),tierRank(c.tier()));
         Instant now=Instant.now();
         return profiles.stream().filter(p->"RESPONDED".equals(p.state())&&p.latencyMs()!=null&&p.latencyMs()>=0&&p.testedAt()!=null&&
-            !p.testedAt().isBefore(now.minus(Duration.ofHours(24)))&&!p.testedAt().isAfter(now)&&ranks.getOrDefault(p.modelId(),0)>=required)
+            p.testedAt().isAfter(now.minus(Duration.ofHours(24)))&&!p.testedAt().isAfter(now)&&ranks.getOrDefault(p.modelId(),0)>=required)
             .min(Comparator.<Profile>comparingInt(p->ranks.get(p.modelId())).thenComparingLong(Profile::latencyMs).thenComparing(Profile::modelId));
     }
     public Profile selectLowestCost(String currency,int inputEstimate,int outputBudget){
@@ -111,15 +112,15 @@ public class ModelHealthService {
         }
         Instant now=Instant.now();
         return profiles.stream().filter(p->"RESPONDED".equals(p.state())&&p.latencyMs()!=null&&p.latencyMs()>=0&&p.testedAt()!=null&&
-            !p.testedAt().isBefore(now.minus(Duration.ofHours(24)))&&!p.testedAt().isAfter(now)&&rates.containsKey(p.modelId()))
+            p.testedAt().isAfter(now.minus(Duration.ofHours(24)))&&!p.testedAt().isAfter(now)&&rates.containsKey(p.modelId()))
             .min(Comparator.<Profile,java.math.BigDecimal>comparing(p->rates.get(p.modelId())).thenComparingLong(Profile::latencyMs).thenComparing(Profile::modelId));
     }
     static Optional<Profile> select(List<Profile> profiles){return select(profiles,"LOCAL_FIRST");}
     static Optional<Profile> select(List<Profile> profiles,String strategy){
-        if(!Set.of("LOCAL_FIRST","LOW_LATENCY","LOCAL_ONLY").contains(strategy))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"不支持的路由策略");
+        if(strategy==null||!Set.of("LOCAL_FIRST","LOW_LATENCY","LOCAL_ONLY").contains(strategy))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"不支持的路由策略");
         Instant now=Instant.now();
         return profiles.stream().filter(p->"RESPONDED".equals(p.state())&&p.latencyMs()!=null&&p.latencyMs()>=0&&p.testedAt()!=null&&
-            !p.testedAt().isBefore(now.minus(Duration.ofHours(24)))&&!p.testedAt().isAfter(now))
+            p.testedAt().isAfter(now.minus(Duration.ofHours(24)))&&!p.testedAt().isAfter(now))
             .filter(p->!"LOCAL_ONLY".equals(strategy)||"LOCAL".equals(p.type()))
             .min(Comparator.<Profile>comparingInt(p->"LOCAL_FIRST".equals(strategy)&&!"LOCAL".equals(p.type())?1:0)
                 .thenComparingLong(Profile::latencyMs).thenComparing(Profile::modelId));
