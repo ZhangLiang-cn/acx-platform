@@ -32,7 +32,13 @@ public class ModelHealthService {
         }
         return result;
     }
+    private final Set<String> activeProbes=java.util.concurrent.ConcurrentHashMap.newKeySet();
     public Map<String,Object> probe(String id){
+        if(id==null||id.isBlank())throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"模型 ID 不合法");
+        if(!activeProbes.add(id))throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"该模型正在实测，请勿重复发起");
+        try{return probeOnce(id);}finally{activeProbes.remove(id);}
+    }
+    private Map<String,Object> probeOnce(String id){
         final String name; final Object identity;
         synchronized(gateway){name=gateway.modelName(id);identity=gateway.configurationIdentity(id);}
         try{
