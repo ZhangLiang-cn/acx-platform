@@ -5,7 +5,7 @@ export function summarizeInference(rows){
  const sum=tokens.reduce((a,b)=>a+b,0);
  const times=responses.map(r=>r.latencyMs).filter(v=>Number.isFinite(v)&&v>=0).sort((a,b)=>a-b);
  const mid=Math.floor(times.length/2);
- const calls=responses.map(r=>r.calls??(rows.find(row=>row.response===r)?.request.mode==='direct'?1:null)).filter(v=>Number.isSafeInteger(v)&&v>=0);
+ const calls=rows.map(({request,response})=>response.calls??(request.mode==='direct'?1:null)).filter(v=>Number.isSafeInteger(v)&&v>=0);
  const callSum=calls.reduce((a,b)=>a+b,0);
  const complete=responses.filter(r=>typeof r.content==='string'&&r.content.trim()&&r.finishReason==='stop').length;
  return {total:rows.length,output:responses.filter(r=>typeof r.content==='string'&&r.content.trim()).length,
