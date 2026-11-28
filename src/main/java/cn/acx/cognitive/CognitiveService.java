@@ -28,7 +28,7 @@ public class CognitiveService {
             this(content,tokens,latencyMs,calls,skills,stages,references,contextChars,selectedModel,reviewStatus,contextBudgetChars,finishReason,auditCitations(content,references),null,null,null,null,List.of(),"DISABLED",null);
         }
     }
-    public record ContextUsage(int userChars,int policyChars,int skillChars,int evidenceChars,int reviewReserveChars,int skippedSkills) {}
+    public record ContextUsage(int userChars,int policyChars,int skillChars,int evidenceChars,int reviewReserveChars,int skippedSkills,int duplicateEvidence) {}
     public record Attempt(String modelId,Long promptTokens,Long completionTokens,Long tokens,String outcome) {}
     public record CitationAudit(List<String> recognized,List<String> unknown,List<String> unused) {}
     static CitationAudit auditCitations(String output,List<Reference> references){
@@ -70,11 +70,16 @@ public class CognitiveService {
         int evidenceBudget=evidenceEnabled?Math.min(6000,Math.max(0,remaining-overhead)):0;
         var refs=new ArrayList<Reference>();
         var evidence=new StringBuilder();
+        var acceptedEvidence=new HashSet<String>();
+        int duplicateEvidence=0;
         for(var hit:context.search(r.message(),r.useKnowledge(),r.useMemory())){
+            String identity=hit.kind()+"\u0000"+hit.text().strip();
+            if(acceptedEvidence.contains(identity)){duplicateEvidence++;continue;}
             String label="S"+(refs.size()+1);
             String entry="\n["+label+"] "+hit.title()+" | 来源: "+hit.source()+" | 类型: "+hit.kind()+" | 片段: "+hit.chunk()+"\n"+hit.text()+"\n";
             if(evidence.length()+entry.length()>evidenceBudget)continue;
             evidence.append(entry);
+            acceptedEvidence.add(identity);
             refs.add(new Reference(label,hit.id(),hit.kind(),hit.title(),hit.source(),hit.chunk()));
         }
         remaining=Math.min(16000,Math.max(0,remaining-evidence.length()-(refs.isEmpty()?0:overhead)));
@@ -117,11 +122,12 @@ public class CognitiveService {
         if(automatic&&"CAPABILITY".equals(routeStrategy))stages.add("能力匹配：任务 "+complexity.level()+"，优先选择满足要求的最低声明等级（非实际能力保证）");
         if(automatic&&"LOW_COST".equals(routeStrategy))stages.add("成本排序："+r.routingCurrency()+" · 输入估算 "+routingInputEstimate+" · 输出预算 "+outputLimit*(r.review()?2:1)+"（字节启发式，非实际 Token 或费用上限）");
         stages.add("资料实际占用："+(evidence.length()+(refs.isEmpty()?0:overhead))+" 字符；未使用的资料预算已归还技能空间");
+        if(duplicateEvidence>0)stages.add("精确去重：省略 "+duplicateEvidence+" 个同类型重复资料片段，仅保留排名靠前的来源");
         if(skippedSkills>0)stages.add("上下文预算不足，跳过 "+skippedSkills+" 个技能");
         stages.add("单次输出上限："+outputLimit+" Token");
         stages.add("初次输入："+chars+" / "+MAX_CONTEXT_CHARS+" 字符（非 Token）");
         int evidenceChars=evidence.length()+(refs.isEmpty()?0:overhead);
-        var contextUsage=new ContextUsage(r.message().length(),policy.length(),chars-r.message().length()-policy.length()-evidenceChars,evidenceChars,r.review()?REVIEW_RESERVE_CHARS:0,skippedSkills);
+        var contextUsage=new ContextUsage(r.message().length(),policy.length(),chars-r.message().length()-policy.length()-evidenceChars,evidenceChars,r.review()?REVIEW_RESERVE_CHARS:0,skippedSkills,duplicateEvidence);
         var attempts=new ArrayList<Attempt>();
         attempts.add(new Attempt(selectedModel,promptTokens,completionTokens,tokens,finishReason));
         String escalationStatus=r.allowEscalation()?"NOT_NEEDED":"DISABLED";
