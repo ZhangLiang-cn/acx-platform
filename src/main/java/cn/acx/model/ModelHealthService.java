@@ -66,6 +66,21 @@ public class ModelHealthService {
                 .orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,"没有近期实测成功且声明能力等级满足任务要求的模型"));
         }
     }
+    public Optional<Profile> selectUpgrade(String currentId){
+        synchronized(gateway){
+            return selectUpgrade(profiles(),new ModelCapabilityService(jdbc,gateway).list(),currentId);
+        }
+    }
+    static Optional<Profile> selectUpgrade(List<Profile> profiles,List<ModelCapabilityService.Profile> capabilities,String currentId){
+        var ranks=new HashMap<String,Integer>();
+        for(var c:capabilities)ranks.put(c.modelId(),tierRank(c.tier()));
+        int current=ranks.getOrDefault(currentId,0);
+        if(current==0||current>=3)return Optional.empty();
+        Instant now=Instant.now();
+        return profiles.stream().filter(p->"RESPONDED".equals(p.state())&&p.latencyMs()!=null&&p.latencyMs()>=0&&p.testedAt()!=null&&
+            !p.testedAt().isBefore(now.minus(Duration.ofHours(24)))&&!p.testedAt().isAfter(now)&&ranks.getOrDefault(p.modelId(),0)>current)
+            .min(Comparator.<Profile>comparingInt(p->ranks.get(p.modelId())).thenComparingLong(Profile::latencyMs).thenComparing(Profile::modelId));
+    }
     private static int tierRank(String tier){
         return switch(tier==null?"":tier){case "LIGHT"->1;case "STANDARD"->2;case "ADVANCED"->3;default->0;};
     }
