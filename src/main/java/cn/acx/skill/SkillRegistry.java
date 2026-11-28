@@ -25,6 +25,19 @@ public class SkillRegistry {
         if(n==0) throw new ResponseStatusException(HttpStatus.CONFLICT,"技能 ID 已存在");
         return new Skill(s.id(),s.name(),s.description(),s.instructions(),false);
     }
+    public record Edit(String name,String description,String instructions) {}
+    public Skill edit(String id, Edit s){
+        if(s==null||!valid(s.name(),100)||!valid(s.description(),1000)||!valid(s.instructions(),12000))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"技能字段无效");
+        if(jdbc.update("UPDATE acx_skills SET name=?,description=?,instructions=?,enabled=false WHERE id=?",
+            s.name().strip(),s.description().strip(),s.instructions().strip(),id)==0)
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,"技能不存在");
+        return new Skill(id,s.name().strip(),s.description().strip(),s.instructions().strip(),false);
+    }
+    public void remove(String id){
+        if(jdbc.update("DELETE FROM acx_skills WHERE id=? AND enabled=false",id)==0)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"技能不存在或仍在启用，请先停用");
+    }
     public void enable(String id, boolean enabled){
         if(jdbc.update("UPDATE acx_skills SET enabled=? WHERE id=?",enabled,id)==0)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND,"技能不存在");
