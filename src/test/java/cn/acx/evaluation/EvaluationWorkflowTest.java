@@ -63,4 +63,15 @@ class EvaluationWorkflowTest {
         assertTrue(run.results().stream().skip(1).allMatch(result->result.calls()==0&&Long.valueOf(0).equals(result.tokens())));
         verify(gateway,never()).generate(anyString(),anyList(),anyInt());
     }
+
+    @Test void statusExceptionWithoutReasonStillProducesAnErrorRecord(){
+        var gateway=mock(ModelGateway.class);
+        when(gateway.modelName("local")).thenReturn("fixture");
+        when(gateway.generateForConfiguration(eq("local"),isNull(),anyList(),eq(512)))
+            .thenThrow(new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_GATEWAY));
+        var service=new EvaluationService(gateway,mock(JdbcTemplate.class),mock(TransactionTemplate.class));
+        var run=service.run(new EvaluationService.Request("local","question","answer"));
+        assertEquals(4,run.results().size());
+        assertTrue(run.results().stream().allMatch(r->!r.passed()&&r.errorCode()!=null&&r.errorCode().contains("502")&&r.tokens()==null));
+    }
 }
