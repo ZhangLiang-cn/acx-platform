@@ -243,4 +243,17 @@ class CognitiveServiceTest {
         assertTrue(result.contextChars()<=result.contextBudgetChars());
         verify(gateway).generate(eq("local"),argThat(ms->ms.stream().anyMatch(m->m.get("role").equals("user")&&m.get("content").equals(question))),eq(1024));
     }
+    @Test void reviewWithUnknownCitationCannotReplaceValidDraft(){
+        var gateway=mock(ModelGateway.class);
+        when(gateway.generate(eq("local"),anyList(),eq(1024))).thenReturn(
+            new ModelGateway.Answer("draft",12L,8L,4L,"stop",1),
+            new ModelGateway.Answer("revised [S9]",20L,15L,5L,"stop",2));
+        var result=new CognitiveService(gateway,mock(SkillRegistry.class),mock(ContextStore.class),mock(ModelHealthService.class))
+            .run(new CognitiveService.Request("local","question",List.of(),false,false,true));
+        assertEquals("draft",result.content());
+        assertEquals("FAILED",result.reviewStatus());
+        assertTrue(result.citationAudit().unknown().isEmpty());
+        assertEquals(32L,result.tokens());
+        assertEquals(2,result.calls());
+    }
 }
