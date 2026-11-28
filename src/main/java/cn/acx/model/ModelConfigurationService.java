@@ -84,15 +84,20 @@ public class ModelConfigurationService {
         if(endpoint.type().equals("LOCAL")&&!input.apiKey().isBlank())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"HTTP 本地端点不允许传输 API 密钥");
         String encrypted=encrypt(input.apiKey(),id);
-        jdbc.update("DELETE FROM acx_model_probes WHERE model_id=?",id);
-        if(jdbc.update("UPDATE acx_custom_models SET encrypted_key=? WHERE id=?",encrypted,id)==0)
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND,"自定义模型不存在");
-        gateway.registerConfigured(id,name,url,input.apiKey(),endpoint.type());
+        synchronized(gateway){
+            jdbc.update("DELETE FROM acx_model_probes WHERE model_id=?",id);
+            if(jdbc.update("UPDATE acx_custom_models SET encrypted_key=? WHERE id=?",encrypted,id)==0)
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND,"自定义模型不存在");
+            gateway.registerConfigured(id,name,url,input.apiKey(),endpoint.type());
+        }
     }
     public synchronized void delete(String id){
-        if(!id.startsWith("custom-")||jdbc.update("DELETE FROM acx_custom_models WHERE id=?",id)==0)
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND,"自定义模型不存在");
-        gateway.unregisterConfigured(id);
+        synchronized(gateway){
+            if(!id.startsWith("custom-")||jdbc.update("DELETE FROM acx_custom_models WHERE id=?",id)==0)
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND,"自定义模型不存在");
+            gateway.unregisterConfigured(id);
+            jdbc.update("DELETE FROM acx_model_probes WHERE model_id=?",id);
+        }
     }
     private String encrypt(String value,String id){
         try{
