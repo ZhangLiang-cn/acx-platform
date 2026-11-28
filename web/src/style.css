@@ -914,3 +914,8 @@ pre,code{overflow-wrap:anywhere}
 .evaluation-reliability strong{font-size:23px;font-variant-numeric:tabular-nums;color:#29476f}
 .evaluation-quality .evaluation-coverage-note{font-size:12px;line-height:1.7;color:#725623;margin:12px 0 0;padding:10px 12px;background:#fffbf3;border:1px solid #eadbbd;border-radius:8px}
 @media(max-width:480px){.evaluation-reliability{gap:6px}.evaluation-reliability>div{padding:10px}.evaluation-reliability strong{font-size:19px}}
+
+/* Paired latency: emphasize signed numeric differences while retaining text interpretation. */
+.paired-cost dd.latency-faster{color:#24715f;font-weight:650;font-variant-numeric:tabular-nums}
+.paired-cost dd.latency-slower{color:#956324;font-weight:650;font-variant-numeric:tabular-nums}
+.paired-cost dt{line-height:1.6;overflow-wrap:anywhere}
