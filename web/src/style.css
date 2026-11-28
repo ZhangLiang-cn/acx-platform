@@ -670,3 +670,18 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{m
  .primary,.secondary,.switch{border:1px solid ButtonText}
  .switch.enabled{outline:2px solid Highlight}
 }
+
+/* Accessible workspace entry and restrained visual hierarchy. */
+.skip-workspace{position:fixed;top:12px;left:12px;z-index:1000;transform:translateY(-200%);padding:10px 16px;border-radius:8px;background:#18365c;color:#fff;font-weight:600;text-decoration:none}
+.skip-workspace:focus{transform:translateY(0)}
+#workspace-main:focus{outline:none}
+@media(min-width:801px){
+ .sidebar>button.active{box-shadow:inset 3px 0 #285bb6}
+ .top{padding-bottom:18px;border-bottom:1px solid var(--border)}
+}
+.panel,.metrics article{box-shadow:0 2px 5px #1b2f4c05,0 8px 22px #1b2f4c04}
+.metrics strong{font-size:clamp(25px,2.5vw,34px)}
+.hero-art{pointer-events:none}
+.entry:focus-visible,.workspace-next-grid button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+@media(max-width:600px){.top{align-items:flex-start;flex-direction:column}.header-actions{width:100%}.metrics article{padding:14px}.hero h2{font-size:clamp(21px,5vw,28px)}}
+@media(prefers-reduced-motion:reduce){.skip-workspace{transition:none}}
