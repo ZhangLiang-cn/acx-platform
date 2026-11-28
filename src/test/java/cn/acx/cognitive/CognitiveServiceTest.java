@@ -324,4 +324,12 @@ class CognitiveServiceTest {
         verifyNoInteractions(context);
         verify(gateway).generate(eq("local"),argThat(ms->ms.stream().filter(m->m.get("content").contains("核对流程")).count()==1),eq(1024));
     }
+    @Test void evidenceIdentityNormalizesUnicodeAndWhitespace(){
+        assertEquals(CognitiveService.evidenceIdentity("KNOWLEDGE","Café\n  ACX"),
+            CognitiveService.evidenceIdentity("KNOWLEDGE","Cafe\u0301 ACX"));
+        assertNotEquals(CognitiveService.evidenceIdentity("KNOWLEDGE","ACX"),
+            CognitiveService.evidenceIdentity("MEMORY","ACX"));
+        assertNotEquals(CognitiveService.evidenceIdentity("KNOWLEDGE","ACX"),
+            CognitiveService.evidenceIdentity("KNOWLEDGE","acx"));
+    }
 }
