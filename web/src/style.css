@@ -60,3 +60,15 @@
 button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,summary:focus-visible{outline:3px solid #83a7e8;outline-offset:2px}
 @media(min-width:1100px){.task-layout{grid-template-columns:minmax(300px,1fr) minmax(0,1.65fr)}}
 @media(max-width:480px){.task-filters{grid-template-columns:1fr}.task-controls button{width:100%}}
+
+/* Experiment results: compact, responsive operational metrics */
+.run-summary{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:18px 0}
+.run-summary article{min-width:0;border:1px solid #dce5ef;border-radius:12px;background:#f8faff;padding:16px}
+.run-summary small{display:block;color:#526781;font-size:12px;line-height:1.55}
+.run-summary strong{display:block;font-size:clamp(21px,2.1vw,30px);font-weight:650;letter-spacing:-.6px;color:#243e68;margin:6px 0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.comparison-note{border:1px solid #dce5ef;border-left:3px solid var(--accent);border-radius:9px;padding:14px 16px;margin:16px 0;background:#fff}
+.comparison-note h3{font-size:14px;margin:0 0 6px}.comparison-note p{font-size:13px;margin:0;line-height:1.65}
+.results article{display:flex;flex-direction:column;background:#fff}.results article dl{margin-top:auto;padding-top:12px;border-top:1px solid #e5ebf2}
+.results article pre{flex:1;min-height:76px}
+@media(max-width:1000px){.run-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:400px){.run-summary{grid-template-columns:1fr}}
