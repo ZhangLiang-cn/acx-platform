@@ -132,6 +132,11 @@ public class ModelGateway {
             if(total==null && prompt!=null && completion!=null && !usage.containsKey("total_tokens")) {
                 try { total=Math.addExact(prompt,completion); } catch(ArithmeticException ignored) { /* unknown */ }
             }
+            // A contradictory reported total cannot be used for cost or efficiency analysis.
+            if(total!=null && prompt!=null && completion!=null) {
+                try { if(total!=Math.addExact(prompt,completion)) total=null; }
+                catch(ArithmeticException e) { total=null; }
+            }
             completed=true;
             return new Answer(content,total,prompt,
                 completion,choice.get("finish_reason") instanceof String f?f:null,
