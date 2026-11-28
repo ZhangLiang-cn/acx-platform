@@ -54,3 +54,10 @@ test('paired token overflow does not silently discard measured pairs',()=>{
   const s=pairedStats(input);assert.equal(s.knownPairs,2);assert.equal(s.acxTokens,null);assert.equal(s.controlTokens,null);assert.equal(s.tokenDelta,null);assert.equal(s.total,2);
  }
 });
+
+test('latency comparison uses only matched valid observations',()=>{
+ const records=[{...row(1,'ACX',true),latency_ms:100},{...row(1,'RETRY_CONTROL',true),latency_ms:300},{...row(2,'ACX',false),latency_ms:500},{...row(2,'RETRY_CONTROL',true),latency_ms:400},{...row(3,'ACX',true),latency_ms:null},{...row(3,'RETRY_CONTROL',true),latency_ms:200}];
+ const s=pairedStats(records);assert.equal(s.total,3);assert.equal(s.knownLatencyPairs,2);assert.equal(s.medianLatencyDeltaMs,-50);
+ assert.equal(pairedStats([]).medianLatencyDeltaMs,null);
+ assert.equal(pairedStats([{...row(4,'ACX',true),latency_ms:-1},{...row(4,'RETRY_CONTROL',true),latency_ms:2}]).knownLatencyPairs,0);
+});
