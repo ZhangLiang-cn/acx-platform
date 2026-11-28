@@ -28,7 +28,9 @@ final class VectorRanking {
             throw new IllegalArgumentException("Invalid ranking bounds");
         var q=normalize(query);
         var seen=new HashSet<RankFusion.Key>();
-        var result=new ArrayList<Match>();
+        var bestFirst=Comparator.comparingDouble(Match::cosine).reversed()
+            .thenComparing(m->m.key().id()).thenComparingInt(m->m.key().chunk());
+        var result=new PriorityQueue<Match>(Math.min(limit,64),bestFirst.reversed());
         for(var c:candidates){
             Objects.requireNonNull(c);Objects.requireNonNull(c.key());Objects.requireNonNull(c.key().id());
             if(c.key().chunk()<0||!seen.add(c.key())||c.vector().length!=q.length)throw new IllegalArgumentException("Invalid or duplicate embedding");
@@ -36,9 +38,12 @@ final class VectorRanking {
             double score=0;
             for(int i=0;i<q.length;i++)score+=q[i]*v[i];
             score=Math.max(-1,Math.min(1,score));
-            if(score>=minimum)result.add(new Match(c.key(),score));
+            if(score>=minimum){
+                var match=new Match(c.key(),score);
+                if(result.size()<limit)result.add(match);
+                else if(bestFirst.compare(match,result.peek())<0){result.poll();result.add(match);}
+            }
         }
-        return result.stream().sorted(Comparator.comparingDouble(Match::cosine).reversed()
-            .thenComparing(m->m.key().id()).thenComparingInt(m->m.key().chunk())).limit(limit).toList();
+        return result.stream().sorted(bestFirst).toList();
     }
 }
