@@ -67,15 +67,6 @@ public class CognitiveService {
         boolean evidenceEnabled=r.useKnowledge()||r.useMemory();
         int overhead=evidenceEnabled?EVIDENCE_PREFIX.length()+EVIDENCE_SUFFIX.length():0;
         int evidenceBudget=evidenceEnabled?Math.min(6000,Math.max(0,remaining-overhead)):0;
-        remaining=Math.min(16000,Math.max(0,remaining-evidenceBudget-overhead));
-        int skippedSkills=0;
-        var used=new ArrayList<String>();
-        for(var s:selected){
-            String instruction="已授权文本技能："+s.name()+"\n"+s.instructions();
-            if(instruction.length()>remaining){skippedSkills++;continue;}
-            messages.add(ModelGateway.message("system",instruction));
-            remaining-=instruction.length();used.add(s.id());
-        }
         var refs=new ArrayList<Reference>();
         var evidence=new StringBuilder();
         for(var hit:context.search(r.message(),r.useKnowledge(),r.useMemory())){
@@ -84,6 +75,15 @@ public class CognitiveService {
             if(evidence.length()+entry.length()>evidenceBudget)continue;
             evidence.append(entry);
             refs.add(new Reference(label,hit.id(),hit.kind(),hit.title(),hit.source(),hit.chunk()));
+        }
+        remaining=Math.min(16000,Math.max(0,remaining-evidence.length()-(refs.isEmpty()?0:overhead)));
+        int skippedSkills=0;
+        var used=new ArrayList<String>();
+        for(var s:selected){
+            String instruction="已授权文本技能："+s.name()+"\n"+s.instructions();
+            if(instruction.length()>remaining){skippedSkills++;continue;}
+            messages.add(ModelGateway.message("system",instruction));
+            remaining-=instruction.length();used.add(s.id());
         }
         String user=r.message();
         if(!refs.isEmpty())user=EVIDENCE_PREFIX+evidence+EVIDENCE_SUFFIX+r.message();
@@ -115,6 +115,7 @@ public class CognitiveService {
         if(route!=null)stages.add("自动路由："+routeStrategy+" · "+route.modelName()+" · 探测延迟 "+route.latencyMs()+" ms");
         if(automatic&&"CAPABILITY".equals(routeStrategy))stages.add("能力匹配：任务 "+complexity.level()+"，优先选择满足要求的最低声明等级（非实际能力保证）");
         if(automatic&&"LOW_COST".equals(routeStrategy))stages.add("成本排序："+r.routingCurrency()+" · 输入估算 "+routingInputEstimate+" · 输出预算 "+outputLimit*(r.review()?2:1)+"（字节启发式，非实际 Token 或费用上限）");
+        stages.add("资料实际占用："+(evidence.length()+(refs.isEmpty()?0:overhead))+" 字符；未使用的资料预算已归还技能空间");
         if(skippedSkills>0)stages.add("上下文预算不足，跳过 "+skippedSkills+" 个技能");
         stages.add("单次输出上限："+outputLimit+" Token");
         stages.add("初次输入："+chars+" / "+MAX_CONTEXT_CHARS+" 字符（非 Token）");
