@@ -382,7 +382,7 @@ class CognitiveServiceTest {
         assertEquals(List.of("S1","S2"),result.citationAudit().recognized());
         verify(gateway).generate(eq("local"),argThat(ms->ms.stream().anyMatch(m->{
             String input=m.get("content");
-            return input.contains(overlap)&&input.indexOf(overlap)==input.lastIndexOf(overlap)&&input.contains("unique-tail");
+            return input.contains(overlap)&&input.indexOf(overlap)==input.lastIndexOf(overlap)&&input.contains("unique-tail")&&input.contains("重叠前缀见 [S1]，本标签仅对应下方正文");
         })),eq(1024));
     }
 }
