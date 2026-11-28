@@ -789,3 +789,14 @@ pre,code{overflow-wrap:anywhere}
 .search-results article pre{line-height:1.8;max-height:320px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 .search-results article:focus-within{border-color:#94afd3}
 @media(max-width:700px){.search-results>.section-head{flex-wrap:wrap;padding:14px}.search-results>.section-head>.actions{width:100%;flex-wrap:wrap}.search-results>.section-head>.actions button{flex:1 1 auto;white-space:normal}.search-results .retrieval-diagnostics{padding:12px}}
+
+/* Batch evaluation: structured editor and compact responsive progress. */
+.batch-panel textarea{min-height:140px;font-family:ui-monospace,SFMono-Regular,Consolas,"Microsoft YaHei",monospace;font-size:13px;line-height:1.75;background:#f9fbfd;tab-size:2;resize:vertical}
+.batch-panel textarea:focus{background:#fff;border-color:#7294c3}
+.batch-panel .batch-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:10px}
+.batch-panel .batch-metrics>div{min-width:0;background:#f5f8fc;border:1px solid #dfe7f1;border-radius:10px;padding:14px}
+.batch-panel .batch-metrics strong{font-variant-numeric:tabular-nums;color:#29476f}
+.batch-panel .batch-progress>progress{width:100%;height:8px;accent-color:#345fbd}
+.batch-panel .batch-row{min-width:0;border-bottom:1px solid #e5eaf2;padding-block:12px}
+.batch-panel .batch-row>div{min-width:0;overflow-wrap:anywhere}
+@media(max-width:700px){.batch-panel .actions{flex-wrap:wrap;gap:8px}.batch-panel .actions button{flex:1 1 auto;white-space:normal}.batch-panel .batch-row{flex-wrap:wrap}.batch-panel .batch-status{display:flex;gap:8px;flex-wrap:wrap}}
