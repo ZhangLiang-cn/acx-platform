@@ -250,11 +250,11 @@ async function api<T>(path:string,body?:object,externalController?:AbortControll
  const timeout=window.setTimeout(()=>controller.abort(),write?600000:30000)
  try{
   let response:Response
-  try{response=await fetch(path,{method:write?'POST':'GET',headers:{'Content-Type':'application/json','X-ACX-Key':key.value,'X-ACX-Client-Request-Id':clientId},body:write?JSON.stringify(body):undefined,cache:'no-store',signal:controller.signal})}
+  try{response=await fetch(path,{method:write?'POST':'GET',headers:{'Content-Type':'application/json','X-ACX-Key':key.value,'X-ACX-Client-Request-Id':clientId,...(write&&['/api/v1/chat','/api/v1/acx/chat','/v1/chat/completions'].includes(path)?{'X-ACX-Deduplicate':'true'}:{})},body:write?JSON.stringify(body):undefined,cache:'no-store',signal:controller.signal})}
   catch{if(externalController)inferenceUncertain.value=true;throw requestError(externalController&&inferenceWaitStopped.value?'已停止等待；服务端可能仍在执行或计费，请勿直接重复提交。':transportError(write,controller.signal.aborted),undefined,clientId)}
   let data:any
   try{data=await response.json()}catch{if(externalController)inferenceUncertain.value=true;throw requestError(externalController&&inferenceWaitStopped.value?'已停止等待；服务端可能仍在执行或计费，请勿直接重复提交。':controller.signal.aborted?transportError(write,true,true):response.ok?'服务返回了无效 JSON，请刷新核实。':responseError(response.status,null),response,clientId)}
-  if(!response.ok){if(externalController&&(response.status===408||response.status>=500))inferenceUncertain.value=true;throw requestError(responseError(response.status,data),response,clientId)}
+  if(!response.ok){if(externalController&&(response.status===408||response.status===409||response.status>=500))inferenceUncertain.value=true;throw requestError(responseError(response.status,data),response,clientId)}
   return data as T
  }finally{window.clearTimeout(timeout)}
 }
@@ -439,7 +439,7 @@ async function streamChat(body:object,controller:AbortController):Promise<Chat>{
  let response:Response|undefined
  const clientId=clientRequestId()
  try{
-  response=await fetch('/api/v1/chat/stream',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/x-ndjson','X-ACX-Key':key.value,'X-ACX-Client-Request-Id':clientId},body:JSON.stringify(body),cache:'no-store',signal:controller.signal})
+  response=await fetch('/api/v1/chat/stream',{method:'POST',headers:{'Content-Type':'application/json','Accept':'application/x-ndjson','X-ACX-Key':key.value,'X-ACX-Client-Request-Id':clientId,'X-ACX-Deduplicate':'true'},body:JSON.stringify(body),cache:'no-store',signal:controller.signal})
   if(!response.ok||!response.body||!response.headers.get('content-type')?.includes('application/x-ndjson'))throw Error('流式接口不可用或请求被拒绝（HTTP '+response.status+'）')
   reader=response.body.getReader()
   const decoder=createStreamDecoder((text:string)=>{streamText.value+=text;streamState.value='receiving'})
@@ -760,6 +760,7 @@ const traceRows=ref<RequestTrace[]>([]),traceLoaded=ref(false),traceFilter=ref('
 const traceLookupId=ref(''),traceLookupRows=ref<RequestTrace[]|null>(null),traceLookupApplied=ref(''),traceLookupIssue=ref('')
 const traceLookupValid=computed(()=>/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(traceLookupId.value.trim()))
 function lookupTrace(){if(!traceLookupValid.value||busy.value)return;return action('精准追踪历史请求',async()=>{const id=traceLookupId.value.trim();traceLookupRows.value=null;traceLookupApplied.value='';traceLookupIssue.value='';try{traceLookupRows.value=await api<RequestTrace[]>('/api/v1/request-traces/lookup?id='+encodeURIComponent(id));traceLookupApplied.value=id}catch(e){traceLookupIssue.value='查询失败，请检查连接后重试。';throw e}})}
+function openFailedTrace(){const id=errorClientRequestId.value||errorRequestId.value;if(!id||busy.value||!connected.value)return;tab.value='traces';navSearch.value='';window.scrollTo({top:0,behavior:'instant'});traceLookupId.value=id;void lookupTrace()}
 function clearTraceLookup(){traceLookupId.value='';traceLookupRows.value=null;traceLookupApplied.value='';traceLookupIssue.value=''}
 const traceRetentionDays=ref(30),traceRetentionPreview=ref<{days:number,eligible:number}|null>(null),traceRetentionMessage=ref('')
 function resetTraceRetention(){traceRetentionPreview.value=null;traceRetentionMessage.value=''}
@@ -795,7 +796,7 @@ function traceOperation(op:string){return ({CHAT:'普通对话',CHAT_STREAM:'流
  <main id="workspace-main" tabindex="-1" :aria-busy="busy">
   <header class="top"><div><div class="eyebrow">ACX <span>/</span> {{title}}</div><h1>{{title}}</h1><p v-if="connected" class="page-description">{{pageDescriptions[tab]}}</p></div><div class="header-actions"><span v-if="connected" class="refresh-caption">{{refreshTimeLabel}}</span><button v-if="connected" class="secondary console-refresh" :disabled="busy" @click="refreshConsole">刷新当前页</button><span class="status">{{connected?'已认证':'未认证'}}</span><button v-if="connected" class="secondary" :disabled="busy" @click="logout">退出</button></div></header>
   <div v-if="busy" class="progress" role="status"><span class="spinner"></span><div class="operation-status"><b>{{busyText}}</b><small v-if="inferenceController">正在等待服务端响应 · 不代表模型生成进度</small><small v-else>请勿重复提交</small></div><span v-if="inferenceController" class="inference-elapsed" aria-label="浏览器等待耗时">{{inferenceElapsedLabel}}</span><button v-if="inferenceController" class="secondary stop-inference-wait" :disabled="inferenceWaitStopped" @click="stopInferenceWait">{{inferenceWaitStopped?'正在停止等待…':'停止等待'}}</button></div>
-  <div v-if="error" class="error feedback-banner" role="alert"><div class="error-content"><span>{{error}}</span><div v-if="errorRequestId||errorClientRequestId" class="request-trace"><small>{{errorRequestId?'服务端请求编号':'客户端请求编号 · 尚未确认送达'}}</small><code>{{errorRequestId||errorClientRequestId}}</code><button type="button" class="secondary" @click="copyRequestId">复制编号</button><small role="status">{{requestCopyStatus}}</small></div></div><button type="button" aria-label="关闭错误提示" @click="error=''">×</button></div><div v-if="notice" class="notice feedback-banner" role="status"><span>{{notice}}</span><button type="button" aria-label="关闭操作提示" @click="notice=''">×</button></div>
+  <div v-if="error" class="error feedback-banner" role="alert"><div class="error-content"><span>{{error}}</span><div v-if="errorRequestId||errorClientRequestId" class="request-trace"><small>{{errorRequestId?'服务端请求编号':'客户端请求编号 · 尚未确认送达'}}</small><code>{{errorRequestId||errorClientRequestId}}</code><button type="button" class="secondary" @click="copyRequestId">复制编号</button><button type="button" class="secondary" :disabled="busy||!connected" @click="openFailedTrace">追踪请求</button><small role="status">{{requestCopyStatus}}</small></div></div><button type="button" aria-label="关闭错误提示" @click="error=''">×</button></div><div v-if="notice" class="notice feedback-banner" role="status"><span>{{notice}}</span><button type="button" aria-label="关闭操作提示" @click="notice=''">×</button></div>
   <section v-if="!connected" class="login panel"><div class="eyebrow">SECURE ACCESS</div><h2>连接你的 ACX 实例</h2><p>使用服务端管理密钥连接。密钥只保留于当前页面内存。</p><label>管理密钥<input type="password" v-model="key" placeholder="ACX_ADMIN_KEY" autocomplete="off" @keyup.enter="key.length>=32&&connect()"></label><button class="primary" :disabled="busy||key.length<32" @click="connect">连接平台</button></section>
   <template v-else>
    <div v-if="refreshIssue" class="partial-refresh" role="status"><div><b>部分模块读取失败</b><p>{{refreshIssue}}。不可用模块的数据已清除或禁用，请重新读取后核实。</p></div><button class="secondary" :disabled="busy" @click="action('重新读取平台数据',refresh)">重新读取</button></div>
