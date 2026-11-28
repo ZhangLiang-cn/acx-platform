@@ -25,7 +25,8 @@ public class TaskService {
         // Serialize the snapshot with task mutations so state, steps and events agree.
         return tx.execute(status->{
             var task=require(id,true);
-            return Map.of("task",task,"steps",steps(id),"events",jdbc.queryForList(
+            return Map.of("task",task,"steps",jdbc.queryForList(
+                "SELECT task_id,step_no,instruction,dependencies,state,attempt,output,error,tokens,latency_ms FROM acx_task_steps WHERE task_id=? ORDER BY step_no",id),"events",jdbc.queryForList(
                 "SELECT event_id,event_type,detail,created_at FROM acx_task_events WHERE task_id=? ORDER BY event_id DESC LIMIT 100",id));
         });
     }
