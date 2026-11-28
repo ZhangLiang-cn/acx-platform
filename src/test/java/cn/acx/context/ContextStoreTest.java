@@ -32,4 +32,12 @@ class ContextStoreTest {
         assertTrue(chunks.getLast().endsWith("乙"));
         assertTrue(chunks.stream().allMatch(x->x.codePointCount(0,x.length())<=1000));
     }
+    @Test void duplicateContentDoesNotConsumeRetrievalSlots(){
+        var hits=new java.util.ArrayList<ContextStore.Hit>();
+        for(int i=0;i<6;i++)hits.add(new ContextStore.Hit(java.util.UUID.randomUUID(),"KNOWLEDGE","copy "+i,"manual",0,"same content",10-i));
+        var distinct=new ContextStore.Hit(java.util.UUID.randomUUID(),"KNOWLEDGE","distinct","manual",0,"different content",3);
+        var memory=new ContextStore.Hit(java.util.UUID.randomUUID(),"MEMORY","memory","user",0,"same content",2);
+        hits.add(distinct);hits.add(memory);
+        assertEquals(java.util.List.of(hits.getFirst(),distinct,memory),ContextStore.diversify(hits));
+    }
 }
