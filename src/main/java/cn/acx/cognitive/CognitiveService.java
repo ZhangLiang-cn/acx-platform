@@ -20,9 +20,9 @@ public class CognitiveService {
         public Request(String modelId,String message,List<String> skillIds,boolean useKnowledge,boolean useMemory){this(modelId,message,skillIds,useKnowledge,useMemory,false);}
     }
     public record Reference(String label,UUID id,String kind,String title,String source,int chunk) {}
-    public record Response(String content,Long tokens,long latencyMs,int calls,List<String> skills,List<String> stages,List<Reference> references,int contextChars,String selectedModel,String reviewStatus,int contextBudgetChars,String finishReason,CitationAudit citationAudit) {
+    public record Response(String content,Long tokens,long latencyMs,int calls,List<String> skills,List<String> stages,List<Reference> references,int contextChars,String selectedModel,String reviewStatus,int contextBudgetChars,String finishReason,CitationAudit citationAudit,CitationAudit initialCitationAudit) {
         public Response(String content,Long tokens,long latencyMs,int calls,List<String> skills,List<String> stages,List<Reference> references,int contextChars,String selectedModel,String reviewStatus,int contextBudgetChars,String finishReason){
-            this(content,tokens,latencyMs,calls,skills,stages,references,contextChars,selectedModel,reviewStatus,contextBudgetChars,finishReason,auditCitations(content,references));
+            this(content,tokens,latencyMs,calls,skills,stages,references,contextChars,selectedModel,reviewStatus,contextBudgetChars,finishReason,auditCitations(content,references),null);
         }
     }
     public record CitationAudit(List<String> recognized,List<String> unknown,List<String> unused) {}
@@ -95,19 +95,19 @@ public class CognitiveService {
         stages.add("单次输出上限："+outputLimit+" Token");
         stages.add("初次输入："+chars+" / "+MAX_CONTEXT_CHARS+" 字符（非 Token）");
         String reviewStatus="DISABLED";
+        CitationAudit initialAudit=r.review()?auditCitations(output,refs):null;
         if(r.review()){
             var reviewMessages=new ArrayList<>(messages);
             reviewMessages.add(ModelGateway.message("assistant",output));
-            var initialAudit=auditCitations(output,refs);
             String feedback="审查上一条回答是否符合原任务、已有证据和明确约束。修正发现的问题，标明无法核实的内容。直接返回完整最终回答，不编造核验过程。";
             if(!initialAudit.unknown().isEmpty()){
                 feedback+=" 系统标签检查发现不存在的引用："+String.join("、",initialAudit.unknown())+"。删除无效引用，或仅在真实证据支持时使用已提供的来源标签。";
-                stages.add("初稿引用检查：发现 "+initialAudit.unknown().size()+" 个未知标签，已反馈审查");
+                stages.add("初稿引用检查：发现 "+initialAudit.unknown().size()+" 个未知标签，待反馈审查");
             }
             reviewMessages.add(ModelGateway.message("user",feedback));
             if(reviewMessages.stream().mapToLong(m->m.get("content").length()).sum()>MAX_CONTEXT_CHARS){
                 stages.add("审查输入超出字符预算，保留初始回答");
-                return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,"SKIPPED_BUDGET",MAX_CONTEXT_CHARS,finishReason);
+                return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,"SKIPPED_BUDGET",MAX_CONTEXT_CHARS,finishReason,auditCitations(output,refs),initialAudit);
             }
             calls++;
             try{
@@ -133,6 +133,6 @@ public class CognitiveService {
                 stages.add("二次审查调用失败，保留初始回答");
             }
         }
-        return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,reviewStatus,MAX_CONTEXT_CHARS,finishReason);
+        return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,reviewStatus,MAX_CONTEXT_CHARS,finishReason,auditCitations(output,refs),initialAudit);
     }
 }
