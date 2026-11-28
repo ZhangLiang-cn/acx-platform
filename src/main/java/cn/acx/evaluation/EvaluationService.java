@@ -77,7 +77,10 @@ public class EvaluationService {
     static boolean completeMatch(ModelGateway.Answer answer,String expected) {
         return incompleteReason(answer)==null && matches(answer.content(),expected);
     }
-    static Long add(Long a,Long b) { return a==null||b==null?null:a+b; }
+    static Long add(Long a,Long b) {
+        if(a==null||b==null||a<0||b<0) return null;
+        try { return Math.addExact(a,b); } catch(ArithmeticException e) { return null; }
+    }
     public List<Map<String,Object>> history() {
         return jdbc.queryForList("""
             SELECT r.id,r.created_at,r.model_id,r.model_name,r.question,r.expected,r.max_output_tokens,
