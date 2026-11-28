@@ -479,3 +479,10 @@ input,textarea,select{border-radius:9px}
 .quality-grid>.quality-neutral{border-left-color:#94a3b8}
 @media(max-width:1100px){.quality-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:480px){.quality-overview{padding:12px}.quality-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* Experiment history: consistent filter actions and accessible result count. */
+.filter-bar .history-filter-count{flex:1 0 100%;margin:0;color:var(--muted,#64748b);font-size:13px;font-variant-numeric:tabular-nums;line-height:1.6}
+.filter-bar .actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.filter-bar .actions button{min-height:36px;white-space:nowrap}
+@media(max-width:600px){.filter-bar .actions{width:100%}.filter-bar .actions button{flex:1}.filter-bar .history-filter-count{width:100%}}
+@media(prefers-reduced-motion:reduce){.shell *, .shell *::before,.shell *::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
