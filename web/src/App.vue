@@ -97,15 +97,18 @@ function exportAnalysis(){const payload={scope:'最近50次实验，按模型和
 function exportHistory(){const data=JSON.stringify(filteredHistory.value,null,2);const url=URL.createObjectURL(new Blob([data],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='acx-experiments.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 const title=computed(()=>nav.find(n=>n.id===tab.value)?.label||'工作台')
 async function api<T>(path:string,body?:object):Promise<T>{
- const response=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','X-ACX-Key':key.value},body:body?JSON.stringify(body):undefined})
- let data:any;try{data=await response.json()}catch{throw new Error('服务响应异常 '+response.status)}
- if(!response.ok)throw new Error(data.message||data.error?.message||data.detail||'请求失败 '+response.status)
+ let response:Response
+ try{response=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','X-ACX-Key':key.value},body:body?JSON.stringify(body):undefined,cache:'no-store'})}
+ catch{throw new Error(body?'网络连接中断，操作结果未知。请刷新确认后再决定是否重试。':'无法连接 ACX 服务，请检查网络及服务运行状态。')}
+ const hints:Record<number,string>={401:'认证失败，请检查管理密钥。',403:'访问被拒绝，请检查权限。',429:'请求过于频繁，请稍后再试。',502:'上游服务响应异常。',503:'服务暂不可用。',504:'上游响应超时，操作结果可能未知。'}
+ let data:any;try{data=await response.json()}catch{throw new Error(hints[response.status]||'服务响应异常（HTTP '+response.status+'）')}
+ if(!response.ok){const detail=[data?.message,data?.error?.message,data?.detail].find(v=>typeof v==='string'&&v.trim());throw new Error(detail||hints[response.status]||'请求失败（HTTP '+response.status+'）')}
  return data as T
 }
 async function action(label:string,f:()=>Promise<void>){if(busy.value)return;busy.value=true;busyText.value=label;error.value='';notice.value='';try{await f()}catch(e){error.value=e instanceof Error?e.message:String(e)}finally{busy.value=false;busyText.value=''}}
 async function refresh(){models.value=await api<Model[]>('/api/v1/models');await loadProfiles();await loadServerCostRates();await loadCapabilities();if(!models.value.some(m=>m.id===selected.value))selected.value=models.value[0]?.id||'';skills.value=await api<Skill[]>('/api/v1/skills');config.value=await api<Config>('/api/v1/model-config');modelForm.value.url=config.value.endpoints[0]?.url||'';history.value=await api<Record<string,any>[]>('/api/v1/evaluations/history')}
 function connect(){return action('连接平台',async()=>{await refresh();connected.value=true;tab.value='overview'})}
-function navigate(id:string){if(tab.value==='context'&&id!=='context')cancelContextRead();tab.value=id;if(connected.value&&id==='lab')void action('读取服务端批次',loadSavedBatches);if(connected.value&&id==='tasks')void action('加载任务中心',loadTasks);if(connected.value&&id==='context')void action('加载知识与记忆',loadContext);if(connected.value&&id==='history')void action('读取实验历史',async()=>{history.value=await api<Record<string,any>[]>('/api/v1/evaluations/history')})}
+function navigate(id:string){if(busy.value||!connected.value)return;if(tab.value==='context'&&id!=='context')cancelContextRead();tab.value=id;if(connected.value&&id==='lab')void action('读取服务端批次',loadSavedBatches);if(connected.value&&id==='tasks')void action('加载任务中心',loadTasks);if(connected.value&&id==='context')void action('加载知识与记忆',loadContext);if(connected.value&&id==='history')void action('读取实验历史',async()=>{history.value=await api<Record<string,any>[]>('/api/v1/evaluations/history')})}
 const modelProbeProgress=ref('')
 const probeBatch=ref<{total:number,done:number,ok:number,failed:number,stopped:boolean,running:boolean}|null>(null)
 const stopModelProbe=ref(false)
@@ -246,16 +249,16 @@ function logout(){allowEscalation.value=false;capabilityModel.value=null;capabil
 </script>
 <template>
 <div class="shell">
- <aside class="sidebar">
+ <aside class="sidebar" aria-label="工作空间导航">
   <div class="brand"><div class="mark"><svg viewBox="0 0 36 36" fill="none"><path d="M5 28 18 5l13 23H5Z" stroke="currentColor" stroke-width="2.8" stroke-linejoin="round"/><path d="m11 19 14 0M18 5v23" stroke="currentColor" stroke-width="2"/></svg></div><div><b>ACX</b><small>COGNITIVE SYSTEMS</small></div></div>
   <p class="nav-label">工作空间</p>
-  <button v-for="n in nav" :key="n.id" :class="{active:tab===n.id}" :disabled="!connected||busy" @click="navigate(n.id)"><svg viewBox="0 0 24 24"><path :d="icons[n.icon]"/></svg>{{n.label}}</button>
+  <button v-for="n in nav" :key="n.id" :class="{active:tab===n.id}" :aria-current="tab===n.id?'page':undefined" :disabled="!connected||busy" @click="navigate(n.id)"><svg viewBox="0 0 24 24"><path :d="icons[n.icon]"/></svg>{{n.label}}</button>
   <div class="sidebar-foot"><div class="dot" :class="{online:connected}"></div><div>{{connected?'管理会话已连接':'尚未连接'}}<small>v0.1 · 实验性开发版</small></div></div>
  </aside>
- <main>
+ <main :aria-busy="busy">
   <header class="top"><div><div class="eyebrow">ACX <span>/</span> {{title}}</div><h1>{{title}}</h1></div><div class="header-actions"><span class="status">{{connected?'已认证':'未认证'}}</span><button v-if="connected" class="secondary" :disabled="busy" @click="logout">退出</button></div></header>
   <div v-if="busy" class="progress" role="status"><span class="spinner"></span>{{busyText}}，请勿重复提交</div>
-  <div v-if="error" class="error" role="alert">{{error}}</div><div v-if="notice" class="notice" role="status">{{notice}}</div>
+  <div v-if="error" class="error feedback-banner" role="alert"><span>{{error}}</span><button type="button" aria-label="关闭错误提示" @click="error=''">×</button></div><div v-if="notice" class="notice feedback-banner" role="status"><span>{{notice}}</span><button type="button" aria-label="关闭操作提示" @click="notice=''">×</button></div>
   <section v-if="!connected" class="login panel"><div class="eyebrow">SECURE ACCESS</div><h2>连接你的 ACX 实例</h2><p>使用服务端管理密钥连接。密钥只保留于当前页面内存。</p><label>管理密钥<input type="password" v-model="key" placeholder="ACX_ADMIN_KEY" autocomplete="off" @keyup.enter="key.length>=32&&connect()"></label><button class="primary" :disabled="busy||key.length<32" @click="connect">连接平台</button></section>
   <template v-else>
    <template v-if="tab==='overview'">
