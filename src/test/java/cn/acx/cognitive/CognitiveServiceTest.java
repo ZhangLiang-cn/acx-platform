@@ -80,4 +80,32 @@ class CognitiveServiceTest {
         assertEquals("FAILED",response.reviewStatus());
         assertEquals(17L,response.tokens());
     }
+
+    @Test void oversizedReviewPreservesOriginalWithoutExtraCall(){
+        var gateway=mock(ModelGateway.class);
+        String draft="答".repeat(25000);
+        when(gateway.generate(eq("local"),anyList(),eq(1024))).thenReturn(new ModelGateway.Answer(draft,20L,10L,10L,"stop",1));
+        var result=new CognitiveService(gateway,mock(SkillRegistry.class),mock(ContextStore.class),mock(ModelHealthService.class))
+            .run(new CognitiveService.Request("local","question",List.of(),false,false,true));
+        assertEquals("SKIPPED_BUDGET",result.reviewStatus());
+        assertEquals(draft,result.content());
+        assertEquals(20L,result.tokens());
+        assertEquals(1,result.calls());
+        assertEquals(24000,result.contextBudgetChars());
+        verify(gateway,times(1)).generate(eq("local"),anyList(),eq(1024));
+    }
+    @Test void longUserRequestIsPreservedAndOversizedSkillIsSkipped(){
+        var gateway=mock(ModelGateway.class);
+        var registry=mock(SkillRegistry.class);
+        String question="问".repeat(16000);
+        when(registry.select(eq(question),anyList())).thenReturn(List.of(
+            new SkillRegistry.Skill("large","大型技能","test","长".repeat(12000),true),
+            new SkillRegistry.Skill("small","小型技能","test","简洁",true)));
+        when(gateway.generate(eq("local"),anyList(),eq(1024))).thenReturn(new ModelGateway.Answer("ok",null,null,null,"stop",1));
+        var result=new CognitiveService(gateway,registry,mock(ContextStore.class),mock(ModelHealthService.class))
+            .run(new CognitiveService.Request("local",question,List.of(),false,false));
+        assertEquals(List.of("small"),result.skills());
+        assertTrue(result.contextChars()<=result.contextBudgetChars());
+        verify(gateway).generate(eq("local"),argThat(ms->ms.stream().anyMatch(m->m.get("role").equals("user")&&m.get("content").equals(question))),eq(1024));
+    }
 }
