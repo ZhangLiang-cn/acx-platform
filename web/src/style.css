@@ -82,3 +82,17 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .retrieval-hit .actions{margin-top:12px;justify-content:flex-end}
 .retrieval-hit .tag{white-space:nowrap;font-variant-numeric:tabular-nums}
 @media(max-width:480px){.retrieval-hit .actions button{width:100%}}
+
+/* Model readiness: real probe results, not decorative status indicators. */
+.readiness-panel .section-head{align-items:center}
+.readiness-track{display:flex;height:10px;gap:3px;overflow:hidden;border-radius:10px;background:#eef2f6;margin:22px 0 18px}
+.readiness-track span{min-width:0;border-radius:3px}
+.readiness-track .ready{background:#29866c}.readiness-track .failed{background:#c76159}.readiness-track .pending{background:#b6c1d1}
+.readiness-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.readiness-grid>div{padding:14px 18px;border:1px solid var(--border);border-radius:10px;background:#f8fafc;min-width:0}
+.readiness-grid small{display:block;color:var(--muted);font-size:13px}
+.readiness-grid strong{display:block;font-size:26px;line-height:1.5;font-variant-numeric:tabular-nums}
+.readiness-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:16px}
+.readiness-footer p{margin:0;font-size:13px;min-width:0}
+@media(max-width:640px){.readiness-grid{grid-template-columns:1fr}.readiness-grid>div{display:flex;align-items:center;justify-content:space-between;padding:10px 14px}.readiness-footer,.readiness-panel .section-head{align-items:flex-start;flex-direction:column}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
