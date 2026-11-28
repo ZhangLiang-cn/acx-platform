@@ -58,3 +58,12 @@ CREATE TABLE IF NOT EXISTS acx_context_chunks (
  PRIMARY KEY(item_id,chunk_index)
 );
 CREATE INDEX IF NOT EXISTS acx_context_kind_idx ON acx_context_items(kind,created_at DESC);
+
+CREATE TABLE IF NOT EXISTS acx_model_probes (
+ model_id TEXT PRIMARY KEY,
+ model_name TEXT NOT NULL,
+ state TEXT NOT NULL CHECK(state IN ('RESPONDED','FAILED')),
+ latency_ms BIGINT,
+ tested_at TIMESTAMPTZ NOT NULL,
+ error TEXT
+);
