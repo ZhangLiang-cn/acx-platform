@@ -86,4 +86,20 @@ public class RequestTraceController {
             ORDER BY started_at DESC,request_id DESC LIMIT 200
             """, id, id);
     }
+    // Explicit administrator action. Never delete unresolved requests.
+    @PostMapping("/cleanup")
+    public Map<String,Object> cleanup(@RequestParam(defaultValue="30") int days,
+                                      @RequestParam(defaultValue="true") boolean preview) {
+        if (days < 7 || days > 365) {
+            throw new org.springframework.web.server.ResponseStatusException(
+                org.springframework.http.HttpStatus.BAD_REQUEST, "Retention must be between 7 and 365 days");
+        }
+        String predicate = " WHERE state IN ('RETURNED','INTERRUPTED') AND finished_at < now() - (? * interval '1 day')";
+        if (preview) {
+            Long count = jdbc.queryForObject("SELECT count(*) FROM acx_request_traces" + predicate, Long.class, days);
+            return Map.of("days", days, "preview", true, "eligible", count == null ? 0L : count);
+        }
+        int removed = jdbc.update("DELETE FROM acx_request_traces WHERE request_id IN (SELECT request_id FROM acx_request_traces" + predicate + " ORDER BY finished_at LIMIT 10000)", days);
+        return Map.of("days", days, "preview", false, "removed", removed, "batchLimit", 10000);
+    }
 }
