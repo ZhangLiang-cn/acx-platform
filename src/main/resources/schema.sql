@@ -112,3 +112,26 @@ CREATE INDEX IF NOT EXISTS acx_task_events_idx ON acx_task_events(task_id,event_
 
 -- Preserve experimental configuration; older runs remain explicitly unknown.
 ALTER TABLE acx_eval_runs ADD COLUMN IF NOT EXISTS max_output_tokens INTEGER CHECK (max_output_tokens BETWEEN 32 AND 512);
+
+-- Durable evaluation batch drafts, independent of the browser queue.
+CREATE TABLE IF NOT EXISTS acx_eval_batches (
+ id UUID PRIMARY KEY,
+ title VARCHAR(120) NOT NULL,
+ model_id TEXT NOT NULL,
+ model_name TEXT NOT NULL,
+ max_output_tokens INTEGER NOT NULL CHECK(max_output_tokens BETWEEN 32 AND 512),
+ state TEXT NOT NULL CHECK(state IN ('DRAFT','READY','RUNNING','PAUSED','COMPLETED','FAILED','CANCELLED')),
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS acx_eval_batch_items (
+ batch_id UUID NOT NULL REFERENCES acx_eval_batches(id) ON DELETE CASCADE,
+ item_no INTEGER NOT NULL CHECK(item_no BETWEEN 1 AND 10),
+ question TEXT NOT NULL,
+ expected TEXT NOT NULL,
+ state TEXT NOT NULL CHECK(state IN ('PENDING','RUNNING','DONE','FAILED')),
+ run_id UUID REFERENCES acx_eval_runs(id),
+ error TEXT,
+ PRIMARY KEY(batch_id,item_no)
+);
+CREATE INDEX IF NOT EXISTS acx_eval_batches_state_idx ON acx_eval_batches(state,created_at);
