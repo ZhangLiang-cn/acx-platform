@@ -2,8 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {routePreflight} from '../src/route-preflight.mjs';
 const models=[{id:'a',type:'LOCAL'},{id:'b',type:'CLOUD'},{id:'c',type:'LOCAL'}];
-const profiles=[{modelId:'a',state:'RESPONDED'},{modelId:'b',state:'RESPONDED'},{modelId:'c',state:'STALE'}];
-const run=(strategy,prices={},caps={},currency='CNY')=>routePreflight(models,profiles,prices,caps,strategy,currency);
+const now=Date.parse('2026-11-29T00:00:00Z');
+const profiles=[{modelId:'a',state:'RESPONDED',testedAt:'2026-11-28T23:00:00Z'},{modelId:'b',state:'RESPONDED',testedAt:'2026-11-28T23:00:00Z'},{modelId:'c',state:'STALE'}];
+const run=(strategy,prices={},caps={},currency='CNY')=>routePreflight(models,profiles,prices,caps,strategy,currency,now);
 test('healthy candidates only',()=>{assert.deepEqual(run('LOCAL_FIRST').candidates.map(m=>m.id),['a','b']);assert.equal(run('LOCAL_FIRST').excluded.health,1)});
 test('local only',()=>assert.deepEqual(run('LOCAL_ONLY').candidates.map(m=>m.id),['a']));
 test('cost route requires matching currency',()=>assert.deepEqual(run('LOW_COST',{a:{currency:'USD',inputRate:1,outputRate:2},b:{currency:'CNY',inputRate:1,outputRate:2}}).candidates.map(m=>m.id),['b']));
@@ -13,3 +14,8 @@ test('invalid prices are excluded',()=>assert.deepEqual(run('LOW_COST',{a:{curre
 test('zero price is valid',()=>assert.deepEqual(run('LOW_COST',{a:{currency:'CNY',inputRate:0,outputRate:0}}).candidates.map(m=>m.id),['a']));
 test('invalid capability tiers are excluded',()=>assert.deepEqual(run('CAPABILITY',{},{a:{tier:'UNKNOWN'},b:null}).candidates,[]));
 test('valid capability tier is accepted',()=>assert.deepEqual(run('CAPABILITY',{},{a:{tier:'STANDARD'}}).candidates.map(m=>m.id),['a']));
+
+test('expired, future, missing and duplicate health snapshots are excluded',()=>{
+ for(const testedAt of ['2026-11-28T00:00:00Z','2026-11-29T00:01:00Z',undefined,'bad'])assert.equal(routePreflight(models,[{modelId:'a',state:'RESPONDED',testedAt}],{},{} ,'LOCAL_FIRST','CNY',now).candidates.length,0);
+ assert.equal(routePreflight(models,[profiles[0],profiles[0]],{},{} ,'LOCAL_FIRST','CNY',now).candidates.length,0);
+});
