@@ -382,6 +382,8 @@ class CognitiveServiceTest {
         assertEquals(0,result.references().getFirst().omittedPrefixChars());
         assertEquals("S1",result.references().getLast().overlapSourceLabel());
         assertEquals(200,result.references().getLast().omittedPrefixChars());
+        assertEquals("a".repeat(800)+overlap,result.references().getFirst().inputExcerpt());
+        assertEquals("unique-tail",result.references().getLast().inputExcerpt());
         assertEquals(2,result.references().size());
         assertEquals(List.of("S1","S2"),result.citationAudit().recognized());
         verify(gateway).generate(eq("local"),argThat(ms->ms.stream().anyMatch(m->{
