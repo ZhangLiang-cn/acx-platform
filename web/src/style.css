@@ -936,3 +936,17 @@ pre,code{overflow-wrap:anywhere}
 .model-probe-spinner{width:12px;height:12px;border:2px solid #b8cbe4;border-top-color:#345f9c;border-radius:50%;animation:acx-probe-spin .8s linear infinite;flex:none}
 @keyframes acx-probe-spin{to{transform:rotate(360deg)}}
 @media(prefers-reduced-motion:reduce){.model-probe-spinner{animation:none}}
+
+/* Skill selection preview: compact, readable, no duplicate dashboard cards. */
+.skill-selection-panel .section-head{align-items:center;gap:12px;flex-wrap:wrap}
+.skill-selection-panel .section-head h3{margin:0}
+.skill-selection-panel .section-head p{margin:5px 0 0}
+.skill-match-preview{margin:12px 0;padding:14px 16px;border:1px solid #dce5ef;border-radius:12px;background:#f8fafd;min-width:0}
+.skill-match-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:6px}
+.skill-match-heading b{font-size:13px;color:#29476f}
+.skill-match-heading small{font-size:12px;color:#526781;font-variant-numeric:tabular-nums}
+.skill-match-row{display:flex;flex-direction:column;gap:4px;padding:10px 0;border-bottom:1px solid #e2e8f0;overflow-wrap:anywhere}
+.skill-match-row b{font-size:14px;color:#24364c}
+.skill-match-row small{font-size:12px;color:#526781;line-height:1.6}
+.skill-match-preview p{font-size:12px;color:#65758b;line-height:1.65;margin:10px 0 0}
+@media(max-width:480px){.skill-match-preview{padding:10px 12px}.skill-match-heading{flex-wrap:wrap}}
