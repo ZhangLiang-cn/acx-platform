@@ -69,7 +69,14 @@ public class ModelGateway {
         return Map.of("role",role,"content",content);
     }
     public Answer generate(String id,List<Map<String,String>> messages,int maxTokens) {
+        return generate(require(id),messages,maxTokens);
+    }
+    public Answer generateForModelName(String id,String expectedName,List<Map<String,String>> messages,int maxTokens) {
         Model m=require(id);
+        if(!Objects.equals(m.name,expectedName))throw new ResponseStatusException(HttpStatus.CONFLICT,"任务模型名称已变化，请重新创建任务");
+        return generate(m,messages,maxTokens);
+    }
+    private Answer generate(Model m,List<Map<String,String>> messages,int maxTokens) {
         if(maxTokens<1 || maxTokens>2048) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"输出预算不合法");
         if(!slots.tryAcquire()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"推理并发已满");
         long start=System.nanoTime();
