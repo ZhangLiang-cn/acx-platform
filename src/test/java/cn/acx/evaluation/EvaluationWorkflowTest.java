@@ -15,7 +15,7 @@ class EvaluationWorkflowTest {
         when(gateway.modelName("local")).thenReturn("fixture");
         List<List<Map<String,String>>> requests=new ArrayList<>();
         when(gateway.generateForConfiguration(eq("local"),isNull(),anyList(),eq(512))).thenAnswer(call -> {
-            List<Map<String,String>> messages=call.getArgument(1);
+            List<Map<String,String>> messages=call.getArgument(2);
             requests.add(List.copyOf(messages));
             return new ModelGateway.Answer("wrong",10L,8L,2L,"stop",1);
         });
