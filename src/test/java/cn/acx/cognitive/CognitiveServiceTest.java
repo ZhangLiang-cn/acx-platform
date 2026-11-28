@@ -505,4 +505,34 @@ class CognitiveServiceTest {
             new CognitiveService.Request("local","question",List.of(),true,false,false,512,true,null,null,false,"HYBRID",true)));
         verifyNoInteractions(gateway,context);
     }
+
+    @Test void automaticRetrievalWithoutVectorConsentStaysLocal(){
+        var gateway=mock(ModelGateway.class);
+        var context=mock(ContextStore.class);
+        var hybrid=mock(cn.acx.context.HybridRetrievalService.class);
+        when(hybrid.decide("question",true,false,false)).thenReturn(new cn.acx.context.AdaptiveRetrieval.Decision("LOCAL","未授权向量查询",false));
+        when(context.search("question",true,false)).thenReturn(List.of());
+        when(gateway.generate(eq("local"),anyList(),eq(512))).thenReturn(new ModelGateway.Answer("answer",12L,8L,4L,"stop",1));
+        var service=new CognitiveService(gateway,mock(SkillRegistry.class),context,mock(ModelHealthService.class),hybrid);
+        var result=service.run(new CognitiveService.Request("local","question",List.of(),true,false,false,512,true,null,null,false,"AUTO",false));
+        assertEquals(1,result.calls());
+        assertTrue(result.stages().stream().anyMatch(s->s.contains("自适应检索：LOCAL")));
+        verify(context).search("question",true,false);
+        verify(hybrid,never()).search(anyString(),anyBoolean(),anyBoolean(),anyBoolean());
+        verify(hybrid,never()).search(anyString(),anyBoolean(),anyBoolean(),anyBoolean(),anyBoolean());
+    }
+    @Test void automaticRetrievalCanSelectRerankingWithExplicitConsent(){
+        var gateway=mock(ModelGateway.class);
+        var context=mock(ContextStore.class);
+        var hybrid=mock(cn.acx.context.HybridRetrievalService.class);
+        when(hybrid.decide("question",true,false,true)).thenReturn(new cn.acx.context.AdaptiveRetrieval.Decision("HYBRID_RERANK","复杂查询",true));
+        when(hybrid.search("question",true,false,true,true)).thenReturn(new cn.acx.context.HybridRetrievalService.Result(List.of(),0,0,1,5,"BM25_EMBEDDING_RRF_RERANK"));
+        when(gateway.generate(eq("local"),anyList(),eq(512))).thenReturn(new ModelGateway.Answer("answer",12L,8L,4L,"stop",1));
+        var service=new CognitiveService(gateway,mock(SkillRegistry.class),context,mock(ModelHealthService.class),hybrid);
+        var result=service.run(new CognitiveService.Request("local","question",List.of(),true,false,false,512,true,null,null,false,"AUTO",true));
+        assertTrue(result.stages().stream().anyMatch(s->s.contains("自适应检索：HYBRID_RERANK")));
+        assertEquals(1,result.calls());
+        verify(hybrid).search("question",true,false,true,true);
+        verifyNoInteractions(context);
+    }
 }
