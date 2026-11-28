@@ -34,7 +34,7 @@ public class AcxController {
             var result=gateway.generateDirectCached(request.modelId(),request.message(),limit);
             var answer=result.answer();
             Map<String,Object> data=new LinkedHashMap<>();
-            data.put("content",answer.content());data.put("tokens",answer.tokens());data.put("promptTokens",answer.promptTokens());data.put("completionTokens",answer.completionTokens());data.put("finishReason",answer.finishReason());data.put("latencyMs",answer.latencyMs());data.put("cacheHit",result.cacheHit());data.put("calls",result.calls());return data;
+            data.put("content",answer.content());data.put("tokens",answer.tokens());data.put("promptTokens",answer.promptTokens());data.put("completionTokens",answer.completionTokens());data.put("finishReason",answer.finishReason());data.put("latencyMs",answer.latencyMs());data.put("cacheHit",result.cacheHit());data.put("coalesced",result.coalesced());data.put("calls",result.calls());return data;
         }
         return gateway.generate(request.modelId(),List.of(ModelGateway.message("user",request.message())),limit);
     }
