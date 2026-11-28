@@ -385,3 +385,12 @@ input,textarea,select{border-radius:9px}
 .prompt-template-grid button{text-align:center;min-height:38px}
 .prompt-examples p{font-size:12px;color:var(--muted,#68788d);margin:10px 0 0}
 @media(max-width:600px){.prompt-composer{padding:14px}.composer-footer{align-items:flex-start;flex-direction:column}.prompt-template-grid{grid-template-columns:1fr}}
+
+/* Preserve previous inference output with an explicit, non-blocking state notice. */
+.answer-panel .retained-answer{display:grid;gap:4px;margin:0 0 18px;padding:14px 16px;border:1px solid #dccca8;border-left:4px solid #aa8542;border-radius:10px;background:#fffaf0;color:#745824}
+.answer-panel .retained-answer b{font-size:14px;font-weight:650}
+.answer-panel .retained-answer p{color:#745824;font-size:13px;line-height:1.65;margin:0}
+.answer-panel .section-head>div{min-width:0}
+.answer-panel .section-head p{font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.answer-panel .output{line-height:1.85;padding:20px;background:#f8fafc;border-color:#e2e8f1;border-radius:10px}
+@media(max-width:600px){.answer-panel .output{padding:14px}.answer-panel .retained-answer{padding:12px}}
