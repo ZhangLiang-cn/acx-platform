@@ -48,6 +48,27 @@ class ModelGatewayTest {
         response="{\"choices\":[{\"message\":{\"content\":\"OK\"}}]}";
         assertNull(gateway.generate("local",List.of(ModelGateway.message("user","test")),32).tokens());
     }
+    @Test void derivesTotalOnlyWhenBothCountersAreValidAndTotalAbsent(){
+        response="""
+            {"choices":[{"message":{"content":"OK"}}],"usage":{"prompt_tokens":12,"completion_tokens":3}}
+            """;
+        assertEquals(15L,gateway.generate("local",List.of(ModelGateway.message("user","test")),32).tokens());
+        response="""
+            {"choices":[{"message":{"content":"OK"}}],"usage":{"prompt_tokens":12,"completion_tokens":3,"total_tokens":-1}}
+            """;
+        assertNull(gateway.generate("local",List.of(ModelGateway.message("user","test")),32).tokens());
+    }
+    @Test void rejectsFractionalAndOverflowingCounters(){
+        assertNull(ModelGateway.number(new java.math.BigDecimal("1.5")));
+        assertNull(ModelGateway.number(new java.math.BigDecimal("-0.1")));
+        assertNull(ModelGateway.number(new java.math.BigInteger("9223372036854775808")));
+        assertEquals(0L,ModelGateway.number(0));
+        assertEquals(12L,ModelGateway.number(new java.math.BigDecimal("12.0")));
+        response="""
+            {"choices":[{"message":{"content":"OK"}}],"usage":{"prompt_tokens":9223372036854775807,"completion_tokens":1}}
+            """;
+        assertNull(gateway.generate("local",List.of(ModelGateway.message("user","test")),32).tokens());
+    }
     @Test void reportsPaymentFailureWithoutExposingProviderBody(){
         status=402;response="{\"error\":\"private supplier details\"}";
         var e=assertThrows(ResponseStatusException.class,()->gateway.generate("local",List.of(ModelGateway.message("user","test")),32));
