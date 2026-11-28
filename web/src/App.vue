@@ -274,7 +274,7 @@ async function refresh(){
 }
 function connect(){return action('连接平台',async()=>{await refresh();connected.value=true;tab.value='overview'})}
 function refreshConsole(){const current=tab.value;return action('刷新当前页面',async()=>{if(current==='tasks')await loadTasks();else if(current==='context'){clearContextSearch();await loadContext();const id=contextDetail.value?.id;if(id)contextDetail.value=contextItems.value.some(i=>i.id===id)?await api<ContextDetail>('/api/v1/context/'+encodeURIComponent(id)):null;}else if(current==='lab'){await refresh();await loadSavedBatches()}else if(current==='history')history.value=await api<Record<string,any>[]>('/api/v1/evaluations/history');else await refresh();lastManualRefresh.value={...lastManualRefresh.value,[current]:new Date().toLocaleTimeString('zh-CN',{hour12:false})};notice.value=refreshIssue.value?'刷新结束，部分模块仍不可用。':'当前页面已刷新。'})}
-function navigate(id:string){if(busy.value||!connected.value)return;if(tab.value==='context'&&id!=='context')cancelContextRead();tab.value=id;if(connected.value&&id==='lab')void action('读取服务端批次',loadSavedBatches);if(connected.value&&id==='tasks')void action('加载任务中心',loadTasks);if(connected.value&&id==='context')void action('加载知识与记忆',loadContext);if(connected.value&&id==='history')void action('读取实验历史',async()=>{history.value=await api<Record<string,any>[]>('/api/v1/evaluations/history')})}
+function navigate(id:string){if(busy.value||!connected.value)return;if(tab.value==='context'&&id!=='context')cancelContextRead();tab.value=id;navSearch.value='';window.scrollTo({top:0,behavior:'instant'});if(connected.value&&id==='lab')void action('读取服务端批次',loadSavedBatches);if(connected.value&&id==='tasks')void action('加载任务中心',loadTasks);if(connected.value&&id==='context')void action('加载知识与记忆',loadContext);if(connected.value&&id==='history')void action('读取实验历史',async()=>{history.value=await api<Record<string,any>[]>('/api/v1/evaluations/history')})}
 const modelProbeProgress=ref('')
 const probeBatch=ref<{total:number,done:number,ok:number,failed:number,stopped:boolean,running:boolean}|null>(null)
 const stopModelProbe=ref(false)
@@ -748,6 +748,7 @@ function logout(){batchImportIssue.value='';retrievalBatchReport.value=null;retr
 </script>
 <template>
 <div class="shell">
+ <a class="skip-workspace" href="#workspace-main">跳转至工作区</a>
  <aside class="sidebar" aria-label="工作空间导航">
   <div class="brand"><div class="mark"><svg viewBox="0 0 36 36" fill="none"><path d="M5 28 18 5l13 23H5Z" stroke="currentColor" stroke-width="2.8" stroke-linejoin="round"/><path d="m11 19 14 0M18 5v23" stroke="currentColor" stroke-width="2"/></svg></div><div><b>ACX</b><small>COGNITIVE SYSTEMS</small></div></div>
   <p class="nav-label">工作空间</p>
@@ -756,7 +757,7 @@ function logout(){batchImportIssue.value='';retrievalBatchReport.value=null;retr
   <button v-for="n in visibleNav" :key="n.id" :class="{active:tab===n.id}" :aria-current="tab===n.id?'page':undefined" :disabled="!connected||busy" @click="navigate(n.id)"><svg viewBox="0 0 24 24"><path :d="icons[n.icon]"/></svg>{{n.label}}</button>
   <div class="sidebar-foot"><div class="dot" :class="{online:connected}"></div><div>{{connected?'管理会话已连接':'尚未连接'}}<small>研发预览 · 非生产版本</small></div></div>
  </aside>
- <main :aria-busy="busy">
+ <main id="workspace-main" tabindex="-1" :aria-busy="busy">
   <header class="top"><div><div class="eyebrow">ACX <span>/</span> {{title}}</div><h1>{{title}}</h1><p v-if="connected" class="page-description">{{pageDescriptions[tab]}}</p></div><div class="header-actions"><span v-if="connected" class="refresh-caption">{{refreshTimeLabel}}</span><button v-if="connected" class="secondary console-refresh" :disabled="busy" @click="refreshConsole">刷新当前页</button><span class="status">{{connected?'已认证':'未认证'}}</span><button v-if="connected" class="secondary" :disabled="busy" @click="logout">退出</button></div></header>
   <div v-if="busy" class="progress" role="status"><span class="spinner"></span><div class="operation-status"><b>{{busyText}}</b><small v-if="inferenceController">正在等待服务端响应 · 不代表模型生成进度</small><small v-else>请勿重复提交</small></div><span v-if="inferenceController" class="inference-elapsed" aria-label="浏览器等待耗时">{{inferenceElapsedLabel}}</span><button v-if="inferenceController" class="secondary stop-inference-wait" :disabled="inferenceWaitStopped" @click="stopInferenceWait">{{inferenceWaitStopped?'正在停止等待…':'停止等待'}}</button></div>
   <div v-if="error" class="error feedback-banner" role="alert"><span>{{error}}</span><button type="button" aria-label="关闭错误提示" @click="error=''">×</button></div><div v-if="notice" class="notice feedback-banner" role="status"><span>{{notice}}</span><button type="button" aria-label="关闭操作提示" @click="notice=''">×</button></div>
