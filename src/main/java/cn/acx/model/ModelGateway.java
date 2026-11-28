@@ -20,19 +20,35 @@ public class ModelGateway {
     public record Answer(String content, Long tokens, Long promptTokens, Long completionTokens, String finishReason, long latencyMs) {}
     private final Map<String,Model> models = new java.util.concurrent.ConcurrentSkipListMap<>();
     private final RestClient client;
-    private final Semaphore slots = new Semaphore(2,true);
+    private final Semaphore slots;
+    private final int concurrencyLimit, connectTimeoutSeconds, readTimeoutSeconds;
+    public record RuntimeLimits(int concurrencyLimit,int activeRequests,int connectTimeoutSeconds,int readTimeoutSeconds) {}
+    public RuntimeLimits runtimeLimits(){return new RuntimeLimits(concurrencyLimit,concurrencyLimit-slots.availablePermits(),connectTimeoutSeconds,readTimeoutSeconds);}
+    public ModelGateway(String cloudUrl,String cloudModel,String cloudKey,String localUrl,String localModel,String localKey){
+        this(cloudUrl,cloudModel,cloudKey,localUrl,localModel,localKey,2,8,40);
+    }
+    @org.springframework.beans.factory.annotation.Autowired
     public ModelGateway(@Value("${ACX_CLOUD_URL:}") String cloudUrl,
                         @Value("${ACX_CLOUD_MODEL:}") String cloudModel,
                         @Value("${ACX_CLOUD_KEY:}") String cloudKey,
                         @Value("${ACX_LOCAL_URL:}") String localUrl,
                         @Value("${ACX_LOCAL_MODEL:}") String localModel,
-                        @Value("${ACX_LOCAL_KEY:}") String localKey) {
+                        @Value("${ACX_LOCAL_KEY:}") String localKey,
+                        @Value("${ACX_MODEL_CONCURRENCY:2}") int concurrencyLimit,
+                        @Value("${ACX_CONNECT_TIMEOUT_SECONDS:8}") int connectTimeoutSeconds,
+                        @Value("${ACX_READ_TIMEOUT_SECONDS:40}") int readTimeoutSeconds) {
+        if(concurrencyLimit<1||concurrencyLimit>32||connectTimeoutSeconds<1||connectTimeoutSeconds>60||readTimeoutSeconds<1||readTimeoutSeconds>240)
+            throw new IllegalArgumentException("Invalid ACX model gateway resource limits");
+        this.concurrencyLimit=concurrencyLimit;
+        this.connectTimeoutSeconds=connectTimeoutSeconds;
+        this.readTimeoutSeconds=readTimeoutSeconds;
+        this.slots=new Semaphore(concurrencyLimit,true);
         add("cloud",cloudModel,cloudUrl,cloudKey,"CLOUD");
         add("local",localModel,localUrl,localKey,"LOCAL");
-        var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8))
+        var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(connectTimeoutSeconds))
             .followRedirects(HttpClient.Redirect.NEVER).build();
         var factory = new JdkClientHttpRequestFactory(http);
-        factory.setReadTimeout(Duration.ofSeconds(40));
+        factory.setReadTimeout(Duration.ofSeconds(readTimeoutSeconds));
         client = RestClient.builder().requestFactory(factory).build();
     }
     private void add(String id,String name,String url,String key,String type) {
