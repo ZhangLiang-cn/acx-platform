@@ -21,11 +21,13 @@ export function createStreamDecoder(onDelta){
  return {
   push(chunk){
    if(closed)throw Error('流式解析已结束');
+   try{
    bytes+=chunk.byteLength;
    if(bytes>4194304)throw Error('流式响应超过安全容量');
    buffer+=utf8.decode(chunk,{stream:true});
    let i;while((i=buffer.indexOf('\n'))>=0){consume(buffer.slice(0,i));buffer=buffer.slice(i+1)}
    if(buffer.length>1048576)throw Error('流式事件超过安全容量');
+   }catch(error){closed=true;buffer='';result=undefined;throw error}
   },
   finish(){
    if(closed)throw Error('流式解析已结束');
