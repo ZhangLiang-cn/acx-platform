@@ -53,11 +53,15 @@ public class ContextStore {
         if(jdbc.update("DELETE FROM acx_context_items WHERE id=?",id)==0)
             throw new ResponseStatusException(HttpStatus.NOT_FOUND,"资料不存在");
     }
+    public record SearchResult(List<Hit> hits,int rankedCandidates,int duplicatesSkipped,int documentLimitSkipped) {}
     public List<Hit> search(String query,boolean knowledge,boolean memory){
+        return searchDetailed(query,knowledge,memory).hits();
+    }
+    public SearchResult searchDetailed(String query,boolean knowledge,boolean memory){
         EvaluationService.validate(query,16000,"检索问题");
-        if(!knowledge&&!memory)return List.of();
+        if(!knowledge&&!memory)return new SearchResult(List.of(),0,0,0);
         var terms=terms(query);
-        if(terms.isEmpty())return List.of();
+        if(terms.isEmpty())return new SearchResult(List.of(),0,0,0);
         List<Hit> hits=jdbc.query("""
             SELECT i.id,i.kind,i.title,i.source,c.chunk_index,c.content
             FROM acx_context_items i JOIN acx_context_chunks c ON i.id=c.item_id
@@ -90,18 +94,20 @@ public class ContextStore {
             if(score>0)ranked.add(new Hit(hit.id(),hit.kind(),hit.title(),hit.source(),hit.chunk(),hit.text(),score));
         }
         ranked.sort(Comparator.comparingDouble(Hit::score).reversed().thenComparing(Hit::id).thenComparingInt(Hit::chunk));
-        return diversify(ranked);
+        return diversifyDetailed(ranked);
     }
-    static List<Hit> diversify(List<Hit> ranked){
+    static List<Hit> diversify(List<Hit> ranked){return diversifyDetailed(ranked).hits();}
+    static SearchResult diversifyDetailed(List<Hit> ranked){
         var result=new ArrayList<Hit>();var seen=new HashMap<UUID,Integer>();
         var unique=new HashSet<List<String>>();
+        int duplicatesSkipped=0,documentLimitSkipped=0;
         for(var hit:ranked){
-            if(seen.getOrDefault(hit.id(),0)>=2)continue;
-            if(!unique.add(List.of(hit.kind(),hit.text().strip())))continue;
+            if(seen.getOrDefault(hit.id(),0)>=2){documentLimitSkipped++;continue;}
+            if(!unique.add(List.of(hit.kind(),hit.text().strip()))){duplicatesSkipped++;continue;}
             result.add(hit);seen.merge(hit.id(),1,Integer::sum);
             if(result.size()==5)break;
         }
-        return List.copyOf(result);
+        return new SearchResult(List.copyOf(result),ranked.size(),duplicatesSkipped,documentLimitSkipped);
     }
     static double bm25(int tf,int length,double avg){
         if(tf<=0)return 0;
