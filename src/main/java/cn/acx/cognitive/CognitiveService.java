@@ -22,8 +22,8 @@ public class CognitiveService {
         public Request(String modelId,String message,List<String> skillIds,boolean useKnowledge,boolean useMemory,boolean review){this(modelId,message,skillIds,useKnowledge,useMemory,review,null);}
         public Request(String modelId,String message,List<String> skillIds,boolean useKnowledge,boolean useMemory){this(modelId,message,skillIds,useKnowledge,useMemory,false);}
     }
-    public record Reference(String label,UUID id,String kind,String title,String source,int chunk,String overlapSourceLabel,int omittedPrefixChars,String inputExcerpt) {
-        public Reference(String label,UUID id,String kind,String title,String source,int chunk){this(label,id,kind,title,source,chunk,null,0,null);}
+    public record Reference(String label,UUID id,String kind,String title,String source,int chunk,String overlapSourceLabel,int omittedPrefixChars,String inputExcerpt,String suffixOverlapSourceLabel,int omittedSuffixChars) {
+        public Reference(String label,UUID id,String kind,String title,String source,int chunk){this(label,id,kind,title,source,chunk,null,0,null,null,0);}
     }
     public record Response(String content,Long tokens,long latencyMs,int calls,List<String> skills,List<String> stages,List<Reference> references,int contextChars,String selectedModel,String reviewStatus,int contextBudgetChars,String finishReason,CitationAudit citationAudit,CitationAudit initialCitationAudit,Long promptTokens,Long completionTokens,TaskComplexity.Assessment complexity,List<Attempt> attempts,String escalationStatus,ContextUsage contextUsage) {
         public Response(String content,Long tokens,long latencyMs,int calls,List<String> skills,List<String> stages,List<Reference> references,int contextChars,String selectedModel,String reviewStatus,int contextBudgetChars,String finishReason){
@@ -96,20 +96,23 @@ public class CognitiveService {
         for(var hit:evidenceBudget>0?context.search(r.message(),r.useKnowledge(),r.useMemory()):List.<ContextStore.Hit>of()){
             String identity=evidenceIdentity(hit.kind(),hit.text());
             if(acceptedEvidence.contains(identity)){duplicateEvidence++;duplicateEvidenceChars+=hit.text().length();continue;}
-            int overlap=0;
-            String overlapLabel=null;
+            int overlap=0,suffixOverlap=0;
+            String overlapLabel=null,suffixOverlapLabel=null;
             for(int j=0;j<acceptedHits.size();j++){
                 int candidate=adjacentOverlap(acceptedHits.get(j),hit);
                 if(candidate>overlap){overlap=candidate;overlapLabel=refs.get(j).label();}
+                int reverse=adjacentOverlap(hit,acceptedHits.get(j));
+                if(reverse>suffixOverlap){suffixOverlap=reverse;suffixOverlapLabel=refs.get(j).label();}
             }
             String label="S"+(refs.size()+1);
-            String entry="\n["+label+"] "+hit.title()+" | 来源: "+hit.source()+" | 类型: "+hit.kind()+" | 片段: "+hit.chunk()+(overlapLabel==null?"":" | 重叠前缀见 ["+overlapLabel+"]，本标签仅对应下方正文")+"\n"+hit.text().substring(overlap)+"\n";
+            String excerpt=hit.text().substring(overlap,hit.text().length()-suffixOverlap);
+            String entry="\n["+label+"] "+hit.title()+" | 来源: "+hit.source()+" | 类型: "+hit.kind()+" | 片段: "+hit.chunk()+(overlapLabel==null?"":" | 重叠前缀见 ["+overlapLabel+"]，本标签仅对应下方正文")+(suffixOverlapLabel==null?"":" | 重叠后缀见 ["+suffixOverlapLabel+"]，本标签仅对应下方正文")+"\n"+excerpt+"\n";
             if(evidence.length()+entry.length()>evidenceBudget){skippedEvidenceByBudget++;continue;}
             evidence.append(entry);
             acceptedEvidence.add(identity);
             acceptedHits.add(hit);
-            overlapEvidenceChars+=overlap;
-            refs.add(new Reference(label,hit.id(),hit.kind(),hit.title(),hit.source(),hit.chunk(),overlapLabel,overlap,hit.text().substring(overlap)));
+            overlapEvidenceChars+=overlap+suffixOverlap;
+            refs.add(new Reference(label,hit.id(),hit.kind(),hit.title(),hit.source(),hit.chunk(),overlapLabel,overlap,excerpt,suffixOverlapLabel,suffixOverlap));
         }
         remaining=Math.min(16000,Math.max(0,remaining-evidence.length()-(refs.isEmpty()?0:overhead)));
         int skippedSkills=0;
