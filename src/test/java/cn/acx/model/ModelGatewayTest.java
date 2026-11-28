@@ -191,4 +191,21 @@ class ModelGatewayTest {
         gateway.generate("local",messages,32);
         assertEquals(new ModelGateway.RuntimeCounters(2,0,2,0,1,1,"14"),gateway.runtimeCounters());
     }
+    @Test void directCacheAvoidsRepeatProviderCallAndCanBeCleared(){
+        var first=gateway.generateDirectCached("local","test",32);
+        assertFalse(first.cacheHit());assertEquals(1,first.calls());
+        var next=gateway.generateDirectCached("local","test",32);
+        assertTrue(next.cacheHit());assertEquals(0,next.calls());assertEquals(0L,next.answer().tokens());
+        assertEquals(1,gateway.runtimeCounters().accepted());
+        assertFalse(gateway.generateDirectCached("local","test",64).cacheHit());
+        gateway.clearCache();
+        assertEquals(0,gateway.cacheStatus().entries());
+        assertFalse(gateway.generateDirectCached("local","test",32).cacheHit());
+    }
+    @Test void incompleteResponsesAreNotCached(){
+        response="{\"choices\":[{\"message\":{\"content\":\"partial\"},\"finish_reason\":\"length\"}]}";
+        assertFalse(gateway.generateDirectCached("local","test",32).cacheHit());
+        assertFalse(gateway.generateDirectCached("local","test",32).cacheHit());
+        assertEquals(0,gateway.cacheStatus().entries());
+    }
 }
