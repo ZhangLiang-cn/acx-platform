@@ -37,6 +37,9 @@ public class ModelGateway {
     }
     private void add(String id,String name,String url,String key,String type) {
         if (name.isBlank() || url.isBlank()) return;
+        if(key==null)throw new IllegalArgumentException("Missing credential for "+id);
+        if(type.equals("LOCAL") && !key.isBlank() && !url.startsWith("https://"))
+            throw new IllegalArgumentException("Plain HTTP local provider must not transmit credentials: "+id);
         URI uri = URI.create(url);
         if (uri.getHost()==null || uri.getUserInfo()!=null || uri.getQuery()!=null || uri.getFragment()!=null
             || !Set.of("http","https").contains(uri.getScheme())
