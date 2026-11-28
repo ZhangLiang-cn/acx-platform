@@ -91,6 +91,7 @@ public class ModelConfigurationService {
         String encrypted=encrypt(input.apiKey(),id);
         synchronized(gateway){
             jdbc.update("DELETE FROM acx_model_probes WHERE model_id=?",id);
+            jdbc.update("DELETE FROM acx_model_prices WHERE model_id=?",id);
             if(jdbc.update("UPDATE acx_custom_models SET name=?,url=?,encrypted_key=? WHERE id=?",input.name().strip(),endpoint.url(),encrypted,id)==0)
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND,"自定义模型不存在");
             gateway.registerConfigured(id,input.name().strip(),endpoint.url(),input.apiKey(),endpoint.type());
@@ -123,6 +124,7 @@ public class ModelConfigurationService {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND,"自定义模型不存在");
             gateway.unregisterConfigured(id);
             jdbc.update("DELETE FROM acx_model_probes WHERE model_id=?",id);
+            jdbc.update("DELETE FROM acx_model_prices WHERE model_id=?",id);
         }
     }
     private String encrypt(String value,String id){
