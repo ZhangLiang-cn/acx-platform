@@ -13,6 +13,7 @@ public class EmbeddingController {
     private final VectorIndexService index;
     public EmbeddingController(EmbeddingGateway gateway,VectorIndexService index){this.gateway=gateway;this.index=index;}
     public record Build(UUID id,boolean consent){}
+    @GetMapping("/index/document/{id}") public Object documentStatus(@PathVariable UUID id){return index.documentStatus(id);}
     @GetMapping("/index") public Object indexStatus(){return index.status();}
     @PostMapping("/index/build-next") public Object buildNext(@RequestBody Build input){return index.buildNext(input.id(),input.consent());}
     @GetMapping("/status") public Object status(){return gateway.status();}
