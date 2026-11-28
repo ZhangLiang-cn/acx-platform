@@ -611,3 +611,10 @@ input,textarea,select{border-radius:9px}
 .source-row .source-overlap-note{display:block;margin-top:6px;padding:7px 9px;border-left:2px solid #93aac7;border-radius:4px;background:#f2f6fb;color:#425b79;font-size:12px;line-height:1.65}
 .source-row .source-id{font-variant-numeric:tabular-nums;flex-shrink:0}
 @media(max-width:480px){.source-row{gap:8px}.source-row .source-overlap-note{padding:6px 8px}}
+
+/* Evidence snapshot comparison */
+.context-excerpt{margin:14px 0;border:1px solid #cfddeb;border-radius:10px;overflow:hidden;background:#f8fafc}
+.context-excerpt>summary{cursor:pointer;padding:13px 16px;font-size:13px;font-weight:650;color:#294465;background:#edf3f9;line-height:1.6}
+.context-excerpt>summary:focus-visible{outline:2px solid #6588ba;outline-offset:-3px}
+.context-excerpt .output{margin:0;padding:16px;border:0;border-radius:0;white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.75;max-height:440px;overflow:auto}
+@media(max-width:600px){.context-excerpt>summary,.context-excerpt .output{padding:12px}}
