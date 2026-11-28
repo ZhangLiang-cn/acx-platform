@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {responseError,transportError} from './api-errors.mjs'
 import {pairedStats} from './paired-analysis.mjs'
 import {parseDataset} from './batch-dataset.mjs'
 import {ref,computed,onUnmounted,watch} from 'vue'
@@ -103,14 +104,17 @@ const refreshTimeLabel=computed(()=>lastManualRefresh.value[tab.value]?'手动�
 
 async function api<T>(path:string,body?:object):Promise<T>{
  const controller=new AbortController()
- const timeout=window.setTimeout(()=>controller.abort(),body?600000:30000)
- let response:Response
- try{response=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','X-ACX-Key':key.value},body:body?JSON.stringify(body):undefined,cache:'no-store',signal:controller.signal})}
- catch{window.clearTimeout(timeout);throw new Error(controller.signal.aborted?(body?'请求等待超时，服务端可能仍在执行或计费。请先刷新核实，不要直接重试。':'读取超时，请检查服务状态后刷新。'):(body?'网络连接中断，操作结果未知。请刷新确认后再决定是否重试。':'无法连接 ACX 服务，请检查网络及服务运行状态。'))}
- const hints:Record<number,string>={400:'请求参数不合法，请检查输入。',402:'模型服务额度不足或需要付费，请检查供应商账户。',404:'请求的资源不存在，可能已被删除。',409:'资源状态已变化，请刷新后再操作。',413:'提交内容超出服务端限制。',500:'服务端执行失败，请查看日志。',401:'认证失败，请检查管理密钥。',403:'访问被拒绝，请检查权限。',429:'请求过于频繁，请稍后再试。',502:'上游服务响应异常。',503:'服务暂不可用。',504:'上游响应超时，操作结果可能未知。'}
- let data:any;try{data=await response.json()}catch{throw new Error(controller.signal.aborted?(body?'响应读取超时，操作结果未知，请先刷新核实。':'响应读取超时，请刷新。'):(hints[response.status]||'服务响应异常（HTTP '+response.status+'）'))}finally{window.clearTimeout(timeout)}
- if(!response.ok){const detail=[data?.message,data?.error?.message,data?.detail].find(v=>typeof v==='string'&&v.trim());throw new Error(detail||hints[response.status]||'请求失败（HTTP '+response.status+'）')}
- return data as T
+ const write=body!==undefined
+ const timeout=window.setTimeout(()=>controller.abort(),write?600000:30000)
+ try{
+  let response:Response
+  try{response=await fetch(path,{method:write?'POST':'GET',headers:{'Content-Type':'application/json','X-ACX-Key':key.value},body:write?JSON.stringify(body):undefined,cache:'no-store',signal:controller.signal})}
+  catch{throw new Error(transportError(write,controller.signal.aborted))}
+  let data:any
+  try{data=await response.json()}catch{throw new Error(controller.signal.aborted?transportError(write,true,true):response.ok?'服务返回了无效 JSON，请刷新核实。':responseError(response.status,null))}
+  if(!response.ok)throw new Error(responseError(response.status,data))
+  return data as T
+ }finally{window.clearTimeout(timeout)}
 }
 async function action(label:string,f:()=>Promise<void>){if(busy.value)return;busy.value=true;busyText.value=label;error.value='';notice.value='';try{await f()}catch(e){error.value=e instanceof Error?e.message:String(e)}finally{busy.value=false;busyText.value=''}}
 async function refresh(){models.value=await api<Model[]>('/api/v1/models');await loadProfiles();await loadServerCostRates();await loadCapabilities();if(!models.value.some(m=>m.id===selected.value))selected.value=models.value[0]?.id||'';skills.value=await api<Skill[]>('/api/v1/skills');config.value=await api<Config>('/api/v1/model-config');if(!addingModel.value)modelForm.value.url=config.value.endpoints[0]?.url||'';history.value=await api<Record<string,any>[]>('/api/v1/evaluations/history')}
