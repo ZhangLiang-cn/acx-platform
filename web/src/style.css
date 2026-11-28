@@ -363,3 +363,11 @@ input,textarea,select{border-radius:9px}
 }
 @media(max-width:460px){.top{gap:8px}.header-actions{width:100%;justify-content:flex-start}.console-refresh{flex:1}.hero-art{display:none}.hero{min-height:0}.hero>div{max-width:100%}}
 @media print{.sidebar,.header-actions,.progress,.actions{display:none!important}.shell{display:block}main{max-width:none;padding:0}.panel{box-shadow:none;break-inside:avoid}pre{max-height:none;overflow:visible}}
+
+/* Workspace headings and refresh metadata */
+.page-description{font-size:14px;color:var(--muted);margin-top:6px;line-height:1.6}
+.refresh-caption{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap}
+.top .header-actions{align-items:center;padding-top:5px}
+.top h1{line-height:1.25}
+@media(max-width:800px){.page-description{font-size:13px}.top .header-actions{padding-top:0}}
+@media(max-width:460px){.refresh-caption{flex:1 0 100%;order:3}}
