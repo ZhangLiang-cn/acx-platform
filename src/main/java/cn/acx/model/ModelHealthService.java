@@ -30,14 +30,21 @@ public class ModelHealthService {
         return result;
     }
     public Map<String,Object> probe(String id){
-        String name=gateway.modelName(id);
+        final String name; final Object identity;
+        synchronized(gateway){name=gateway.modelName(id);identity=gateway.configurationIdentity(id);}
         try{
             var answer=gateway.generate(id,List.of(ModelGateway.message("user","Reply with OK.")),32);
-            persist(id,name,"RESPONDED",answer.latencyMs(),null);
+            synchronized(gateway){
+                if(identity!=gateway.configurationIdentity(id))throw new ResponseStatusException(HttpStatus.CONFLICT,"模型配置已变更，本次测试结果已作废，请重新实测");
+                persist(id,name,"RESPONDED",answer.latencyMs(),null);
+            }
             return Map.of("state","RESPONDED","latencyMs",answer.latencyMs(),"content",answer.content());
         }catch(ResponseStatusException e){
             // Local concurrency limits do not establish provider failure.
-            if(e.getStatusCode().value()!=429)persist(id,name,"FAILED",null,e.getReason());
+            synchronized(gateway){
+                if(identity!=gateway.configurationIdentity(id))throw new ResponseStatusException(HttpStatus.CONFLICT,"模型配置已变更，本次测试结果已作废，请重新实测");
+                if(e.getStatusCode().value()!=429)persist(id,name,"FAILED",null,e.getReason());
+            }
             throw e;
         }
     }
