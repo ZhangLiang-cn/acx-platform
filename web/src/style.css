@@ -696,3 +696,12 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{m
 .task-events>div{overflow-wrap:anywhere}
 .task-progress .track{overflow:hidden;border-radius:8px}
 @media(max-width:600px){.task-controls{gap:8px;flex-wrap:wrap}.task-controls button{flex:1 1 auto;min-height:40px}.task-item{gap:8px}.task-item strong{overflow-wrap:anywhere}}
+
+/* Cognitive workspace: readable, keyboard-accessible response document. */
+.answer-reading{margin:20px 0 14px;border:1px solid #dce4ee;border-radius:12px;background:#fff;overflow:hidden}
+.answer-reading-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 18px;background:#f7f9fc;border-bottom:1px solid #e4eaf2;color:#304764}
+.answer-reading-head small{font-size:12px;color:#65758b;font-variant-numeric:tabular-nums}
+.answer-reading>.output{margin:0;border:0;border-radius:0;background:#fff;color:#213249;font-family:inherit;font-size:15px;line-height:1.85;padding:22px;white-space:pre-wrap;overflow-wrap:anywhere;max-height:65vh;overflow:auto}
+.answer-reading>.output:focus-visible{outline:2px solid #7298d4;outline-offset:-3px}
+.response-actions{padding:4px 0 12px}
+@media(max-width:600px){.answer-reading>.output{padding:15px;font-size:14px;max-height:60vh}.answer-reading-head{padding:10px 14px}}
