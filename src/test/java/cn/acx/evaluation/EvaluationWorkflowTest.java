@@ -60,6 +60,7 @@ class EvaluationWorkflowTest {
         var run=service.run(new EvaluationService.Request("local","Answer OK","OK"));
         assertTrue(run.results().getFirst().passed());
         assertTrue(run.results().stream().skip(1).allMatch(result->!result.passed()&&result.errorCode()!=null));
+        assertTrue(run.results().stream().skip(1).allMatch(result->result.calls()==0&&Long.valueOf(0).equals(result.tokens())));
         verify(gateway,never()).generate(anyString(),anyList(),anyInt());
     }
 }
