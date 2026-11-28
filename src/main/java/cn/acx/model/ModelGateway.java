@@ -19,6 +19,15 @@ public class ModelGateway {
     private record Model(String id,String name,String url,String secret,String type) {}
     public record Answer(String content, Long tokens, Long promptTokens, Long completionTokens, String finishReason, long latencyMs) {}
     private final Map<String,Model> models = new java.util.concurrent.ConcurrentSkipListMap<>();
+    // Explicitly opted-in direct requests only; the shared admin API is single-tenant.
+    private static final int CACHE_LIMIT=128, CACHE_MAX_TEXT=32000;
+    private static final long CACHE_TTL_NANOS=Duration.ofMinutes(5).toNanos();
+    private record CacheKey(Model model,String prompt,int maxTokens) {}
+    private record CacheEntry(String content,long created) {}
+    public record CacheResult(Answer answer,boolean cacheHit,int calls) {}
+    public record CacheStatus(int entries,int capacity,int ttlSeconds,long hits,long misses) {}
+    private final Map<CacheKey,CacheEntry> directCache=new LinkedHashMap<>(16,0.75f,true);
+    private long cacheHits,cacheMisses;
     private final RestClient client;
     private final Semaphore slots, localSlots;
     private final int localConcurrencyLimit;
@@ -77,7 +86,7 @@ public class ModelGateway {
             || !Set.of("http","https").contains(uri.getScheme())
             || (type.equals("CLOUD") && !uri.getScheme().equals("https")))
             throw new IllegalArgumentException("Invalid provider URL for "+id);
-        models.put(id,new Model(id,name,url.replaceAll("/+$",""),key,type));
+        synchronized(directCache){models.put(id,new Model(id,name,url.replaceAll("/+$",""),key,type));directCache.keySet().removeIf(k->k.model.id.equals(id));}
     }
     // Only called by the authenticated, server-allowlisted configuration service.
     void registerConfigured(String id,String name,String url,String key,String type){
@@ -85,7 +94,7 @@ public class ModelGateway {
         add(id,name,url,key,type);
     }
     void unregisterConfigured(String id){
-        if(id.startsWith("custom-")) models.remove(id);
+        if(id.startsWith("custom-")) synchronized(directCache){models.remove(id);directCache.keySet().removeIf(k->k.model.id.equals(id));}
     }
     public List<ModelView> list() {
         return models.values().stream().map(m -> new ModelView(m.id,m.name,m.type,"CONFIGURED")).toList();
@@ -99,6 +108,32 @@ public class ModelGateway {
     }
     public static Map<String,String> message(String role,String content) {
         return Map.of("role",role,"content",content);
+    }
+    private void expireCache(long now){directCache.values().removeIf(v->now-v.created>=CACHE_TTL_NANOS);}
+    public CacheStatus cacheStatus(){synchronized(directCache){expireCache(System.nanoTime());return new CacheStatus(directCache.size(),CACHE_LIMIT,300,cacheHits,cacheMisses);}}
+    public void clearCache(){synchronized(directCache){directCache.clear();cacheGeneration++;}}
+    private long cacheGeneration;
+    public CacheResult generateDirectCached(String id,String prompt,int maxTokens){
+        if(maxTokens<1||maxTokens>2048||prompt==null||prompt.isBlank()||prompt.length()>16000)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"缓存请求参数不合法");
+        Model model;CacheKey key;long generation;
+        synchronized(directCache){
+            model=require(id);key=new CacheKey(model,prompt,maxTokens);generation=cacheGeneration;
+            long now=System.nanoTime();expireCache(now);
+            CacheEntry hit=directCache.get(key);
+            if(hit!=null){cacheHits++;return new CacheResult(new Answer(hit.content,0L,0L,0L,"stop",0),true,0);}
+            cacheMisses++;
+        }
+        Answer answer=generate(model,List.of(message("user",prompt)),maxTokens);
+        if(!answer.content.isBlank()&&"stop".equals(answer.finishReason)&&answer.content.length()<=CACHE_MAX_TEXT){
+            synchronized(directCache){
+                if(generation==cacheGeneration&&models.get(id)==model){
+                    directCache.put(key,new CacheEntry(answer.content,System.nanoTime()));
+                    while(directCache.size()>CACHE_LIMIT)directCache.remove(directCache.keySet().iterator().next());
+                }
+            }
+        }
+        return new CacheResult(answer,false,1);
     }
     public Answer generate(String id,List<Map<String,String>> messages,int maxTokens) {
         return generate(require(id),messages,maxTokens);
