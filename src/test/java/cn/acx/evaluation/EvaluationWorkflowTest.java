@@ -1,0 +1,39 @@
+package cn.acx.evaluation;
+
+import cn.acx.model.ModelGateway;
+import org.junit.jupiter.api.Test;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+import java.util.*;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.*;
+
+class EvaluationWorkflowTest {
+    @Test void correctionIsBoundedAndNeverReceivesExpectedAnswer() {
+        ModelGateway gateway=mock(ModelGateway.class);
+        when(gateway.modelName("local")).thenReturn("fixture");
+        List<List<Map<String,String>>> requests=new ArrayList<>();
+        when(gateway.generate(eq("local"),anyList(),eq(512))).thenAnswer(call -> {
+            List<Map<String,String>> messages=call.getArgument(1);
+            requests.add(List.copyOf(messages));
+            return new ModelGateway.Answer("wrong",10L,8L,2L,"stop",1);
+        });
+        var service=new EvaluationService(gateway,mock(JdbcTemplate.class),mock(TransactionTemplate.class));
+        var run=service.run(new EvaluationService.Request("local","Find a hidden value","SECRET_EXPECTED_123"));
+        assertEquals(4,requests.size());
+        assertTrue(requests.stream().flatMap(List::stream).noneMatch(m->m.get("content").contains("SECRET_EXPECTED_123")));
+        assertEquals(List.of(1,1,2),run.results().stream().map(EvaluationService.Result::calls).toList());
+        assertEquals(20L,run.results().getLast().tokens());
+        assertFalse(run.results().getLast().passed());
+    }
+    @Test void successfulFirstAttemptDoesNotTriggerCorrection(){
+        ModelGateway gateway=mock(ModelGateway.class);
+        when(gateway.modelName("local")).thenReturn("fixture");
+        when(gateway.generate(eq("local"),anyList(),eq(512))).thenReturn(new ModelGateway.Answer("OK",3L,2L,1L,"stop",1));
+        var service=new EvaluationService(gateway,mock(JdbcTemplate.class),mock(TransactionTemplate.class));
+        var run=service.run(new EvaluationService.Request("local","Answer OK","OK"));
+        verify(gateway,times(3)).generate(eq("local"),anyList(),eq(512));
+        assertTrue(run.results().stream().allMatch(EvaluationService.Result::passed));
+    }
+}
