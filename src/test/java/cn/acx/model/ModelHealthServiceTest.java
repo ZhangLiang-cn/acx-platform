@@ -90,7 +90,7 @@ class ModelHealthServiceTest {
         var jdbc=org.mockito.Mockito.mock(org.springframework.jdbc.core.JdbcTemplate.class);
         org.mockito.Mockito.when(gateway.modelName("custom-model")).thenReturn("model");
         org.mockito.Mockito.when(gateway.configurationIdentity("custom-model")).thenReturn(new Object(),new Object());
-        org.mockito.Mockito.when(gateway.generate(org.mockito.ArgumentMatchers.eq("custom-model"),org.mockito.ArgumentMatchers.anyList(),org.mockito.ArgumentMatchers.eq(32)))
+        org.mockito.Mockito.when(gateway.generateForConfiguration(org.mockito.ArgumentMatchers.eq("custom-model"),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyList(),org.mockito.ArgumentMatchers.eq(32)))
             .thenReturn(new ModelGateway.Answer("OK",3L,2L,1L,"stop",5));
         var service=new ModelHealthService(gateway,jdbc);
         var error=assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.probe("custom-model"));
@@ -103,7 +103,7 @@ class ModelHealthServiceTest {
         var identity=new Object();
         org.mockito.Mockito.when(gateway.modelName("local")).thenReturn("model");
         org.mockito.Mockito.when(gateway.configurationIdentity("local")).thenReturn(identity);
-        org.mockito.Mockito.when(gateway.generate(org.mockito.ArgumentMatchers.eq("local"),org.mockito.ArgumentMatchers.anyList(),org.mockito.ArgumentMatchers.eq(32)))
+        org.mockito.Mockito.when(gateway.generateForConfiguration(org.mockito.ArgumentMatchers.eq("local"),org.mockito.ArgumentMatchers.any(),org.mockito.ArgumentMatchers.anyList(),org.mockito.ArgumentMatchers.eq(32)))
             .thenReturn(new ModelGateway.Answer("",3L,2L,1L,"stop",5),new ModelGateway.Answer("partial",3L,2L,1L,"length",5));
         var service=new ModelHealthService(gateway,jdbc);
         for(int i=0;i<2;i++){
