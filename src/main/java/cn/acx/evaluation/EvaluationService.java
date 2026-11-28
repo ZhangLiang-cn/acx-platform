@@ -14,7 +14,7 @@ public class EvaluationService {
         public int budget(){return maxOutputTokens==null?512:maxOutputTokens;}
     }
     public record Result(String mode,String output,boolean passed,int calls,Long tokens,long latencyMs,String errorCode) {}
-    public record Run(UUID id,String modelId,String modelName,List<Result> results) {}
+    public record Run(UUID id,String modelId,String modelName,List<Result> results,int maxOutputTokens) {}
     private final ModelGateway gateway;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
@@ -38,12 +38,12 @@ public class EvaluationService {
             UUID id=UUID.randomUUID();
             var results=List.of(execute(request,"DIRECT"),execute(request,"SKILL"),execute(request,"ACX"),execute(request,"RETRY_CONTROL"));
             transactions.executeWithoutResult(status -> {
-                jdbc.update("INSERT INTO acx_eval_runs(id,model_id,model_name,question,expected) VALUES (?,?,?,?,?)",
-                    id,request.modelId(),modelName,request.question(),request.expected());
+                jdbc.update("INSERT INTO acx_eval_runs(id,model_id,model_name,question,expected,max_output_tokens) VALUES (?,?,?,?,?,?)",
+                    id,request.modelId(),modelName,request.question(),request.expected(),request.budget());
                 for(var row:results) jdbc.update("INSERT INTO acx_eval_results(run_id,mode,output,passed,calls,tokens,latency_ms,error_code) VALUES (?,?,?,?,?,?,?,?)",
                     id,row.mode(),row.output(),row.passed(),row.calls(),row.tokens(),row.latencyMs(),row.errorCode());
             });
-            return new Run(id,request.modelId(),modelName,results);
+            return new Run(id,request.modelId(),modelName,results,request.budget());
         } finally { runs.release(); }
     }
     private Result execute(Request r,String mode) {
@@ -71,7 +71,7 @@ public class EvaluationService {
     static Long add(Long a,Long b) { return a==null||b==null?null:a+b; }
     public List<Map<String,Object>> history() {
         return jdbc.queryForList("""
-            SELECT r.id,r.created_at,r.model_id,r.model_name,r.question,r.expected,
+            SELECT r.id,r.created_at,r.model_id,r.model_name,r.question,r.expected,r.max_output_tokens,
               e.mode,e.output,e.passed,e.calls,e.tokens,e.latency_ms,e.error_code
             FROM (SELECT * FROM acx_eval_runs ORDER BY created_at DESC LIMIT 50) r
             JOIN acx_eval_results e ON r.id=e.run_id ORDER BY r.created_at DESC,e.mode
