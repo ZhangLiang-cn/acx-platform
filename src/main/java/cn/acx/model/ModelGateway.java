@@ -231,6 +231,38 @@ public class ModelGateway {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"供应商连接、超时或响应解析异常");
         } finally { if(completed)succeeded.increment();else failed.increment();slots.release();if(local)localSlots.release(); }
     }
+    public record StreamAnswer(String content,Long tokens,Long promptTokens,Long completionTokens,String finishReason,long latencyMs,Long firstTextMs) {}
+    public StreamAnswer stream(String id,List<Map<String,String>> messages,int maxTokens,java.util.function.Consumer<String> delta){
+        Model m=require(id);
+        if(maxTokens<1||maxTokens>2048)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"输出预算不合法");
+        Objects.requireNonNull(delta);
+        boolean local=m.type.equals("LOCAL");
+        if(local&&!localSlots.tryAcquire()){rejected.increment();throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"本地模型并发已满");}
+        if(!slots.tryAcquire()){if(local)localSlots.release();rejected.increment();throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"推理并发已满");}
+        accepted.increment();boolean completed=false;long started=System.nanoTime();
+        try{
+            var request=client.post().uri(m.url+"/chat/completions").contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .accept(org.springframework.http.MediaType.TEXT_EVENT_STREAM)
+                .body(Map.of("model",m.name,"messages",messages,"stream",true,"max_tokens",maxTokens));
+            if(!m.secret.isBlank())request.header("Authorization","Bearer "+m.secret);
+            StreamAnswer result=request.exchange((req,res)->{
+                if(!res.getStatusCode().is2xxSuccessful())throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"供应商流式请求失败 (HTTP "+res.getStatusCode().value()+")");
+                var type=res.getHeaders().getContentType();
+                if(type==null||!org.springframework.http.MediaType.TEXT_EVENT_STREAM.isCompatibleWith(type))
+                    throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"供应商未返回 SSE 流，请使用非流式模式");
+                var decoder=new StreamChunks(delta,started);
+                try(var reader=new java.io.InputStreamReader(res.getBody(),java.nio.charset.StandardCharsets.UTF_8)){
+                    var frames=SseFrames.read(reader,decoder::accept);
+                    if(!frames.done())throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"流式响应未正常结束，已接收文本可能不完整");
+                    return decoder.finish();
+                }
+            });
+            if(result.tokens()!=null){var amount=java.math.BigInteger.valueOf(result.tokens());observedTokens.updateAndGet(v->v.add(amount));knownUsageRequests.increment();}
+            else unknownUsageRequests.increment();
+            completed=true;return result;
+        }catch(RestClientException e){throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"供应商流式连接、读取或协议解析异常");}
+        finally{if(completed)succeeded.increment();else failed.increment();slots.release();if(local)localSlots.release();}
+    }
     static Long number(Object o) {
         if(!(o instanceof Number n)) return null;
         try {
