@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {routePreflight,healthStates} from '../src/route-preflight.mjs';
 const models=[{id:'a',type:'LOCAL'},{id:'b',type:'CLOUD'},{id:'c',type:'LOCAL'}];
 const now=Date.parse('2026-11-29T00:00:00Z');
-const profiles=[{modelId:'a',state:'RESPONDED',testedAt:'2026-11-28T23:00:00Z'},{modelId:'b',state:'RESPONDED',testedAt:'2026-11-28T23:00:00Z'},{modelId:'c',state:'STALE'}];
+const profiles=[{modelId:'a',state:'RESPONDED',latencyMs:12,testedAt:'2026-11-28T23:00:00Z'},{modelId:'b',state:'RESPONDED',latencyMs:12,testedAt:'2026-11-28T23:00:00Z'},{modelId:'c',state:'STALE'}];
 const run=(strategy,prices={},caps={},currency='CNY')=>routePreflight(models,profiles,prices,caps,strategy,currency,now);
 test('healthy candidates only',()=>{assert.deepEqual(run('LOCAL_FIRST').candidates.map(m=>m.id),['a','b']);assert.equal(run('LOCAL_FIRST').excluded.health,1)});
 test('local only',()=>assert.deepEqual(run('LOCAL_ONLY').candidates.map(m=>m.id),['a']));
@@ -16,7 +16,7 @@ test('invalid capability tiers are excluded',()=>assert.deepEqual(run('CAPABILIT
 test('valid capability tier is accepted',()=>assert.deepEqual(run('CAPABILITY',{},{a:{tier:'STANDARD'}}).candidates.map(m=>m.id),['a']));
 
 test('expired, future, missing and duplicate health snapshots are excluded',()=>{
- for(const testedAt of ['2026-11-28T00:00:00Z','2026-11-29T00:01:00Z',undefined,'bad'])assert.equal(routePreflight(models,[{modelId:'a',state:'RESPONDED',testedAt}],{},{} ,'LOCAL_FIRST','CNY',now).candidates.length,0);
+ for(const testedAt of ['2026-11-28T00:00:00Z','2026-11-29T00:01:00Z',undefined,'bad'])assert.equal(routePreflight(models,[{modelId:'a',state:'RESPONDED',latencyMs:12,testedAt}],{},{} ,'LOCAL_FIRST','CNY',now).candidates.length,0);
  assert.equal(routePreflight(models,[profiles[0],profiles[0]],{},{} ,'LOCAL_FIRST','CNY',now).candidates.length,0);
 });
 
@@ -31,3 +31,12 @@ test('console health shares route expiration and duplicate semantics',()=>{
 
 test('unknown routing strategy fails closed',()=>{const result=run('UNKNOWN');assert.deepEqual(result.candidates,[]);assert.equal(result.invalidStrategy,true)});
 test('null price record and missing currency do not crash routing',()=>{assert.deepEqual(routePreflight(models,profiles,{a:null},{},'LOW_COST',undefined,now).candidates,[])});
+
+test('responded probes with missing or invalid latency are not eligible',()=>{
+ for(const latencyMs of [null,undefined,-1,NaN,Infinity,'12']){
+  const p={...profiles[0],latencyMs};
+  assert.equal(healthStates([p],now).get('a'),'STALE');
+  assert.equal(routePreflight(models,[p],{},{},'LOW_LATENCY','CNY',now).candidates.length,0);
+ }
+ assert.equal(healthStates([{...profiles[0],latencyMs:0}],now).get('a'),'RESPONDED');
+});
