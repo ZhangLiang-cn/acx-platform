@@ -90,9 +90,14 @@ public class ContextStore {
             if(score>0)ranked.add(new Hit(hit.id(),hit.kind(),hit.title(),hit.source(),hit.chunk(),hit.text(),score));
         }
         ranked.sort(Comparator.comparingDouble(Hit::score).reversed().thenComparing(Hit::id).thenComparingInt(Hit::chunk));
+        return diversify(ranked);
+    }
+    static List<Hit> diversify(List<Hit> ranked){
         var result=new ArrayList<Hit>();var seen=new HashMap<UUID,Integer>();
+        var unique=new HashSet<List<String>>();
         for(var hit:ranked){
             if(seen.getOrDefault(hit.id(),0)>=2)continue;
+            if(!unique.add(List.of(hit.kind(),hit.text().strip())))continue;
             result.add(hit);seen.merge(hit.id(),1,Integer::sum);
             if(result.size()==5)break;
         }
