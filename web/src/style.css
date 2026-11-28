@@ -281,3 +281,11 @@ input,textarea,select{border-radius:9px}
 .model-health-tile:hover{border-color:#a4bad6;box-shadow:0 2px 8px #2038580e}
 .model-health-tile:focus-visible{outline-offset:2px}
 @media(max-width:460px){.transport-note{padding:10px 12px}}
+
+
+/* Task model mismatch: clear blocking state without hiding the original plan. */
+.task-model-warning{display:grid;gap:4px;border-left:3px solid #b65c43;border-radius:9px;padding:14px 16px;margin:16px 0}
+.task-model-warning b{font-size:14px;font-weight:650}
+.task-model-warning p{margin:0;color:inherit;font-size:13px;line-height:1.65}
+.task-detail .task-controls{gap:8px;padding-top:2px}
+@media(max-width:520px){.task-model-warning{padding:12px}.task-controls>button{flex:1 1 auto}}
