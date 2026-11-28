@@ -560,4 +560,18 @@ class CognitiveServiceTest {
         assertEquals(2,response.calls());
         assertEquals(20L,response.tokens());
     }
+
+    @Test void invalidBudgetOrEscalationRejectedBeforeRetrievalPreparation(){
+        var gateway=mock(ModelGateway.class);
+        var context=mock(ContextStore.class);
+        var hybrid=mock(cn.acx.context.HybridRetrievalService.class);
+        var skills=mock(SkillRegistry.class);
+        var health=mock(ModelHealthService.class);
+        var service=new CognitiveService(gateway,skills,context,health,hybrid);
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.run(
+            new CognitiveService.Request("local","question",List.of(),true,false,false,2049,true,null,null,false,"AUTO",true)));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.run(
+            new CognitiveService.Request("acx-auto","question",List.of(),true,false,true,512,true,"CAPABILITY",null,true,"AUTO",true)));
+        verifyNoInteractions(gateway,context,hybrid,skills,health);
+    }
 }
