@@ -5,6 +5,32 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 class ModelHealthServiceTest {
+    private ModelCapabilityService.Profile capability(String id,String tier){
+        return new ModelCapabilityService.Profile(id,id,tier,"","fixture");
+    }
+    @Test void capabilityRoutingUsesLowestSufficientDeclaredTier(){
+        Instant now=Instant.now();
+        var candidates=List.of(profile("light","LOCAL","RESPONDED",100,now),profile("standard","CLOUD","RESPONDED",20,now),profile("advanced","CLOUD","RESPONDED",5,now));
+        var tiers=List.of(capability("light","LIGHT"),capability("standard","STANDARD"),capability("advanced","ADVANCED"));
+        assertEquals("light",ModelHealthService.selectByCapability(candidates,tiers,"LOW").orElseThrow().modelId());
+        assertEquals("standard",ModelHealthService.selectByCapability(candidates,tiers,"MEDIUM").orElseThrow().modelId());
+        assertEquals("advanced",ModelHealthService.selectByCapability(candidates,tiers,"HIGH").orElseThrow().modelId());
+    }
+    @Test void capabilityRoutingNeverDowngradesOrUsesUnclassifiedModels(){
+        Instant now=Instant.now();
+        var candidates=List.of(profile("light","LOCAL","RESPONDED",10,now),profile("unknown","CLOUD","RESPONDED",1,now),profile("stale","CLOUD","RESPONDED",2,now.minus(Duration.ofHours(25))));
+        var tiers=List.of(capability("light","LIGHT"),capability("stale","ADVANCED"));
+        assertTrue(ModelHealthService.selectByCapability(candidates,tiers,"HIGH").isEmpty());
+        assertTrue(ModelHealthService.selectByCapability(candidates,List.of(),"LOW").isEmpty());
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->ModelHealthService.selectByCapability(candidates,tiers,"UNKNOWN"));
+    }
+    @Test void capabilityRoutingCanSelectHigherTierWhenMinimumUnavailable(){
+        Instant now=Instant.now();
+        var candidates=List.of(profile("light","LOCAL","FAILED",1,now),profile("slow","CLOUD","RESPONDED",100,now),profile("fast","CLOUD","RESPONDED",20,now));
+        var tiers=List.of(capability("light","LIGHT"),capability("slow","STANDARD"),capability("fast","STANDARD"));
+        assertEquals("fast",ModelHealthService.selectByCapability(candidates,tiers,"LOW").orElseThrow().modelId());
+    }
+
     private ModelPriceService.Price price(String id,String currency,String input,String output){
         return new ModelPriceService.Price(id,id,currency,new java.math.BigDecimal(input),new java.math.BigDecimal(output),"fixture");
     }
