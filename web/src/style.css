@@ -371,3 +371,17 @@ input,textarea,select{border-radius:9px}
 .top h1{line-height:1.25}
 @media(max-width:800px){.page-description{font-size:13px}.top .header-actions{padding-top:0}}
 @media(max-width:460px){.refresh-caption{flex:1 0 100%;order:3}}
+
+/* Cognitive workspace composer */
+.prompt-composer{margin:24px 0;border:1px solid var(--border,#dce3ed);border-radius:16px;padding:20px;background:#fff}
+.prompt-composer>label{display:block;font-size:14px;font-weight:650;margin:0 0 12px;color:#25354c}
+.prompt-composer textarea{display:block;width:100%;box-sizing:border-box;min-height:180px;resize:vertical;line-height:1.75;padding:14px 16px;border:1px solid #d5deeb;border-radius:10px;background:#fafbfd}
+.prompt-composer textarea:focus{outline:2px solid #9ab8f4;outline-offset:1px;background:white}
+.composer-footer{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:12px;color:var(--muted,#68788d);font-size:12px;font-variant-numeric:tabular-nums}
+.prompt-limit{color:#b45309;font-weight:650}
+.prompt-examples{margin-top:15px;padding-top:14px;border-top:1px solid #edf0f5}
+.prompt-examples summary{cursor:pointer;font-size:13px;font-weight:600;color:#435570}
+.prompt-template-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:12px}
+.prompt-template-grid button{text-align:center;min-height:38px}
+.prompt-examples p{font-size:12px;color:var(--muted,#68788d);margin:10px 0 0}
+@media(max-width:600px){.prompt-composer{padding:14px}.composer-footer{align-items:flex-start;flex-direction:column}.prompt-template-grid{grid-template-columns:1fr}}
