@@ -15,5 +15,13 @@ public class ContextController {
     @PostMapping public Object create(@RequestBody ContextStore.Create input){return store.create(input);}
     @PostMapping("/{id}/delete") public Object delete(@PathVariable UUID id){store.delete(id);return Map.of("deleted",true);}
     public record Search(String query,boolean knowledge,boolean memory){}
+    @PostMapping("/search/diagnostics") public Object diagnostics(@RequestBody Search input){
+        long started=System.nanoTime();
+        var result=store.searchDetailed(input.query(),input.knowledge(),input.memory());
+        return Map.of("hits",result.hits(),"rankedCandidates",result.rankedCandidates(),
+            "duplicatesSkipped",result.duplicatesSkipped(),"documentLimitSkipped",result.documentLimitSkipped(),
+            "unvisitedCandidates",Math.max(0,result.rankedCandidates()-result.hits().size()-result.duplicatesSkipped()-result.documentLimitSkipped()),
+            "elapsedMs",(System.nanoTime()-started)/1_000_000,"method","BM25_COVERAGE_PHRASE");
+    }
     @PostMapping("/search") public Object search(@RequestBody Search input){return store.search(input.query(),input.knowledge(),input.memory());}
 }
