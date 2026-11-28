@@ -581,13 +581,13 @@ input,textarea,select{border-radius:9px}
 
 /* Context optimization metrics */
 .allocation-dedup{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
-.dedup-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;flex:1 1 360px}
+.dedup-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;flex:1 1 480px}
 .dedup-metrics>div{display:grid;min-width:0;gap:5px;padding:10px 12px;border-radius:8px;border:1px solid #dce5ef;background:#fff}
 .dedup-metrics strong{overflow-wrap:anywhere;font-size:clamp(18px,2vw,22px);line-height:1.2;font-variant-numeric:tabular-nums;color:#294465}
 .dedup-metrics small{font-size:12px;color:#64748b}
 @media(max-width:600px){.dedup-metrics{flex:1 1 100%;width:100%}}
 
-@media(max-width:420px){.dedup-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.dedup-metrics>div:last-child{grid-column:1/-1}}
+@media(max-width:760px){.dedup-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 /* Evidence distribution uses separate semantics from evaluation pass/fail. */
 .evidence-coverage{margin:14px 0;padding:16px;border:1px solid #dfe6ef;border-radius:10px;background:#fff}
