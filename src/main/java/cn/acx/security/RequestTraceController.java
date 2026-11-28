@@ -38,4 +38,28 @@ public class RequestTraceController {
         result.put("hours", window);
         return result;
     }
+    @GetMapping("/trend")
+    public List<Map<String,Object>> trend(@RequestParam(defaultValue="24") int hours) {
+        int window = Math.max(1, Math.min(168, hours));
+        return jdbc.queryForList("""
+            WITH bounds AS (
+                SELECT date_trunc('hour', now(), 'UTC') AS last_hour
+            ), buckets AS (
+                SELECT generate_series(last_hour - ((? - 1) * interval '1 hour'), last_hour, interval '1 hour') AS bucket
+                FROM bounds
+            ), totals AS (
+                SELECT date_trunc('hour', started_at, 'UTC') AS bucket,
+                    count(*) AS total,
+                    count(*) FILTER (WHERE state='INTERRUPTED' OR http_status>=400) AS errors,
+                    round(avg(elapsed_ms)) AS avg_elapsed_ms
+                FROM acx_request_traces
+                WHERE started_at >= (SELECT min(bucket) FROM buckets)
+                GROUP BY 1
+            )
+            SELECT b.bucket, coalesce(t.total,0) AS total,
+                coalesce(t.errors,0) AS errors, t.avg_elapsed_ms
+            FROM buckets b LEFT JOIN totals t ON t.bucket=b.bucket
+            ORDER BY b.bucket
+            """, window);
+    }
 }
