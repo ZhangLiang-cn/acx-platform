@@ -1,0 +1,62 @@
+package cn.acx.model;
+
+import com.sun.net.httpserver.HttpServer;
+import java.net.InetSocketAddress;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicReference;
+import org.junit.jupiter.api.*;
+import org.springframework.web.server.ResponseStatusException;
+import static org.junit.jupiter.api.Assertions.*;
+
+class ModelGatewayTest {
+    private HttpServer server;
+    private ModelGateway gateway;
+    private final AtomicReference<String> received = new AtomicReference<>();
+    private int status = 200;
+    private String response = """
+        {"choices":[{"message":{"content":"391"},"finish_reason":"stop"}],
+        "usage":{"prompt_tokens":12,"completion_tokens":2,"total_tokens":14}}
+        """;
+
+    @BeforeEach void start() throws Exception {
+        server=HttpServer.create(new InetSocketAddress("127.0.0.1",0),0);
+        server.createContext("/v1/chat/completions", exchange -> {
+            try {
+                received.set(new String(exchange.getRequestBody().readAllBytes(),StandardCharsets.UTF_8));
+                byte[] bytes=response.getBytes(StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().set("Content-Type","application/json");
+                exchange.sendResponseHeaders(status,bytes.length);
+                exchange.getResponseBody().write(bytes);
+            } finally { exchange.close(); }
+        });
+        server.start();
+        gateway=new ModelGateway("","","","http://127.0.0.1:"+server.getAddress().getPort()+"/v1","fixture-model","");
+    }
+    @AfterEach void stop(){server.stop(0);}
+
+    @Test void sendsActualHttpRequestAndUsesReturnedUsage(){
+        var answer=gateway.generate("local",List.of(ModelGateway.message("user","17*23")),512);
+        assertEquals("391",answer.content());
+        assertEquals(14L,answer.tokens());
+        assertEquals(12L,answer.promptTokens());
+        assertEquals("stop",answer.finishReason());
+        assertTrue(received.get().contains("fixture-model"));
+        assertTrue(received.get().contains("17*23"));
+    }
+    @Test void missingUsageRemainsUnknown(){
+        response="{\"choices\":[{\"message\":{\"content\":\"OK\"}}]}";
+        assertNull(gateway.generate("local",List.of(ModelGateway.message("user","test")),32).tokens());
+    }
+    @Test void reportsPaymentFailureWithoutExposingProviderBody(){
+        status=402;response="{\"error\":\"private supplier details\"}";
+        var e=assertThrows(ResponseStatusException.class,()->gateway.generate("local",List.of(ModelGateway.message("user","test")),32));
+        assertEquals(502,e.getStatusCode().value());
+        assertTrue(e.getReason().contains("402"));
+        assertFalse(e.getReason().contains("private supplier details"));
+    }
+    @Test void doesNotTreatConfiguredModelAsHealthy(){
+        assertEquals("CONFIGURED",gateway.list().getFirst().state());
+        assertNull(received.get());
+    }
+}
