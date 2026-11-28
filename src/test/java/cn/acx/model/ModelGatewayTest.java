@@ -13,7 +13,10 @@ class ModelGatewayTest {
     private HttpServer server;
     private ModelGateway gateway;
     private final AtomicReference<String> received = new AtomicReference<>();
-    private int status = 200;
+    private volatile int status = 200;
+    private final java.util.concurrent.CountDownLatch entered=new java.util.concurrent.CountDownLatch(1);
+    private final java.util.concurrent.CountDownLatch release=new java.util.concurrent.CountDownLatch(1);
+    private volatile boolean holdResponse;
     private String response = """
         {"choices":[{"message":{"content":"391"},"finish_reason":"stop"}],
         "usage":{"prompt_tokens":12,"completion_tokens":2,"total_tokens":14}}
@@ -24,6 +27,11 @@ class ModelGatewayTest {
         server.createContext("/v1/chat/completions", exchange -> {
             try {
                 received.set(new String(exchange.getRequestBody().readAllBytes(),StandardCharsets.UTF_8));
+                if(holdResponse){
+                    entered.countDown();
+                    try{if(!release.await(10,java.util.concurrent.TimeUnit.SECONDS))throw new java.io.IOException("Fixture timeout");}
+                    catch(InterruptedException e){Thread.currentThread().interrupt();throw new java.io.IOException(e);}
+                }
                 byte[] bytes=response.getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().set("Content-Type","application/json");
                 exchange.sendResponseHeaders(status,bytes.length);
@@ -33,7 +41,7 @@ class ModelGatewayTest {
         server.start();
         gateway=new ModelGateway("","","","http://127.0.0.1:"+server.getAddress().getPort()+"/v1","fixture-model","");
     }
-    @AfterEach void stop(){server.stop(0);}
+    @AfterEach void stop(){release.countDown();server.stop(0);}
 
     @Test void sendsActualHttpRequestAndUsesReturnedUsage(){
         var answer=gateway.generate("local",List.of(ModelGateway.message("user","17*23")),512);
@@ -141,5 +149,25 @@ class ModelGatewayTest {
         assertEquals("391",gateway.generate("local",messages,32).content());
         assertEquals(new ModelGateway.RuntimeCounters(2,0,1,1),gateway.runtimeCounters());
         assertEquals(0,gateway.runtimeLimits().activeRequests());
+    }
+    @Test void concurrentLocalRequestIsRejectedWithoutLeakingGlobalSlot() throws Exception {
+        holdResponse=true;
+        var messages=List.of(ModelGateway.message("user","test"));
+        var executor=java.util.concurrent.Executors.newSingleThreadExecutor();
+        try{
+            var first=executor.submit(()->gateway.generate("local",messages,32));
+            assertTrue(entered.await(5,java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(1,gateway.localRuntime().activeRequests());
+            var error=assertThrows(ResponseStatusException.class,()->gateway.generate("local",messages,32));
+            assertEquals(429,error.getStatusCode().value());
+            assertEquals(1,gateway.runtimeLimits().activeRequests());
+            assertEquals(1,gateway.runtimeCounters().rejected());
+            release.countDown();
+            assertEquals("391",first.get(5,java.util.concurrent.TimeUnit.SECONDS).content());
+            assertEquals(0,gateway.localRuntime().activeRequests());
+            assertEquals(0,gateway.runtimeLimits().activeRequests());
+            assertEquals("391",gateway.generate("local",messages,32).content());
+            assertEquals(new ModelGateway.RuntimeCounters(2,1,2,0),gateway.runtimeCounters());
+        }finally{release.countDown();executor.shutdownNow();}
     }
 }
