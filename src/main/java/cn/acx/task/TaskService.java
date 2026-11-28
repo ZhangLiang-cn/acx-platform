@@ -63,7 +63,7 @@ public class TaskService {
             var task=require(id,true);
             if(!"FAILED".equals(task.get("state")))throw conflict("仅失败任务可重试");
             if(((Number)task.get("calls")).intValue()>=((Number)task.get("max_calls")).intValue())throw conflict("调用次数预算已耗尽");
-            if(jdbc.update("UPDATE acx_task_steps SET state='PENDING',error=NULL,lease_id=NULL,lease_until=NULL WHERE task_id=? AND state='FAILED'",id)==0)
+            if(jdbc.update("UPDATE acx_task_steps SET state='PENDING',error=NULL,output=NULL,tokens=NULL,latency_ms=NULL,lease_id=NULL,lease_until=NULL WHERE task_id=? AND state='FAILED'",id)==0)
                 throw conflict("没有可重试节点");
             state(id,"READY");event(id,"RETRY_APPROVED","管理员批准从失败节点重试，保留已完成节点");
         });return detail(id);
@@ -138,13 +138,18 @@ public class TaskService {
     private void finish(Claim c,ModelGateway.Answer a,String error){
         tx.executeWithoutResult(s->{
             var task=require(c.taskId(),true);
-            var row=jdbc.queryForList("SELECT state,lease_id FROM acx_task_steps WHERE task_id=? AND step_no=?",c.taskId(),c.number()).getFirst();
+            var row=jdbc.queryForList("SELECT state,lease_id,lease_until>now() AS lease_valid FROM acx_task_steps WHERE task_id=? AND step_no=?",c.taskId(),c.number()).getFirst();
             // Account for the late response of a cancelled task, without accepting its content.
             if("CANCELLED".equals(task.get("state"))){
                 jdbc.update("UPDATE acx_tasks SET tokens=NULL WHERE id=?",c.taskId());
                 event(c.taskId(),"LATE_RESPONSE","取消后的响应被丢弃，费用可能已产生");return;
             }
             if(!"RUNNING".equals(task.get("state"))||!"RUNNING".equals(row.get("state"))||!c.lease().equals(row.get("lease_id")))return;
+            if(!Boolean.TRUE.equals(row.get("lease_valid"))){
+                jdbc.update("UPDATE acx_task_steps SET state='FAILED',error='执行租约过期，迟到响应已丢弃',lease_id=NULL,lease_until=NULL WHERE task_id=? AND step_no=?",c.taskId(),c.number());
+                jdbc.update("UPDATE acx_tasks SET tokens=NULL WHERE id=?",c.taskId());
+                state(c.taskId(),"FAILED");event(c.taskId(),"LEASE_EXPIRED","迟到响应不再接受，须人工批准重试");return;
+            }
             Long tokens=a==null?null:a.tokens();
             jdbc.update("UPDATE acx_tasks SET tokens=CASE WHEN tokens IS NULL OR CAST(? AS bigint) IS NULL THEN NULL ELSE tokens+CAST(? AS bigint) END WHERE id=?",tokens,tokens,c.taskId());
             jdbc.update("UPDATE acx_task_steps SET state=?,output=?,error=?,tokens=?,latency_ms=?,lease_id=NULL,lease_until=NULL WHERE task_id=? AND step_no=?",
