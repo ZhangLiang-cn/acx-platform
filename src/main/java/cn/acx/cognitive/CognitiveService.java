@@ -98,7 +98,13 @@ public class CognitiveService {
         if(r.review()){
             var reviewMessages=new ArrayList<>(messages);
             reviewMessages.add(ModelGateway.message("assistant",output));
-            reviewMessages.add(ModelGateway.message("user","审查上一条回答是否符合原任务、已有证据和明确约束。修正发现的问题，标明无法核实的内容。直接返回完整最终回答，不编造核验过程。"));
+            var initialAudit=auditCitations(output,refs);
+            String feedback="审查上一条回答是否符合原任务、已有证据和明确约束。修正发现的问题，标明无法核实的内容。直接返回完整最终回答，不编造核验过程。";
+            if(!initialAudit.unknown().isEmpty()){
+                feedback+=" 系统标签检查发现不存在的引用："+String.join("、",initialAudit.unknown())+"。删除无效引用，或仅在真实证据支持时使用已提供的来源标签。";
+                stages.add("初稿引用检查：发现 "+initialAudit.unknown().size()+" 个未知标签，已反馈审查");
+            }
+            reviewMessages.add(ModelGateway.message("user",feedback));
             if(reviewMessages.stream().mapToLong(m->m.get("content").length()).sum()>MAX_CONTEXT_CHARS){
                 stages.add("审查输入超出字符预算，保留初始回答");
                 return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,"SKIPPED_BUDGET",MAX_CONTEXT_CHARS,finishReason);
@@ -117,6 +123,8 @@ public class CognitiveService {
                     output=revised.content();
                     finishReason=revised.finishReason();
                     reviewStatus="COMPLETED";
+                    var finalAudit=auditCitations(output,refs);
+                    if(!initialAudit.unknown().isEmpty())stages.add("审查后未知引用： "+finalAudit.unknown().size()+" 个（初稿 "+initialAudit.unknown().size()+" 个）");
                     stages.add("同模型二次审查完成（非独立事实核验）");
                 }
             }catch(org.springframework.web.server.ResponseStatusException e){
