@@ -9,7 +9,10 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class EvaluationService {
-    public record Request(String modelId,String question,String expected) {}
+    public record Request(String modelId,String question,String expected,Integer maxOutputTokens) {
+        public Request(String modelId,String question,String expected){this(modelId,question,expected,512);}
+        public int budget(){return maxOutputTokens==null?512:maxOutputTokens;}
+    }
     public record Result(String mode,String output,boolean passed,int calls,Long tokens,long latencyMs,String errorCode) {}
     public record Run(UUID id,String modelId,String modelName,List<Result> results) {}
     private final ModelGateway gateway;
@@ -28,6 +31,7 @@ public class EvaluationService {
     }
     public Run run(Request request) {
         validate(request.question(),8000,"题目");validate(request.expected(),2000,"标准答案");
+        if(request.budget()<32 || request.budget()>512) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"单次输出预算须为 32 至 512 Token");
         String modelName=gateway.modelName(request.modelId());
         if(!runs.tryAcquire()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"已有评测运行中");
         try {
@@ -49,14 +53,14 @@ public class EvaluationService {
         messages.add(ModelGateway.message("user",r.question()));
         try {
             calls++;
-            var answer=gateway.generate(r.modelId(),messages,512);
+            var answer=gateway.generate(r.modelId(),messages,r.budget());
             output=answer.content(); tokens=add(tokens,answer.tokens());
             if((mode.equals("ACX")&&!matches(output,r.expected())) || mode.equals("RETRY_CONTROL")) {
                 messages.add(ModelGateway.message("assistant",output));
                 // Never reveal the expected answer; only binary external feedback.
                 messages.add(ModelGateway.message("user",mode.equals("ACX")?"独立校验未通过。重新检查原题约束与答案格式，仅提交修正后的最终答案。":"再次独立检查原题约束与答案格式，仅提交最终答案。"));
                 calls++;
-                answer=gateway.generate(r.modelId(),messages,512);
+                answer=gateway.generate(r.modelId(),messages,r.budget());
                 output=answer.content(); tokens=add(tokens,answer.tokens());
             }
             return new Result(mode,output,matches(output,r.expected()),calls,tokens,(System.nanoTime()-start)/1_000_000,null);
