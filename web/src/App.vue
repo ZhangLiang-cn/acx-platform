@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {ref,computed} from 'vue'
 type Model={id:string,name:string,type:string,state:string}
+type Profile={modelId:string,modelName:string,type:string,state:string,latencyMs?:number,testedAt?:string,error?:string}
 type Skill={id:string,name:string,description:string,instructions:string,enabled:boolean}
 type Result={mode:string,output:string,passed:boolean,calls:number,tokens:number|null,latencyMs:number,errorCode?:string}
 type Run={id:string,modelId:string,modelName:string,results:Result[]}
@@ -9,14 +10,17 @@ type Source={label:string,id:string,kind:string,title:string,source:string,chunk
 type ContextItem={id:string,kind:string,title:string,source:string,chars:number,createdAt:string}
 type ContextDetail={id:string,kind:string,title:string,source:string,content:string}
 type Hit={id:string,kind:string,title:string,source:string,chunk:number,text:string,score:number}
-type Chat={content:string,tokens:number|null,latencyMs:number,calls?:number,skills?:string[],stages?:string[],references?:Source[],contextChars?:number}
+type Chat={content:string,tokens:number|null,latencyMs:number,calls?:number,skills?:string[],stages?:string[],references?:Source[],contextChars?:number,selectedModel?:string}
 const nav=[{id:'overview',label:'工作台',icon:'grid'},{id:'lab',label:'评测实验室',icon:'flask'},{id:'chat',label:'认知工作区',icon:'chat'},{id:'models',label:'模型中心',icon:'layers'},{id:'skills',label:'技能中心',icon:'skill'},{id:'context',label:'知识与记忆',icon:'book'},{id:'history',label:'实验历史',icon:'history'}]
 const icons:Record<string,string>={grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',flask:'M9 3h6 M10 3v7l-6 9a1 1 0 0 0 1 2h14a1 1 0 0 0 1-2l-6-9V3 M7 15h10',chat:'M21 11a8 8 0 0 1-8 8H5l-3 3v-7a8 8 0 0 1-1-4 10 10 0 0 1 20 0z',layers:'M12 3 3 8l9 5 9-5z M3 12l9 5 9-5 M3 16l9 5 9-5',skill:'M3 7h6V4h5v3h7v6h-3v4h3v4H3v-6h3v-4H3z',book:'M4 3h14a2 2 0 0 1 2 2v16H6a2 2 0 0 1-2-2z M8 3v18 M11 8h6 M11 12h6',history:'M3 12a9 9 0 1 0 3-7 M3 3v6h6 M12 7v6l4 2'}
 const key=ref(''),connected=ref(false),models=ref<Model[]>([]),skills=ref<Skill[]>([]),selected=ref('')
 const tab=ref('overview'),busy=ref(false),error=ref(''),notice=ref(''),busyText=ref('')
 const question=ref('17 × 23 等于多少？只输出数字。'),expected=ref('391'),prompt=ref(''),answer=ref<Chat|null>(null)
 const run=ref<Run|null>(null),history=ref<Record<string,any>[]>([])
-const probes=ref<Record<string,{ok:boolean,text:string}>>({})
+const probes=ref<Record<string,{ok:boolean,text:string}>>({}),profiles=ref<Profile[]>([]),autoRoute=ref(false)
+function profile(id:string){return profiles.value.find(p=>p.modelId===id)}
+function healthLabel(id:string){const p=profile(id);return p?.state==='RESPONDED'?'最近实测响应 · '+p.latencyMs+' ms':p?.state==='FAILED'?'最近实测失败':p?.state==='STALE'?'实测已过期 / 需复测':'尚未实测'}
+async function loadProfiles(){profiles.value=await api<Profile[]>('/api/v1/model-profiles')}
 const mode=ref('enhanced'),picked=ref<string[]>([]),config=ref<Config>({enabled:false,endpoints:[]})
 const modelForm=ref({name:'',url:'',apiKey:''}),skillForm=ref({id:'',name:'',description:'',instructions:''})
 const addingModel=ref(false),addingSkill=ref(false)
@@ -26,7 +30,7 @@ const modes:Record<string,string>={DIRECT:'原始模型',SKILL:'固定指令',AC
 const count=computed(()=>run.value?.results.filter(r=>r.passed).length??0)
 const activeSkills=computed(()=>skills.value.filter(s=>s.enabled))
 const recentRuns=computed(()=>new Set(history.value.map(r=>r.id)).size)
-const verified=computed(()=>Object.values(probes.value).filter(p=>p.ok).length)
+const verified=computed(()=>profiles.value.filter(p=>p.state==='RESPONDED').length)
 const title=computed(()=>nav.find(n=>n.id===tab.value)?.label||'工作台')
 async function api<T>(path:string,body?:object):Promise<T>{
  const response=await fetch(path,{method:body?'POST':'GET',headers:{'Content-Type':'application/json','X-ACX-Key':key.value},body:body?JSON.stringify(body):undefined})
@@ -35,12 +39,12 @@ async function api<T>(path:string,body?:object):Promise<T>{
  return data as T
 }
 async function action(label:string,f:()=>Promise<void>){if(busy.value)return;busy.value=true;busyText.value=label;error.value='';notice.value='';try{await f()}catch(e){error.value=e instanceof Error?e.message:String(e)}finally{busy.value=false;busyText.value=''}}
-async function refresh(){models.value=await api<Model[]>('/api/v1/models');if(!models.value.some(m=>m.id===selected.value))selected.value=models.value[0]?.id||'';skills.value=await api<Skill[]>('/api/v1/skills');config.value=await api<Config>('/api/v1/model-config');modelForm.value.url=config.value.endpoints[0]?.url||'';history.value=await api<Record<string,any>[]>('/api/v1/evaluations/history')}
+async function refresh(){models.value=await api<Model[]>('/api/v1/models');await loadProfiles();if(!models.value.some(m=>m.id===selected.value))selected.value=models.value[0]?.id||'';skills.value=await api<Skill[]>('/api/v1/skills');config.value=await api<Config>('/api/v1/model-config');modelForm.value.url=config.value.endpoints[0]?.url||'';history.value=await api<Record<string,any>[]>('/api/v1/evaluations/history')}
 function connect(){return action('连接平台',async()=>{await refresh();connected.value=true;tab.value='overview'})}
 function navigate(id:string){tab.value=id;if(connected.value&&id==='context')void action('加载知识与记忆',loadContext);if(connected.value&&id==='history')void action('读取实验历史',async()=>{history.value=await api<Record<string,any>[]>('/api/v1/evaluations/history')})}
-function probe(id:string){return action('实测模型',async()=>{try{const d=await api<{latencyMs:number,content:string}>('/api/v1/models/'+id+'/probe',{});probes.value[id]={ok:true,text:'响应成功 · '+d.latencyMs+' ms'};notice.value='模型实际返回：'+d.content}catch(e){probes.value[id]={ok:false,text:'调用失败'};throw e}})}
+function probe(id:string){return action('实测模型',async()=>{try{const d=await api<{latencyMs:number,content:string}>('/api/v1/models/'+id+'/probe',{});probes.value[id]={ok:true,text:'响应成功 · '+d.latencyMs+' ms'};notice.value='模型实际返回：'+d.content;await loadProfiles()}catch(e){probes.value[id]={ok:false,text:'调用失败'};await loadProfiles();throw e}})}
 function evaluate(){return action('运行对照实验（最多六次模型调用）',async()=>{run.value=null;run.value=await api<Run>('/api/v1/evaluations/run',{modelId:selected.value,question:question.value,expected:expected.value});history.value=await api<Record<string,any>[]>('/api/v1/evaluations/history')})}
-function chat(){return action('执行模型推理',async()=>{answer.value=null;answer.value=await api<Chat>(mode.value==='direct'?'/api/v1/chat':'/api/v1/acx/chat',mode.value==='direct'?{modelId:selected.value,message:prompt.value}:{modelId:selected.value,message:prompt.value,skillIds:picked.value,useKnowledge:useKnowledge.value,useMemory:useMemory.value})})}
+function chat(){return action('执行模型推理',async()=>{answer.value=null;answer.value=await api<Chat>(mode.value==='direct'?'/api/v1/chat':'/api/v1/acx/chat',mode.value==='direct'?{modelId:selected.value,message:prompt.value}:{modelId:autoRoute.value?'acx-auto':selected.value,message:prompt.value,skillIds:picked.value,useKnowledge:useKnowledge.value,useMemory:useMemory.value})})}
 function saveModel(){return action('保存模型',async()=>{await api('/api/v1/model-config',modelForm.value);modelForm.value={name:'',url:config.value.endpoints[0]?.url||'',apiKey:''};addingModel.value=false;await refresh();notice.value='模型已配置，尚未实测。'})}
 function deleteModel(id:string){if(!window.confirm('移除该模型及保存的凭据？'))return;return action('移除模型',async()=>{await api('/api/v1/model-config/'+id+'/delete',{});delete probes.value[id];await refresh()})}
 function saveSkill(){return action('保存技能',async()=>{await api('/api/v1/skills',skillForm.value);skillForm.value={id:'',name:'',description:'',instructions:''};addingSkill.value=false;skills.value=await api<Skill[]>('/api/v1/skills');notice.value='技能已保存，审核内容后手动启用。'})}
@@ -53,7 +57,7 @@ function viewContext(id:string){return action('读取资料',async()=>{contextDe
 function viewSource(s:Source){tab.value='context';contextKind.value=s.kind;contextDetail.value=null;contextHits.value=null;return action('查看检索来源',async()=>{await loadContext();contextDetail.value=await api<ContextDetail>('/api/v1/context/'+s.id)})}
 function removeContext(id:string){if(!window.confirm('删除该资料及其检索片段？已经发送给模型的历史请求不会被撤回。'))return;return action('删除资料',async()=>{await api('/api/v1/context/'+id+'/delete',{});contextDetail.value=null;contextHits.value=null;await loadContext()})}
 function searchContext(){return action('本地检索',async()=>{contextHits.value=await api<Hit[]>('/api/v1/context/search',{query:contextQuery.value,knowledge:contextKind.value==='KNOWLEDGE',memory:contextKind.value==='MEMORY'})})}
-function logout(){contextItems.value=[];contextDetail.value=null;contextHits.value=null;contextForm.value={title:'',source:'',content:''};contextQuery.value='';useKnowledge.value=false;useMemory.value=false;addingContext.value=false;key.value='';connected.value=false;models.value=[];skills.value=[];run.value=null;history.value=[];answer.value=null;probes.value={};notice.value='';error.value='';modelForm.value.apiKey='';prompt.value='';picked.value=[]}
+function logout(){profiles.value=[];autoRoute.value=false;contextItems.value=[];contextDetail.value=null;contextHits.value=null;contextForm.value={title:'',source:'',content:''};contextQuery.value='';useKnowledge.value=false;useMemory.value=false;addingContext.value=false;key.value='';connected.value=false;models.value=[];skills.value=[];run.value=null;history.value=[];answer.value=null;probes.value={};notice.value='';error.value='';modelForm.value.apiKey='';prompt.value='';picked.value=[]}
 </script>
 <template>
 <div class="shell">
@@ -71,7 +75,7 @@ function logout(){contextItems.value=[];contextDetail.value=null;contextHits.val
   <template v-else>
    <template v-if="tab==='overview'">
     <section class="hero"><div><div class="eyebrow">ADAPTIVE COGNITIVE EXTENSION</div><h2>让能力可度量，让增强可验证。</h2><p>连接模型，组合文本技能，比较真实执行结果。每次实验均以实际模型返回为准。</p><button class="primary" @click="navigate(models.length?'lab':'models')">{{models.length?'创建对照实验':'配置第一个模型'}} <span>→</span></button></div><svg class="hero-art" viewBox="0 0 240 170" fill="none"><g stroke="currentColor"><circle cx="120" cy="85" r="65"/><circle cx="120" cy="85" r="47"/><circle cx="120" cy="85" r="25"/><path d="M120 0v170M35 85h170M63 28l114 114M63 142 177 28"/><circle cx="120" cy="85" r="4" fill="currentColor"/><circle cx="167" cy="85" r="4" fill="currentColor"/><circle cx="120" cy="20" r="4" fill="currentColor"/></g></svg></section>
-    <div class="metrics"><article><span>已配置模型</span><strong>{{models.length}}</strong><small>配置数量，不代表在线</small></article><article><span>本会话实测成功</span><strong>{{verified}}</strong><small>实际推理响应</small></article><article><span>已启用技能</span><strong>{{activeSkills.length}}</strong><small>可参与技能匹配</small></article><article><span>最近实验</span><strong>{{recentRuns}}</strong><small>最近 50 次运行范围</small></article></div>
+    <div class="metrics"><article><span>已配置模型</span><strong>{{models.length}}</strong><small>配置数量，不代表在线</small></article><article><span>近期实测响应</span><strong>{{verified}}</strong><small>最近 24 小时实测记录</small></article><article><span>已启用技能</span><strong>{{activeSkills.length}}</strong><small>可参与技能匹配</small></article><article><span>最近实验</span><strong>{{recentRuns}}</strong><small>最近 50 次运行范围</small></article></div>
     <section class="panel"><div class="section-head"><div><h2>运行入口</h2><p>按工作目标选择模块。</p></div></div><div class="entry-grid"><button v-for="n in nav.slice(1,6)" :key="n.id" class="entry" @click="navigate(n.id)"><svg viewBox="0 0 24 24"><path :d="icons[n.icon]"/></svg><b>{{n.label}}</b><span>→</span></button></div></section>
    </template>
    <template v-if="tab==='models'">
@@ -79,7 +83,7 @@ function logout(){contextItems.value=[];contextDetail.value=null;contextHits.val
     <div v-if="!config.enabled" class="info">Web 配置尚未开启：在服务器设置 ACX_CREDENTIAL_KEY 与 ACX_ALLOWED_PROVIDER_URLS 后重启。环境变量模型仍可使用。</div>
     <form v-if="addingModel" class="form-box" @submit.prevent="saveModel"><h3>新增授权模型</h3><label>供应商地址<select v-model="modelForm.url" required><option v-for="e in config.endpoints" :key="e.url" :value="e.url">{{e.url}}</option></select></label><label>真实模型 ID<input v-model="modelForm.name" required placeholder="供应商返回的 model ID"></label><label>API Key<input type="password" v-model="modelForm.apiKey" autocomplete="off" placeholder="本地无认证时留空"></label><div class="actions"><button class="primary" :disabled="busy">加密保存</button><button type="button" class="secondary" @click="addingModel=false;modelForm.apiKey=''">取消</button></div></form>
     <div v-if="!models.length" class="empty">尚无模型。请添加授权模型或配置服务端环境变量。</div>
-    <article v-for="m in models" :key="m.id" class="model"><div class="model-icon"><svg viewBox="0 0 24 24"><path :d="icons.layers"/></svg></div><div class="model-main"><strong>{{m.name}}</strong><p>{{m.type==='LOCAL'?'本地':'云端'}} · {{probes[m.id]?.text||'已配置 / 未实测'}}</p></div><div class="actions"><button class="secondary" :disabled="busy" @click="probe(m.id)">实测连接</button><button v-if="m.id.startsWith('custom-')" class="text-danger" :disabled="busy" @click="deleteModel(m.id)">移除</button></div></article>
+    <article v-for="m in models" :key="m.id" class="model"><div class="model-icon"><svg viewBox="0 0 24 24"><path :d="icons.layers"/></svg></div><div class="model-main"><strong>{{m.name}}</strong><p>{{m.type==='LOCAL'?'本地':'云端'}} · {{healthLabel(m.id)}}</p><small v-if="profile(m.id)?.testedAt" class="health-detail">最近测试：{{profile(m.id)?.testedAt}}<span v-if="profile(m.id)?.error"> · {{profile(m.id)?.error}}</span></small></div><div class="actions"><button class="secondary" :disabled="busy" @click="probe(m.id)">实测连接</button><button v-if="m.id.startsWith('custom-')" class="text-danger" :disabled="busy" @click="deleteModel(m.id)">移除</button></div></article>
     </section>
    </template>
    <template v-if="tab==='lab'">
@@ -93,11 +97,12 @@ function logout(){contextItems.value=[];contextDetail.value=null;contextHits.val
    <template v-if="tab==='chat'">
     <section class="panel"><div class="section-head"><div><h2>模型认知工作区</h2><p>增强模式会检索启用的文本技能，并按字符预算组装上下文。可以按需检索知识与已保存记忆，尚不包含外部工具执行。</p></div></div>
     <div class="segmented"><button :class="{chosen:mode==='direct'}" @click="mode='direct'">直接调用</button><button :class="{chosen:mode==='enhanced'}" @click="mode='enhanced'">技能增强</button></div>
-    <label>模型<select v-model="selected"><option disabled value="">请选择模型</option><option v-for="m in models" :key="m.id" :value="m.id">{{m.name}}</option></select></label>
+    <div v-if="mode==='enhanced'" class="context-options"><div class="check-row"><label><input type="checkbox" v-model="autoRoute">自动模型路由</label></div><p>仅使用 24 小时内实测成功的模型，优先本地，再按实测延迟排序。不代表推理质量评分，不自动升级付费模型。</p></div>
+    <label v-if="mode==='direct'||!autoRoute">模型<select v-model="selected"><option disabled value="">请选择模型</option><option v-for="m in models" :key="m.id" :value="m.id">{{m.name}}</option></select></label>
     <div v-if="mode==='enhanced'"><h3>技能选择</h3><p>不选择时自动匹配，最多三个。</p><div class="chips"><button v-for="s in activeSkills" :key="s.id" :class="{chosen:picked.includes(s.id)}" @click="pick(s.id)">{{s.name}}</button></div></div>
     <div v-if="mode==='enhanced'" class="context-options"><h3>上下文来源</h3><div class="check-row"><label><input type="checkbox" v-model="useKnowledge">检索知识库</label><label><input type="checkbox" v-model="useMemory">检索长期记忆</label></div><p>默认关闭。启用后，相关片段会发送给所选模型供应商；仅在允许共享这些资料时启用。</p></div>
-    <label>任务描述<textarea v-model="prompt" rows="6" placeholder="描述你希望模型完成的任务…"></textarea></label><button class="primary" :disabled="busy||!selected||!prompt.trim()" @click="chat">执行任务 →</button></section>
-    <section v-if="answer" class="panel"><h2>模型实际输出</h2><div v-if="answer.stages" class="trace"><span v-for="s in answer.stages" :key="s">{{s}}</span></div><pre class="output">{{answer.content}}</pre><div v-if="answer.references?.length" class="source-block"><h3>本次传入模型的参考资料</h3><p>以下仅表示检索和传入，不证明模型回答准确或实际引用。</p><div class="source-row" v-for="s in answer.references" :key="s.label"><span class="source-id">{{s.label}}</span><div><b>{{s.title}}</b><small>{{s.source}} · 片段 {{s.chunk+1}}</small></div><button class="secondary" :disabled="busy" @click="viewSource(s)">查看</button></div></div><p v-if="answer.contextChars">上下文字符数：{{answer.contextChars}}（非 Token 数）</p><p>Token：{{answer.tokens??'未知'}} · 耗时：{{(answer.latencyMs/1000).toFixed(2)}} s · 技能：{{answer.skills?.join('、')||'无'}}</p></section>
+    <label>任务描述<textarea v-model="prompt" rows="6" placeholder="描述你希望模型完成的任务…"></textarea></label><button class="primary" :disabled="busy||(!selected&&!(mode==='enhanced'&&autoRoute))||!prompt.trim()" @click="chat">执行任务 →</button></section>
+    <section v-if="answer" class="panel"><h2>模型实际输出</h2><div v-if="answer.stages" class="trace"><span v-for="s in answer.stages" :key="s">{{s}}</span></div><pre class="output">{{answer.content}}</pre><div v-if="answer.references?.length" class="source-block"><h3>本次传入模型的参考资料</h3><p>以下仅表示检索和传入，不证明模型回答准确或实际引用。</p><div class="source-row" v-for="s in answer.references" :key="s.label"><span class="source-id">{{s.label}}</span><div><b>{{s.title}}</b><small>{{s.source}} · 片段 {{s.chunk+1}}</small></div><button class="secondary" :disabled="busy" @click="viewSource(s)">查看</button></div></div><p v-if="answer.contextChars">上下文字符数：{{answer.contextChars}}（非 Token 数）</p><p>模型：{{models.find(m=>m.id===(answer?.selectedModel||selected))?.name||answer.selectedModel||selected}} · Token：{{answer.tokens??'未知'}} · 耗时：{{(answer.latencyMs/1000).toFixed(2)}} s · 技能：{{answer.skills?.join('、')||'无'}}</p></section>
    </template>
    <template v-if="tab==='skills'">
     <section class="panel"><div class="section-head"><div><h2>文本技能库</h2><p>当前支持管理员维护的文本指令，不执行第三方脚本。</p></div><button class="primary" :disabled="busy" @click="addingSkill=!addingSkill">＋ 新增技能</button></div>
