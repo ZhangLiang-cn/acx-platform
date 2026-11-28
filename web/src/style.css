@@ -863,3 +863,14 @@ pre,code{overflow-wrap:anywhere}
 .task-export-action svg{width:16px;height:16px;flex:0 0 16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
 .task-controls .task-export-action:focus-visible{outline:2px solid #6388c1;outline-offset:2px}
 @media(max-width:600px){.task-controls{display:flex;flex-wrap:wrap;gap:8px}.task-controls>button{flex:1 1 auto;min-height:40px}}
+
+/* Task inventory: compact status filters with counts, clear selection, responsive layout. */
+.task-state-filters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:14px 0 18px}
+.task-state-filters button{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:36px;padding:8px 10px;border:1px solid #e1e7ef;border-radius:8px;background:#f8fafc;color:#52647c;font-size:12px;text-align:left;min-width:0}
+.task-state-filters button b{font-variant-numeric:tabular-nums;color:#314c70;font-size:13px}
+.task-state-filters button.chosen{border-color:#91acd4;background:#edf3ff;color:#294f8e;box-shadow:inset 0 0 0 1px #91acd4}
+.task-state-filters button:hover{background:#eaf0f8}
+.task-state-filters button:focus-visible{outline:2px solid #6388c1;outline-offset:2px}
+.task-state-filters button:first-child{grid-column:1/-1}
+.task-state-filters button span{overflow-wrap:anywhere}
+@media(max-width:480px){.task-state-filters{gap:8px}.task-state-filters button{min-height:40px}}
