@@ -59,4 +59,26 @@ class ModelGatewayTest {
         assertEquals("CONFIGURED",gateway.list().getFirst().state());
         assertNull(received.get());
     }
+
+    @Test void rejectsNegativeUsageWithoutInventingZero(){
+        response="{\"choices\":[{\"message\":{\"content\":\"OK\"}}],\"usage\":{\"total_tokens\":-1,\"prompt_tokens\":-2,\"completion_tokens\":0}}";
+        var answer=gateway.generate("local",List.of(ModelGateway.message("user","test")),32);
+        assertNull(answer.tokens());
+        assertNull(answer.promptTokens());
+        assertEquals(0L,answer.completionTokens());
+    }
+    @Test void mapsProviderFailuresAndReleasesConcurrencySlot(){
+        int[] statuses={400,401,403,404,408,422,429,500,502,503,504};
+        String[] reasons={"请求参数","API Key","权限不足","不存在","超时","请求参数","限流","服务暂时异常","服务暂时异常","服务暂时异常","超时"};
+        String original=response;
+        for(int i=0;i<statuses.length;i++){
+            status=statuses[i];response="{\"error\":\"private supplier details\"}";
+            var e=assertThrows(ResponseStatusException.class,()->gateway.generate("local",List.of(ModelGateway.message("user","test")),32));
+            assertEquals(502,e.getStatusCode().value());
+            assertTrue(e.getReason().contains(reasons[i]),e.getReason());
+            assertFalse(e.getReason().contains("private supplier details"));
+        }
+        status=200;response=original;
+        assertEquals("391",gateway.generate("local",List.of(ModelGateway.message("user","test")),32).content());
+    }
 }
