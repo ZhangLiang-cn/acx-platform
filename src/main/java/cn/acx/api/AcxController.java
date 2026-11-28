@@ -38,6 +38,31 @@ public class AcxController {
         }
         return gateway.generate(request.modelId(),List.of(ModelGateway.message("user",request.message())),limit);
     }
+    @PostMapping(value="/api/v1/chat/stream",produces="application/x-ndjson")
+    public void stream(@RequestBody Chat request,jakarta.servlet.http.HttpServletResponse response) throws java.io.IOException {
+        EvaluationService.validate(request.message(),16000,"消息");
+        int limit=request.maxOutputTokens()==null?1024:request.maxOutputTokens();
+        if(limit<1||limit>2048||request.reuseCache())throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"流式模式不支持缓存，且预算须为 1–2048");
+        gateway.modelName(request.modelId());
+        response.setContentType("application/x-ndjson;charset=UTF-8");
+        response.setHeader("X-Accel-Buffering","no");
+        var out=response.getOutputStream();
+        var json=tools.jackson.databind.json.JsonMapper.builder().build();
+        java.util.function.Consumer<Object> send=value->{
+            try{out.write(json.writeValueAsBytes(value));out.write('\n');out.flush();}
+            catch(java.io.IOException e){throw new java.io.UncheckedIOException(e);}
+        };
+        try{
+            var result=gateway.stream(request.modelId(),List.of(ModelGateway.message("user",request.message())),limit,
+                delta->send.accept(Map.of("type","delta","text",delta)));
+            send.accept(Map.of("type","done","result",result));
+        }catch(java.io.UncheckedIOException disconnected){/* browser disconnected; gateway closes upstream and releases slots */}
+        catch(ResponseStatusException e){
+            send.accept(Map.of("type","error","status",e.getStatusCode().value(),"message",Objects.toString(e.getReason(),"流式推理失败")));
+        }catch(RuntimeException e){
+            send.accept(Map.of("type","error","status",502,"message","流式推理异常"));
+        }
+    }
     @PostMapping("/api/v1/evaluations/run") public Object run(@RequestBody EvaluationService.Request request){return evaluations.run(request);}
     @GetMapping("/api/v1/evaluations/history") public Object history(){return evaluations.history();}
     @GetMapping("/v1/models") public Object compatibleModels(){
