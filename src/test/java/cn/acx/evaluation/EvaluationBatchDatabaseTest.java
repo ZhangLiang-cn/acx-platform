@@ -62,4 +62,31 @@ class EvaluationBatchDatabaseTest {
             assertEquals("PENDING",jdbc.queryForObject("SELECT state FROM acx_eval_batch_items WHERE batch_id=? AND item_no=2",String.class,id));
         }finally{jdbc.update("DELETE FROM acx_eval_batches WHERE id=?",id);}
     }
+    @Test void expiredClaimFailsWithoutReschedulingAfterReconstruction(){
+        var s=service();var id=create(s);
+        try{
+            s.start(id);var claim=s.claim();
+            assertNotNull(claim);assertEquals(id,claim.batchId());
+            jdbc.update("UPDATE acx_eval_batch_items SET lease_until=now()-interval '1 second' WHERE batch_id=?",id);
+            var restored=service();
+            assertNull(restored.claim());
+            assertEquals("FAILED",state(id));
+            restored.finish(claim,null,null);
+            assertEquals("FAILED",state(id));
+            assertEquals("FAILED",jdbc.queryForObject("SELECT state FROM acx_eval_batch_items WHERE batch_id=? AND item_no=1",String.class,id));
+            assertEquals("PENDING",jdbc.queryForObject("SELECT state FROM acx_eval_batch_items WHERE batch_id=? AND item_no=2",String.class,id));
+            assertThrows(ResponseStatusException.class,()->restored.start(id));
+        }finally{jdbc.update("DELETE FROM acx_eval_batches WHERE id=?",id);}
+    }
+    @Test void lateCompletionCannotCommitExpiredClaim(){
+        var s=service();var id=create(s);
+        try{
+            s.start(id);var claim=s.claim();
+            assertNotNull(claim);assertEquals(id,claim.batchId());
+            jdbc.update("UPDATE acx_eval_batch_items SET lease_until=now()-interval '1 second' WHERE batch_id=?",id);
+            s.finish(claim,null,null);
+            assertEquals("FAILED",state(id));
+            assertEquals("FAILED",jdbc.queryForObject("SELECT state FROM acx_eval_batch_items WHERE batch_id=? AND item_no=1",String.class,id));
+        }finally{jdbc.update("DELETE FROM acx_eval_batches WHERE id=?",id);}
+    }
 }
