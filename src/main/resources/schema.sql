@@ -202,3 +202,19 @@ CREATE TABLE IF NOT EXISTS acx_retrieval_evaluations (
 );
 CREATE INDEX IF NOT EXISTS acx_retrieval_evaluations_created_idx
     ON acx_retrieval_evaluations (created_at DESC, id DESC);
+
+-- Request lifecycle metadata only: never persist headers, credentials, prompts or responses.
+CREATE TABLE IF NOT EXISTS acx_request_traces (
+    request_id UUID PRIMARY KEY,
+    client_request_id UUID,
+    operation VARCHAR(40) NOT NULL,
+    state VARCHAR(16) NOT NULL DEFAULT 'RUNNING' CHECK(state IN ('RUNNING','RETURNED','INTERRUPTED')),
+    http_status INTEGER CHECK(http_status BETWEEN 100 AND 599),
+    elapsed_ms BIGINT CHECK(elapsed_ms >= 0),
+    started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    finished_at TIMESTAMPTZ,
+    CHECK ((state='RUNNING' AND finished_at IS NULL AND elapsed_ms IS NULL AND http_status IS NULL)
+        OR (state<>'RUNNING' AND finished_at IS NOT NULL AND elapsed_ms IS NOT NULL AND http_status IS NOT NULL))
+);
+CREATE INDEX IF NOT EXISTS acx_request_traces_recent_idx ON acx_request_traces(started_at DESC,request_id DESC);
+CREATE INDEX IF NOT EXISTS acx_request_traces_client_idx ON acx_request_traces(client_request_id) WHERE client_request_id IS NOT NULL;
