@@ -23,7 +23,7 @@ final class EvidenceReranker {
             var c=candidates.get(i);
             double coverage=c.queryTerms()==0?0:(double)c.matchedTerms()/c.queryTerms();
             // Preserve the dominant RRF signal; small bounded lexical evidence boosts.
-            double score=0.85*c.fusionScore()/max+0.10*coverage+(c.exactPhrase()?0.05:0);
+            double score=0.85*(c.fusionScore()/max)+0.10*coverage+(c.exactPhrase()?0.05:0);
             ranked.add(new Ranked(c,score,i+1));
         }
         ranked.sort(Comparator.comparingDouble(Ranked::score).reversed().thenComparingInt(Ranked::originalRank));
