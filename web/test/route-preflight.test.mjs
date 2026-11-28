@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {routePreflight} from '../src/route-preflight.mjs';
+import {routePreflight,healthStates} from '../src/route-preflight.mjs';
 const models=[{id:'a',type:'LOCAL'},{id:'b',type:'CLOUD'},{id:'c',type:'LOCAL'}];
 const now=Date.parse('2026-11-29T00:00:00Z');
 const profiles=[{modelId:'a',state:'RESPONDED',testedAt:'2026-11-28T23:00:00Z'},{modelId:'b',state:'RESPONDED',testedAt:'2026-11-28T23:00:00Z'},{modelId:'c',state:'STALE'}];
@@ -18,4 +18,13 @@ test('valid capability tier is accepted',()=>assert.deepEqual(run('CAPABILITY',{
 test('expired, future, missing and duplicate health snapshots are excluded',()=>{
  for(const testedAt of ['2026-11-28T00:00:00Z','2026-11-29T00:01:00Z',undefined,'bad'])assert.equal(routePreflight(models,[{modelId:'a',state:'RESPONDED',testedAt}],{},{} ,'LOCAL_FIRST','CNY',now).candidates.length,0);
  assert.equal(routePreflight(models,[profiles[0],profiles[0]],{},{} ,'LOCAL_FIRST','CNY',now).candidates.length,0);
+});
+
+test('console health shares route expiration and duplicate semantics',()=>{
+ const p=profiles[0];
+ assert.equal(healthStates([p],now).get('a'),'RESPONDED');
+ assert.equal(healthStates([p],now+86400000).get('a'),'STALE');
+ assert.equal(healthStates([p,p],now).get('a'),'STALE');
+ assert.equal(healthStates([{modelId:'a',state:'FAILED'}],now).get('a'),'FAILED');
+ assert.equal(healthStates([{modelId:'a',state:'UNTESTED'}],now).get('a'),'UNTESTED');
 });
