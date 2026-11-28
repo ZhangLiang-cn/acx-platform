@@ -20,7 +20,24 @@ public class CognitiveService {
         public Request(String modelId,String message,List<String> skillIds,boolean useKnowledge,boolean useMemory){this(modelId,message,skillIds,useKnowledge,useMemory,false);}
     }
     public record Reference(String label,UUID id,String kind,String title,String source,int chunk) {}
-    public record Response(String content,Long tokens,long latencyMs,int calls,List<String> skills,List<String> stages,List<Reference> references,int contextChars,String selectedModel,String reviewStatus,int contextBudgetChars,String finishReason) {}
+    public record Response(String content,Long tokens,long latencyMs,int calls,List<String> skills,List<String> stages,List<Reference> references,int contextChars,String selectedModel,String reviewStatus,int contextBudgetChars,String finishReason,CitationAudit citationAudit) {
+        public Response(String content,Long tokens,long latencyMs,int calls,List<String> skills,List<String> stages,List<Reference> references,int contextChars,String selectedModel,String reviewStatus,int contextBudgetChars,String finishReason){
+            this(content,tokens,latencyMs,calls,skills,stages,references,contextChars,selectedModel,reviewStatus,contextBudgetChars,finishReason,auditCitations(content,references));
+        }
+    }
+    public record CitationAudit(List<String> recognized,List<String> unknown,List<String> unused) {}
+    static CitationAudit auditCitations(String output,List<Reference> references){
+        var available=new LinkedHashSet<String>();
+        for(var ref:references)available.add(ref.label());
+        var recognized=new LinkedHashSet<String>();var unknown=new LinkedHashSet<String>();
+        var matcher=java.util.regex.Pattern.compile("\\[(S[0-9]+)\\]").matcher(output==null?"":output);
+        while(matcher.find()){
+            String label=matcher.group(1);
+            if(available.contains(label))recognized.add(label);else unknown.add(label);
+        }
+        var unused=new LinkedHashSet<>(available);unused.removeAll(recognized);
+        return new CitationAudit(List.copyOf(recognized),List.copyOf(unknown),List.copyOf(unused));
+    }
     private final ModelGateway gateway;
     private final SkillRegistry registry;
     private final ContextStore context;
