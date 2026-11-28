@@ -94,9 +94,14 @@ public class CognitiveService {
         for(var hit:evidenceBudget>0?context.search(r.message(),r.useKnowledge(),r.useMemory()):List.<ContextStore.Hit>of()){
             String identity=evidenceIdentity(hit.kind(),hit.text());
             if(acceptedEvidence.contains(identity)){duplicateEvidence++;duplicateEvidenceChars+=hit.text().length();continue;}
-            int overlap=acceptedHits.stream().mapToInt(previous->adjacentOverlap(previous,hit)).max().orElse(0);
+            int overlap=0;
+            String overlapLabel=null;
+            for(int j=0;j<acceptedHits.size();j++){
+                int candidate=adjacentOverlap(acceptedHits.get(j),hit);
+                if(candidate>overlap){overlap=candidate;overlapLabel=refs.get(j).label();}
+            }
             String label="S"+(refs.size()+1);
-            String entry="\n["+label+"] "+hit.title()+" | 来源: "+hit.source()+" | 类型: "+hit.kind()+" | 片段: "+hit.chunk()+"\n"+hit.text().substring(overlap)+"\n";
+            String entry="\n["+label+"] "+hit.title()+" | 来源: "+hit.source()+" | 类型: "+hit.kind()+" | 片段: "+hit.chunk()+(overlapLabel==null?"":" | 重叠前缀见 ["+overlapLabel+"]，本标签仅对应下方正文")+"\n"+hit.text().substring(overlap)+"\n";
             if(evidence.length()+entry.length()>evidenceBudget){skippedEvidenceByBudget++;continue;}
             evidence.append(entry);
             acceptedEvidence.add(identity);
