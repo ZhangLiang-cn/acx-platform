@@ -74,7 +74,7 @@ public class CognitiveService {
         var evidence=new StringBuilder();
         var acceptedEvidence=new HashSet<String>();
         int duplicateEvidence=0;
-        for(var hit:context.search(r.message(),r.useKnowledge(),r.useMemory())){
+        for(var hit:evidenceBudget>0?context.search(r.message(),r.useKnowledge(),r.useMemory()):List.<ContextStore.Hit>of()){
             String identity=hit.kind()+"\u0000"+hit.text().strip();
             if(acceptedEvidence.contains(identity)){duplicateEvidence++;continue;}
             String label="S"+(refs.size()+1);
@@ -86,8 +86,10 @@ public class CognitiveService {
         }
         remaining=Math.min(16000,Math.max(0,remaining-evidence.length()-(refs.isEmpty()?0:overhead)));
         int skippedSkills=0;
+        var acceptedSkills=new HashSet<String>();
         var used=new ArrayList<String>();
         for(var s:selected){
+            if(!acceptedSkills.add(s.id()))continue;
             String instruction="已授权文本技能："+s.name()+"\n"+s.instructions();
             if(instruction.length()>remaining){skippedSkills++;continue;}
             messages.add(ModelGateway.message("system",instruction));
