@@ -30,3 +30,10 @@ test('invalid resource metadata does not invalidate paired outcomes',()=>{
  const unknown=pairedStats([{...row(3,a,true,1.5),calls:0},row(3,b,false,null)])
  assert.equal(unknown.total,1);assert.equal(unknown.acxCalls,null);assert.equal(unknown.controlCalls,null);assert.equal(unknown.tokenDelta,null)
 })
+
+test('inconsistent recorded experimental conditions invalidate pairs',()=>{
+ const a={...row(1,'ACX',true),model_id:'m',question:'q',expected:'x',max_output_tokens:512};
+ const b={...row(1,'RETRY_CONTROL',false),model_id:'m',question:'q',expected:'x',max_output_tokens:512};
+ assert.equal(pairedStats([a,b]).total,1);
+ for(const key of ['model_id','question','expected','max_output_tokens']){const result=pairedStats([a,{...b,[key]:'different'}]);assert.equal(result.total,0);assert.equal(result.excluded,1);assert.equal(result.mismatched,1);assert.equal(result.delta,null)}
+});
