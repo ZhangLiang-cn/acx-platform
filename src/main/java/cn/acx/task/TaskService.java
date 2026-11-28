@@ -36,6 +36,7 @@ public class TaskService {
             var answer=gateway.generate(request.modelId(),List.of(
                 ModelGateway.message("system","你是文本任务规划器。将任务拆为2至4个可由文本模型独立执行的节点。每行严格格式：编号|前置编号(逗号分隔，无则-)|简短执行说明。编号从1连续递增，前置编号必须小于当前编号；最终节点须综合全部前置结果。不得要求工具、联网、系统命令或外部操作。不输出代码围栏、标题或解释。"),
                 ModelGateway.message("user",request.goal())),768);
+            if(!"stop".equals(answer.finishReason()))throw conflict("模型规划没有正常结束，请检查模型输出预算后再创建任务");
             var plan=TaskPlan.parse(answer.content());
             UUID id=UUID.randomUUID();
             tx.executeWithoutResult(s->{
@@ -72,6 +73,7 @@ public class TaskService {
             var task=require(id,true);
             if(Set.of("COMPLETED","CANCELLED").contains(task.get("state")))throw conflict("任务已结束");
             jdbc.update("UPDATE acx_task_steps SET state='CANCELLED',lease_id=NULL,lease_until=NULL WHERE task_id=? AND state IN ('PENDING','RUNNING','FAILED')",id);
+            if("RUNNING".equals(task.get("state")))jdbc.update("UPDATE acx_tasks SET tokens=NULL WHERE id=?",id);
             state(id,"CANCELLED");event(id,"CANCELLED","取消后不再调度；已经发出的供应商请求可能仍会计费");
         });return detail(id);
     }
