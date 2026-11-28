@@ -107,4 +107,11 @@ class ModelGatewayTest {
         assertDoesNotThrow(()->new ModelGateway("","","","http://127.0.0.1:8080/v1","local-model",""));
         assertDoesNotThrow(()->new ModelGateway("","","","https://localhost:8443/v1","local-model","secret"));
     }
+    @Test void checkedDispatchRejectsChangedNameWithoutSendingRequest(){
+        var messages=List.of(ModelGateway.message("user","test"));
+        var error=assertThrows(ResponseStatusException.class,()->gateway.generateForModelName("local","different-model",messages,32));
+        assertEquals(409,error.getStatusCode().value());
+        assertNull(received.get());
+        assertEquals("391",gateway.generateForModelName("local","fixture-model",messages,32).content());
+    }
 }
