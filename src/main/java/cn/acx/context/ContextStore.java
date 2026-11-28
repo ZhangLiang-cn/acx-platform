@@ -41,7 +41,8 @@ public class ContextStore {
         Long count=jdbc.queryForObject("SELECT count(*) FROM acx_context_items",Long.class);
         if(count!=null&&count>=100)throw new ResponseStatusException(HttpStatus.CONFLICT,"当前版本最多保存 100 条资料");
         UUID id=UUID.randomUUID();
-        String text=input.content().strip();
+        // Preserve the submitted source, including meaningful leading indentation.
+        String text=input.content();
         jdbc.update("INSERT INTO acx_context_items(id,kind,title,source,content) VALUES (?,?,?,?,?)",
             id,input.kind(),input.title().strip(),input.source().strip(),text);
         var chunks=split(text);
