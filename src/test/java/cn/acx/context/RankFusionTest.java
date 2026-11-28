@@ -28,4 +28,16 @@ class RankFusionTest {
         var a=key(1);var b=new RankFusion.Key(a.id(),1);
         assertEquals(2,RankFusion.fuse(List.of(List.of(a,b)),5).size());
     }
+    @Test void boundedFusionPreservesFullRankingOrder(){
+        var random=new Random(42);
+        var first=new ArrayList<RankFusion.Key>();
+        var second=new ArrayList<RankFusion.Key>();
+        for(int i=1;i<=300;i++){first.add(key(i));if(i%2==0)second.add(key(i));}
+        Collections.shuffle(first,random);
+        Collections.shuffle(second,random);
+        var lists=List.<List<RankFusion.Key>>of(first,second);
+        var full=RankFusion.fuse(lists,300);
+        for(int k:new int[]{1,5,20,64,299,300})
+            assertEquals(full.subList(0,k),RankFusion.fuse(lists,k));
+    }
 }
