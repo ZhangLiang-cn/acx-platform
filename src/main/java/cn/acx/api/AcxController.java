@@ -13,9 +13,12 @@ public class AcxController {
     private final EvaluationService evaluations;
     private final ModelHealthService health;
     public AcxController(ModelGateway gateway,EvaluationService evaluations,ModelHealthService health) {this.gateway=gateway;this.evaluations=evaluations;this.health=health;}
-    public record Chat(String modelId,String message,Integer maxOutputTokens) {
-        public Chat(String modelId,String message){this(modelId,message,null);}
+    public record Chat(String modelId,String message,Integer maxOutputTokens,boolean reuseCache) {
+        public Chat(String modelId,String message,Integer maxOutputTokens){this(modelId,message,maxOutputTokens,false);}
+        public Chat(String modelId,String message){this(modelId,message,null,false);}
     }
+    @GetMapping("/api/v1/model-runtime/cache") public Object cache(){return gateway.cacheStatus();}
+    @PostMapping("/api/v1/model-runtime/cache/clear") public Object clearCache(){gateway.clearCache();return gateway.cacheStatus();}
     @GetMapping("/api/v1/model-runtime/local") public Object localRuntime(){return gateway.localRuntime();}
     @GetMapping("/api/v1/model-runtime/counters") public Object counters(){return gateway.runtimeCounters();}
     @GetMapping("/api/v1/model-runtime") public Object runtime(){return gateway.runtimeLimits();}
@@ -26,7 +29,14 @@ public class AcxController {
     @GetMapping("/api/v1/model-profiles") public Object profiles(){return health.profiles();}
     @PostMapping("/api/v1/chat") public Object chat(@RequestBody Chat request){
         EvaluationService.validate(request.message(),16000,"消息");
-        return gateway.generate(request.modelId(),List.of(ModelGateway.message("user",request.message())),request.maxOutputTokens()==null?1024:request.maxOutputTokens());
+        int limit=request.maxOutputTokens()==null?1024:request.maxOutputTokens();
+        if(request.reuseCache()){
+            var result=gateway.generateDirectCached(request.modelId(),request.message(),limit);
+            var answer=result.answer();
+            Map<String,Object> data=new LinkedHashMap<>();
+            data.put("content",answer.content());data.put("tokens",answer.tokens());data.put("promptTokens",answer.promptTokens());data.put("completionTokens",answer.completionTokens());data.put("finishReason",answer.finishReason());data.put("latencyMs",answer.latencyMs());data.put("cacheHit",result.cacheHit());data.put("calls",result.calls());return data;
+        }
+        return gateway.generate(request.modelId(),List.of(ModelGateway.message("user",request.message())),limit);
     }
     @PostMapping("/api/v1/evaluations/run") public Object run(@RequestBody EvaluationService.Request request){return evaluations.run(request);}
     @GetMapping("/api/v1/evaluations/history") public Object history(){return evaluations.history();}
