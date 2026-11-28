@@ -5,6 +5,31 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 class ModelHealthServiceTest {
+    private ModelPriceService.Price price(String id,String currency,String input,String output){
+        return new ModelPriceService.Price(id,id,currency,new java.math.BigDecimal(input),new java.math.BigDecimal(output),"fixture");
+    }
+    @Test void costRoutingExcludesUnpricedWrongCurrencyAndStaleModels(){
+        Instant now=Instant.now();
+        var profiles=List.of(profile("unpriced","LOCAL","RESPONDED",1,now),profile("usd","CLOUD","RESPONDED",2,now),
+            profile("stale","CLOUD","RESPONDED",3,now.minus(Duration.ofHours(25))),profile("cheap","CLOUD","RESPONDED",90,now),
+            profile("expensive","LOCAL","RESPONDED",10,now));
+        var prices=List.of(price("usd","USD","0","0"),price("stale","CNY","0","0"),price("cheap","CNY","1","2"),price("expensive","CNY","3","4"));
+        assertEquals("cheap",ModelHealthService.selectLowestCost(profiles,prices,"CNY",1000,500).orElseThrow().modelId());
+        assertTrue(ModelHealthService.selectLowestCost(profiles,List.of(),"CNY",1000,500).isEmpty());
+    }
+    @Test void outputBudgetChangesCostRanking(){
+        Instant now=Instant.now();
+        var profiles=List.of(profile("a","CLOUD","RESPONDED",10,now),profile("b","LOCAL","RESPONDED",20,now));
+        var prices=List.of(price("a","CNY","1","10"),price("b","CNY","3","1"));
+        assertEquals("a",ModelHealthService.selectLowestCost(profiles,prices,"CNY",1000,100).orElseThrow().modelId());
+        assertEquals("b",ModelHealthService.selectLowestCost(profiles,prices,"CNY",1000,1000).orElseThrow().modelId());
+    }
+    @Test void equalCostUsesMeasuredLatency(){
+        Instant now=Instant.now();
+        var profiles=List.of(profile("a","CLOUD","RESPONDED",100,now),profile("b","LOCAL","RESPONDED",20,now));
+        assertEquals("b",ModelHealthService.selectLowestCost(profiles,List.of(price("a","CNY","1","1"),price("b","CNY","1","1")),"CNY",1000,500).orElseThrow().modelId());
+    }
+
     @Test void routingPoliciesRespectLocalOnlyAndLatency(){
         Instant now=Instant.now();
         var cloud=profile("cloud","CLOUD","RESPONDED",10,now);
