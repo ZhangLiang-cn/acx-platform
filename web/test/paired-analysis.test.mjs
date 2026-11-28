@@ -37,3 +37,12 @@ test('inconsistent recorded experimental conditions invalidate pairs',()=>{
  assert.equal(pairedStats([a,b]).total,1);
  for(const key of ['model_id','question','expected','max_output_tokens']){const result=pairedStats([a,{...b,[key]:'different'}]);assert.equal(result.total,0);assert.equal(result.excluded,1);assert.equal(result.mismatched,1);assert.equal(result.delta,null)}
 });
+
+test('large discordant samples do not spuriously underflow near the mode',()=>{
+ assert.equal(exactMcNemar(1000,1000),1)
+ const p=exactMcNemar(1001,999)
+ assert.ok(p>0.95&&p<1)
+ assert.equal(p,exactMcNemar(999,1001))
+ assert.ok(exactMcNemar(1100,900)<p)
+ assert.throws(()=>exactMcNemar(-1,2),RangeError)
+})
