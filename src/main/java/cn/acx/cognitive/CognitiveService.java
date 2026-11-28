@@ -75,6 +75,8 @@ public class CognitiveService {
         EvaluationService.validate(r.message(),16000,"消息");
         if((r.useKnowledge()||r.useMemory())&&!r.contextSharingConfirmed())throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"使用知识或记忆前必须明确确认资料共享");
         int outputLimit=r.maxOutputTokens()==null?1024:r.maxOutputTokens();
+        boolean adaptiveBudget=outputLimit==0;
+        if(adaptiveBudget)outputLimit=1024;
         if(outputLimit<1||outputLimit>2048)throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"输出预算须在 1–2048 Token 之间");
         if(r.allowEscalation()&&(!"acx-auto".equals(r.modelId())||!"CAPABILITY".equals(r.routingStrategy())||r.review()))
             throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"动态升级仅适用于能力匹配路由，且不能同时开启二次审查");
@@ -129,6 +131,7 @@ public class CognitiveService {
         if(!refs.isEmpty())user=EVIDENCE_PREFIX+evidence+EVIDENCE_SUFFIX+r.message();
         messages.add(ModelGateway.message("user",user));
         var complexity=TaskComplexity.assess(r.message(),used.size(),refs.size(),r.review());
+        if(adaptiveBudget)outputLimit=switch(complexity.level()){case "LOW"->512;case "HIGH"->2048;default->1024;};
         boolean automatic="acx-auto".equals(r.modelId());
         String routeStrategy=r.routingStrategy()==null?"LOCAL_FIRST":r.routingStrategy();
         int initialInputEstimate=Math.max(1,messages.stream().mapToInt(m->m.get("content").getBytes(java.nio.charset.StandardCharsets.UTF_8).length+16).sum());
@@ -158,7 +161,7 @@ public class CognitiveService {
         stages.add("资料实际占用："+(evidence.length()+(refs.isEmpty()?0:overhead))+" 字符；未使用的资料预算已归还技能空间");
         if(duplicateEvidence>0)stages.add("规范化去重：省略 "+duplicateEvidence+" 个同类型重复资料片段，仅保留排名靠前的来源");
         if(skippedSkills>0)stages.add("上下文预算不足，跳过 "+skippedSkills+" 个技能");
-        stages.add("单次输出上限："+outputLimit+" Token");
+        stages.add("单次输出上限："+outputLimit+" Token"+(adaptiveBudget?"（复杂度规则自动分配，非最优预算保证）":""));
         stages.add("初次输入："+chars+" / "+MAX_CONTEXT_CHARS+" 字符（非 Token）");
         int evidenceChars=evidence.length()+(refs.isEmpty()?0:overhead);
         var contextUsage=new ContextUsage(r.message().length(),policy.length(),chars-r.message().length()-policy.length()-evidenceChars,evidenceChars,r.review()?REVIEW_RESERVE_CHARS:0,skippedSkills,duplicateEvidence,duplicateEvidenceChars,skippedEvidenceByBudget,overlapEvidenceChars);
