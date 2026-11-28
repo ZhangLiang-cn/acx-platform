@@ -33,4 +33,26 @@ class ModelConfigurationServiceTest {
         assertThrows(ResponseStatusException.class,()->cfg.create(new ModelConfigurationService.Create("m","http://169.254.169.254","")));
         assertThrows(ResponseStatusException.class,()->cfg.create(new ModelConfigurationService.Create("m","http://localhost:11434/v1","secret")));
     }
+    @Test void rotationEncryptsNewCredentialAndClearsProbe(){
+        var jdbc=mock(JdbcTemplate.class);
+        var gateway=mock(ModelGateway.class);
+        var cfg=new ModelConfigurationService(jdbc,gateway,Base64.getEncoder().encodeToString(new byte[32]),"https://example.com/v1");
+        String id="custom-fixture";
+        when(jdbc.queryForList("SELECT name,url FROM acx_custom_models WHERE id=?",id)).thenReturn(List.of(Map.of("name","model","url","https://example.com/v1")));
+        when(jdbc.update(eq("UPDATE acx_custom_models SET encrypted_key=? WHERE id=?"),anyString(),eq(id))).thenReturn(1);
+        cfg.updateCredential(id,new ModelConfigurationService.CredentialUpdate("new-secret"));
+        var encrypted=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(jdbc).update(eq("UPDATE acx_custom_models SET encrypted_key=? WHERE id=?"),encrypted.capture(),eq(id));
+        assertNotEquals("new-secret",encrypted.getValue());
+        verify(jdbc).update("DELETE FROM acx_model_probes WHERE model_id=?",id);
+        verify(gateway).registerConfigured(id,"model","https://example.com/v1","new-secret","CLOUD");
+    }
+    @Test void rotationRejectsLocalPlaintextCredentials(){
+        var jdbc=mock(JdbcTemplate.class);
+        var gateway=mock(ModelGateway.class);
+        var cfg=new ModelConfigurationService(jdbc,gateway,Base64.getEncoder().encodeToString(new byte[32]),"http://localhost:11434/v1");
+        when(jdbc.queryForList("SELECT name,url FROM acx_custom_models WHERE id=?","custom-local")).thenReturn(List.of(Map.of("name","model","url","http://localhost:11434/v1")));
+        assertThrows(ResponseStatusException.class,()->cfg.updateCredential("custom-local",new ModelConfigurationService.CredentialUpdate("secret")));
+        verifyNoInteractions(gateway);
+    }
 }
