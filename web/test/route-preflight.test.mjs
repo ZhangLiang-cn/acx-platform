@@ -28,3 +28,6 @@ test('console health shares route expiration and duplicate semantics',()=>{
  assert.equal(healthStates([{modelId:'a',state:'FAILED'}],now).get('a'),'FAILED');
  assert.equal(healthStates([{modelId:'a',state:'UNTESTED'}],now).get('a'),'UNTESTED');
 });
+
+test('unknown routing strategy fails closed',()=>{const result=run('UNKNOWN');assert.deepEqual(result.candidates,[]);assert.equal(result.invalidStrategy,true)});
+test('null price record and missing currency do not crash routing',()=>{assert.deepEqual(routePreflight(models,profiles,{a:null},{},'LOW_COST',undefined,now).candidates,[])});
