@@ -66,4 +66,27 @@ class TaskDatabaseTest {
             assertEquals("FAILED",failed.get("state"));assertNull(failed.get("tokens"));
         }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}
     }
+
+    @Test void completionRejectsExpiredLeaseBeforeNextSchedulerSweep(){
+        var model=mock(ModelGateway.class);
+        when(model.modelName("fixture")).thenReturn("test-model");
+        when(model.generate(eq("fixture"),anyList(),eq(768))).thenReturn(answer("1|-|分析\n2|1|综合"));
+        when(model.generate(eq("fixture"),anyList(),eq(1024))).thenReturn(answer("late output"));
+        var service=new TaskService(jdbc,tx,model);
+        UUID id=(UUID)((java.util.Map<?,?>)service.create(new TaskService.Create("late completion test","Analyze","fixture",null)).get("task")).get("id");
+        try{
+            service.approve(id);
+            var claim=service.claim();
+            jdbc.update("UPDATE acx_task_steps SET lease_until=now()-interval '1 second' WHERE task_id=?",id);
+            service.execute(claim);
+            var failed=(java.util.Map<?,?>)service.detail(id).get("task");
+            assertEquals("FAILED",failed.get("state"));
+            assertNull(failed.get("tokens"));
+            var step=jdbc.queryForMap("SELECT state,output FROM acx_task_steps WHERE task_id=? AND step_no=1",id);
+            assertEquals("FAILED",step.get("state"));
+            assertNull(step.get("output"));
+            service.retry(id);
+            assertEquals("PENDING",jdbc.queryForObject("SELECT state FROM acx_task_steps WHERE task_id=? AND step_no=1",String.class,id));
+        }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}
+    }
 }
