@@ -256,4 +256,19 @@ class CognitiveServiceTest {
         assertEquals(32L,result.tokens());
         assertEquals(2,result.calls());
     }
+    @Test void unusedEvidenceReservationIsAvailableToSkills(){
+        var gateway=mock(ModelGateway.class);
+        var registry=mock(SkillRegistry.class);
+        var context=mock(ContextStore.class);
+        String question="问".repeat(16000);
+        when(registry.select(eq(question),anyList())).thenReturn(List.of(
+            new SkillRegistry.Skill("large","长技能","test","指".repeat(5000),true)));
+        when(context.search(question,true,false)).thenReturn(List.of());
+        when(gateway.generate(eq("local"),anyList(),eq(1024))).thenReturn(new ModelGateway.Answer("ok",null,null,null,"stop",1));
+        var result=new CognitiveService(gateway,registry,context,mock(ModelHealthService.class))
+            .run(new CognitiveService.Request("local",question,List.of(),true,false,false,1024,true));
+        assertEquals(List.of("large"),result.skills());
+        assertTrue(result.references().isEmpty());
+        assertTrue(result.contextChars()<=result.contextBudgetChars());
+    }
 }
