@@ -23,4 +23,11 @@ class StreamChunksTest {
         decoder.accept("{\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}");
         assertThrows(ResponseStatusException.class,decoder::finish);
     }
+    @Test void rejectsChoiceAfterFinishAndBlankFinishReason(){
+        var decoder=new StreamChunks(v->{},System.nanoTime());
+        decoder.accept("{\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}");
+        assertThrows(ResponseStatusException.class,()->decoder.accept("{\"choices\":[{\"delta\":{\"content\":\"extra\"}}]}"));
+        var fresh=new StreamChunks(v->{},System.nanoTime());
+        assertThrows(ResponseStatusException.class,()->fresh.accept("{\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"\"}]}"));
+    }
 }
