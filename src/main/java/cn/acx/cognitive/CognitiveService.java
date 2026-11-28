@@ -23,11 +23,12 @@ public class CognitiveService {
         public Request(String modelId,String message,List<String> skillIds,boolean useKnowledge,boolean useMemory){this(modelId,message,skillIds,useKnowledge,useMemory,false);}
     }
     public record Reference(String label,UUID id,String kind,String title,String source,int chunk) {}
-    public record Response(String content,Long tokens,long latencyMs,int calls,List<String> skills,List<String> stages,List<Reference> references,int contextChars,String selectedModel,String reviewStatus,int contextBudgetChars,String finishReason,CitationAudit citationAudit,CitationAudit initialCitationAudit,Long promptTokens,Long completionTokens,TaskComplexity.Assessment complexity,List<Attempt> attempts,String escalationStatus) {
+    public record Response(String content,Long tokens,long latencyMs,int calls,List<String> skills,List<String> stages,List<Reference> references,int contextChars,String selectedModel,String reviewStatus,int contextBudgetChars,String finishReason,CitationAudit citationAudit,CitationAudit initialCitationAudit,Long promptTokens,Long completionTokens,TaskComplexity.Assessment complexity,List<Attempt> attempts,String escalationStatus,ContextUsage contextUsage) {
         public Response(String content,Long tokens,long latencyMs,int calls,List<String> skills,List<String> stages,List<Reference> references,int contextChars,String selectedModel,String reviewStatus,int contextBudgetChars,String finishReason){
-            this(content,tokens,latencyMs,calls,skills,stages,references,contextChars,selectedModel,reviewStatus,contextBudgetChars,finishReason,auditCitations(content,references),null,null,null,null,List.of(),"DISABLED");
+            this(content,tokens,latencyMs,calls,skills,stages,references,contextChars,selectedModel,reviewStatus,contextBudgetChars,finishReason,auditCitations(content,references),null,null,null,null,List.of(),"DISABLED",null);
         }
     }
+    public record ContextUsage(int userChars,int policyChars,int skillChars,int evidenceChars,int reviewReserveChars,int skippedSkills) {}
     public record Attempt(String modelId,Long promptTokens,Long completionTokens,Long tokens,String outcome) {}
     public record CitationAudit(List<String> recognized,List<String> unknown,List<String> unused) {}
     static CitationAudit auditCitations(String output,List<Reference> references){
@@ -119,6 +120,8 @@ public class CognitiveService {
         if(skippedSkills>0)stages.add("上下文预算不足，跳过 "+skippedSkills+" 个技能");
         stages.add("单次输出上限："+outputLimit+" Token");
         stages.add("初次输入："+chars+" / "+MAX_CONTEXT_CHARS+" 字符（非 Token）");
+        int evidenceChars=evidence.length()+(refs.isEmpty()?0:overhead);
+        var contextUsage=new ContextUsage(r.message().length(),policy.length(),chars-r.message().length()-policy.length()-evidenceChars,evidenceChars,r.review()?REVIEW_RESERVE_CHARS:0,skippedSkills);
         var attempts=new ArrayList<Attempt>();
         attempts.add(new Attempt(selectedModel,promptTokens,completionTokens,tokens,finishReason));
         String escalationStatus=r.allowEscalation()?"NOT_NEEDED":"DISABLED";
@@ -165,7 +168,7 @@ public class CognitiveService {
             reviewMessages.add(ModelGateway.message("user",feedback));
             if(reviewMessages.stream().mapToLong(m->m.get("content").length()).sum()>MAX_CONTEXT_CHARS){
                 stages.add("审查输入超出字符预算，保留初始回答");
-                return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,"SKIPPED_BUDGET",MAX_CONTEXT_CHARS,finishReason,auditCitations(output,refs),initialAudit,promptTokens,completionTokens,complexity,List.copyOf(attempts),escalationStatus);
+                return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,"SKIPPED_BUDGET",MAX_CONTEXT_CHARS,finishReason,auditCitations(output,refs),initialAudit,promptTokens,completionTokens,complexity,List.copyOf(attempts),escalationStatus,contextUsage);
             }
             calls++;
             try{
@@ -198,6 +201,6 @@ public class CognitiveService {
                 stages.add("二次审查调用失败，保留初始回答");
             }
         }
-        return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,reviewStatus,MAX_CONTEXT_CHARS,finishReason,auditCitations(output,refs),initialAudit,promptTokens,completionTokens,complexity,List.copyOf(attempts),escalationStatus);
+        return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,reviewStatus,MAX_CONTEXT_CHARS,finishReason,auditCitations(output,refs),initialAudit,promptTokens,completionTokens,complexity,List.copyOf(attempts),escalationStatus,contextUsage);
     }
 }
