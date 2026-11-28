@@ -1,6 +1,10 @@
 package cn.acx.skill;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.web.server.ResponseStatusException;
+import org.springframework.http.HttpStatus;
 class SkillRegistryTest {
     @Test void relevantSkillScoresHigher(){
         var s=new SkillRegistry.Skill("coding","代码","Java 测试 调试","检查边界条件",true);
@@ -11,5 +15,32 @@ class SkillRegistryTest {
         assertFalse(SkillRegistry.valid("",10));
         assertFalse(SkillRegistry.valid("123",2));
         assertTrue(SkillRegistry.valid("123",3));
+    }
+    @Test void editingDisablesSkillAndTrimsFields(){
+        var jdbc=mock(JdbcTemplate.class);
+        when(jdbc.update("UPDATE acx_skills SET name=?,description=?,instructions=?,enabled=false WHERE id=?","Name","keywords","instructions","custom-test")).thenReturn(1);
+        var edited=new SkillRegistry(jdbc).edit("custom-test",new SkillRegistry.Edit(" Name "," keywords "," instructions "));
+        assertFalse(edited.enabled());
+        assertEquals("Name",edited.name());
+        assertEquals("custom-test",edited.id());
+        verify(jdbc).update("UPDATE acx_skills SET name=?,description=?,instructions=?,enabled=false WHERE id=?","Name","keywords","instructions","custom-test");
+    }
+    @Test void invalidEditNeverWrites(){
+        var jdbc=mock(JdbcTemplate.class);
+        var registry=new SkillRegistry(jdbc);
+        var ex=assertThrows(ResponseStatusException.class,()->registry.edit("test",new SkillRegistry.Edit("","keywords","instructions")));
+        assertEquals(HttpStatus.BAD_REQUEST,ex.getStatusCode());
+        verifyNoInteractions(jdbc);
+    }
+    @Test void missingSkillCannotBeEdited(){
+        var registry=new SkillRegistry(mock(JdbcTemplate.class));
+        assertEquals(HttpStatus.NOT_FOUND,assertThrows(ResponseStatusException.class,()->registry.edit("missing",new SkillRegistry.Edit("name","keywords","instructions"))).getStatusCode());
+    }
+    @Test void deletionRequiresDisabledSkill(){
+        var jdbc=mock(JdbcTemplate.class);
+        var registry=new SkillRegistry(jdbc);
+        assertEquals(HttpStatus.CONFLICT,assertThrows(ResponseStatusException.class,()->registry.remove("test")).getStatusCode());
+        when(jdbc.update("DELETE FROM acx_skills WHERE id=? AND enabled=false","test")).thenReturn(1);
+        assertDoesNotThrow(()->registry.remove("test"));
     }
 }
