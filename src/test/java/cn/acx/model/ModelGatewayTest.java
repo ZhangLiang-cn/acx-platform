@@ -227,4 +227,25 @@ class ModelGatewayTest {
             assertEquals(0,gateway.cacheStatus().inFlight());
         }finally{release.countDown();executor.shutdownNow();}
     }
+    @Test void sharedFailureReleasesWaitersAndAllowsRetry() throws Exception {
+        holdResponse=true;status=503;
+        var executor=java.util.concurrent.Executors.newFixedThreadPool(2);
+        try{
+            var first=executor.submit(()->gateway.generateDirectCached("local","failure",32));
+            assertTrue(entered.await(5,java.util.concurrent.TimeUnit.SECONDS));
+            var second=executor.submit(()->gateway.generateDirectCached("local","failure",32));
+            long deadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(3);
+            while(gateway.cacheStatus().waiting()==0&&System.nanoTime()<deadline)Thread.sleep(10);
+            assertEquals(1,gateway.cacheStatus().waiting());
+            release.countDown();
+            assertThrows(java.util.concurrent.ExecutionException.class,()->first.get(5,java.util.concurrent.TimeUnit.SECONDS));
+            assertThrows(java.util.concurrent.ExecutionException.class,()->second.get(5,java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(1,gateway.cacheStatus().waitFailed());
+            assertEquals(0,gateway.cacheStatus().waiting());
+            assertEquals(0,gateway.cacheStatus().inFlight());
+            assertEquals(0,gateway.cacheStatus().entries());
+            status=200;
+            assertFalse(gateway.generateDirectCached("local","failure",32).cacheHit());
+        }finally{release.countDown();executor.shutdownNow();}
+    }
 }
