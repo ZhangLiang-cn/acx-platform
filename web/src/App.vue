@@ -2,6 +2,7 @@
 import {summarizeInference} from './inference-stats.mjs'
 import {responseError,transportError} from './api-errors.mjs'
 import {pairedStats} from './paired-analysis.mjs'
+import {summarizeEvaluation} from './evaluation-stats.mjs'
 import {parseDataset} from './batch-dataset.mjs'
 import {ref,computed,onUnmounted,watch} from 'vue'
 type TaskRow={id:string,title:string,model_id:string,model_name:string,state:string,calls:number,max_calls:number,tokens:number|null,created_at:string,updated_at:string,goal?:string,expected?:string}
@@ -156,10 +157,7 @@ const historyBudgets=computed(()=>[...new Set(history.value.map(r=>r.max_output_
 const filteredHistory=computed(()=>history.value.filter(r=>budgetMatches(r)&&(historyOutcome.value==='ALL'||(historyOutcome.value==='BLOCKED'?!!r.error_code&&r.calls===0:historyOutcome.value==='ERROR'?!!r.error_code:!r.error_code&&(historyOutcome.value==='PASS'?!!r.passed:!r.passed)))&&String(r.model_name??'').toLowerCase().includes(historyFilter.value.trim().toLowerCase())))
 const analysisRows=computed(()=>Object.entries(modes).map(([id,label])=>{
  const rows=history.value.filter(r=>budgetMatches(r)&&r.mode===id&&(!historyFilter.value.trim()||String(r.model_name??'').toLowerCase().includes(historyFilter.value.trim().toLowerCase())))
- const valid=rows.filter(r=>!r.error_code), passed=valid.filter(r=>r.passed).length
- const known=rows.filter(r=>Number.isSafeInteger(r.tokens)&&r.tokens>=0), callRows=rows.filter(r=>Number.isSafeInteger(r.calls)&&r.calls>=0&&r.calls<=2)
- const tokenSum=known.reduce((a,r)=>a+r.tokens,0), tokens=known.length&&Number.isSafeInteger(tokenSum)?tokenSum:null
- return {id,label,n:rows.length,valid:valid.length,passed,errors:rows.length-valid.length,blocked:rows.filter(r=>r.error_code&&r.calls===0).length,rate:valid.length?Math.round(100*passed/valid.length):null,calls:callRows.length?callRows.reduce((a,r)=>a+r.calls,0):null,knownCalls:callRows.length,tokens,known:known.length,perSuccess:rows.length&&known.length===rows.length&&passed&&tokens!==null?Math.round(tokens/passed):null}
+ return {id,label,...summarizeEvaluation(rows)}
 }))
 const pairedAnalysis=computed(()=>pairedStats(history.value.filter(r=>budgetMatches(r)&&String(r.model_name??'').toLowerCase().includes(historyFilter.value.trim().toLowerCase()))))
 function exportAnalysis(){const payload={scope:'最近50次实验，按模型和预算筛选，不受结果筛选影响',filters:{model:historyFilter.value,budget:historyBudget.value},strategies:analysisRows.value,paired:pairedAnalysis.value,warning:'描述性统计，不证明因果收益'};const url=URL.createObjectURL(new Blob([JSON.stringify(payload,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='acx-analysis.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
