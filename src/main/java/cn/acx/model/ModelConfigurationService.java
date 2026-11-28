@@ -14,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
+@org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization
 public class ModelConfigurationService {
     public record Create(String name,String url,String apiKey){}
     public record Endpoint(String url,String type){}
