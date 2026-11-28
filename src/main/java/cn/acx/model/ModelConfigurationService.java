@@ -1,0 +1,97 @@
+package cn.acx.model;
+
+import jakarta.annotation.PostConstruct;
+import java.nio.charset.StandardCharsets;
+import java.security.SecureRandom;
+import java.util.*;
+import javax.crypto.Cipher;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class ModelConfigurationService {
+    public record Create(String name,String url,String apiKey){}
+    public record Endpoint(String url,String type){}
+    private final JdbcTemplate jdbc;
+    private final ModelGateway gateway;
+    private final byte[] key;
+    private final List<Endpoint> endpoints;
+    private final SecureRandom random=new SecureRandom();
+
+    public ModelConfigurationService(JdbcTemplate jdbc,ModelGateway gateway,
+        @Value("${ACX_CREDENTIAL_KEY:}") String encodedKey,
+        @Value("${ACX_ALLOWED_PROVIDER_URLS:}") String allowed) {
+        this.jdbc=jdbc;this.gateway=gateway;
+        if(encodedKey.isBlank())key=null;
+        else{
+            key=Base64.getDecoder().decode(encodedKey);
+            if(key.length!=32)throw new IllegalArgumentException("ACX_CREDENTIAL_KEY must be 32 random bytes encoded as Base64");
+        }
+        var list=new ArrayList<Endpoint>();
+        for(String raw:allowed.split(",")){
+            if(raw.isBlank())continue;
+            String url=raw.strip().replaceAll("/+$","");
+            var uri=java.net.URI.create(url);
+            if(uri.getHost()==null||uri.getUserInfo()!=null||uri.getQuery()!=null||uri.getFragment()!=null||
+                !Set.of("http","https").contains(uri.getScheme()))throw new IllegalArgumentException("Invalid allowed provider URL");
+            list.add(new Endpoint(url,uri.getScheme().equals("https")?"CLOUD":"LOCAL"));
+        }
+        endpoints=List.copyOf(list.stream().distinct().toList());
+    }
+    @PostConstruct void restore(){
+        var rows=jdbc.queryForList("SELECT id,name,url,encrypted_key FROM acx_custom_models");
+        if(!rows.isEmpty()&&key==null)throw new IllegalStateException("Existing model credentials require ACX_CREDENTIAL_KEY");
+        for(var row:rows){
+            String id=(String)row.get("id"),url=(String)row.get("url");
+            var endpoint=endpoints.stream().filter(e->e.url().equals(url)).findFirst();
+            if(endpoint.isPresent())gateway.registerConfigured(id,(String)row.get("name"),url,
+                decrypt((String)row.get("encrypted_key"),id),endpoint.get().type());
+        }
+    }
+    public Map<String,Object> options(){return Map.of("enabled",key!=null&&!endpoints.isEmpty(),"endpoints",endpoints);}
+    public synchronized String create(Create c){
+        if(key==null)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"服务器未启用凭据加密");
+        if(c==null||c.name()==null||c.name().isBlank()||c.name().length()>200||c.apiKey()==null||c.apiKey().length()>4096)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"模型名称或凭据无效");
+        var endpoint=endpoints.stream().filter(e->e.url().equals(c.url())).findFirst()
+            .orElseThrow(()->new ResponseStatusException(HttpStatus.BAD_REQUEST,"供应商地址不在服务器授权清单中"));
+        if(endpoint.type().equals("LOCAL")&&!c.apiKey().isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"HTTP 本地端点不允许传输 API 密钥，请使用 HTTPS");
+        if(jdbc.queryForObject("SELECT count(*) FROM acx_custom_models",Long.class)>=100)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"自定义模型数量已达上限");
+        String id="custom-"+UUID.randomUUID();
+        jdbc.update("INSERT INTO acx_custom_models(id,name,url,encrypted_key) VALUES (?,?,?,?)",id,c.name().strip(),endpoint.url(),encrypt(c.apiKey(),id));
+        gateway.registerConfigured(id,c.name().strip(),endpoint.url(),c.apiKey(),endpoint.type());
+        return id;
+    }
+    public synchronized void delete(String id){
+        if(!id.startsWith("custom-")||jdbc.update("DELETE FROM acx_custom_models WHERE id=?",id)==0)
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,"自定义模型不存在");
+        gateway.unregisterConfigured(id);
+    }
+    private String encrypt(String value,String id){
+        try{
+            byte[] nonce=new byte[12];random.nextBytes(nonce);
+            Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.ENCRYPT_MODE,new SecretKeySpec(key,"AES"),new GCMParameterSpec(128,nonce));
+            cipher.updateAAD(id.getBytes(StandardCharsets.UTF_8));
+            byte[] bytes=cipher.doFinal(value.getBytes(StandardCharsets.UTF_8));
+            byte[] payload=java.nio.ByteBuffer.allocate(nonce.length+bytes.length).put(nonce).put(bytes).array();
+            return Base64.getEncoder().encodeToString(payload);
+        }catch(Exception e){throw new IllegalStateException("Credential encryption failed");}
+    }
+    private String decrypt(String value,String id){
+        try{
+            byte[] payload=Base64.getDecoder().decode(value);
+            Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.DECRYPT_MODE,new SecretKeySpec(key,"AES"),new GCMParameterSpec(128,Arrays.copyOf(payload,12)));
+            cipher.updateAAD(id.getBytes(StandardCharsets.UTF_8));
+            return new String(cipher.doFinal(Arrays.copyOfRange(payload,12,payload.length)),StandardCharsets.UTF_8);
+        }catch(Exception e){throw new IllegalStateException("Credential decryption failed; check configured encryption key");}
+    }
+}
