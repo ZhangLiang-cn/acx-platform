@@ -24,10 +24,16 @@ public class ModelGateway {
     private static final long CACHE_TTL_NANOS=Duration.ofMinutes(5).toNanos();
     private record CacheKey(Model model,String prompt,int maxTokens) {}
     private record CacheEntry(String content,long created) {}
-    public record CacheResult(Answer answer,boolean cacheHit,int calls) {}
-    public record CacheStatus(int entries,int capacity,int ttlSeconds,long hits,long misses) {}
+    public record CacheResult(Answer answer,boolean cacheHit,int calls,boolean coalesced) {
+        public CacheResult(Answer answer,boolean cacheHit,int calls){this(answer,cacheHit,calls,false);}
+    }
+    public record CacheStatus(int entries,int capacity,int ttlSeconds,long hits,long misses,long coalesced,int inFlight,int waiting) {}
     private final Map<CacheKey,CacheEntry> directCache=new LinkedHashMap<>(16,0.75f,true);
-    private long cacheHits,cacheMisses;
+    private long cacheHits,cacheMisses,cacheCoalesced;
+    private static final int MAX_CACHE_WAITERS=32;
+    private int cacheWaiters;
+    private record FlightKey(CacheKey key,long generation) {}
+    private final Map<FlightKey,java.util.concurrent.CompletableFuture<Answer>> cacheFlights=new HashMap<>();
     private final RestClient client;
     private final Semaphore slots, localSlots;
     private final int localConcurrencyLimit;
@@ -86,7 +92,7 @@ public class ModelGateway {
             || !Set.of("http","https").contains(uri.getScheme())
             || (type.equals("CLOUD") && !uri.getScheme().equals("https")))
             throw new IllegalArgumentException("Invalid provider URL for "+id);
-        synchronized(directCache){models.put(id,new Model(id,name,url.replaceAll("/+$",""),key,type));directCache.keySet().removeIf(k->k.model.id.equals(id));}
+        synchronized(directCache){models.put(id,new Model(id,name,url.replaceAll("/+$",""),key,type));directCache.keySet().removeIf(k->k.model.id.equals(id));cacheGeneration++;}
     }
     // Only called by the authenticated, server-allowlisted configuration service.
     void registerConfigured(String id,String name,String url,String key,String type){
@@ -94,7 +100,7 @@ public class ModelGateway {
         add(id,name,url,key,type);
     }
     void unregisterConfigured(String id){
-        if(id.startsWith("custom-")) synchronized(directCache){models.remove(id);directCache.keySet().removeIf(k->k.model.id.equals(id));}
+        if(id.startsWith("custom-")) synchronized(directCache){models.remove(id);directCache.keySet().removeIf(k->k.model.id.equals(id));cacheGeneration++;}
     }
     public List<ModelView> list() {
         return models.values().stream().map(m -> new ModelView(m.id,m.name,m.type,"CONFIGURED")).toList();
@@ -110,20 +116,40 @@ public class ModelGateway {
         return Map.of("role",role,"content",content);
     }
     private void expireCache(long now){directCache.values().removeIf(v->now-v.created>=CACHE_TTL_NANOS);}
-    public CacheStatus cacheStatus(){synchronized(directCache){expireCache(System.nanoTime());return new CacheStatus(directCache.size(),CACHE_LIMIT,300,cacheHits,cacheMisses);}}
+    public CacheStatus cacheStatus(){synchronized(directCache){expireCache(System.nanoTime());return new CacheStatus(directCache.size(),CACHE_LIMIT,300,cacheHits,cacheMisses,cacheCoalesced,cacheFlights.size(),cacheWaiters);}}
     public void clearCache(){synchronized(directCache){directCache.clear();cacheGeneration++;}}
     private long cacheGeneration;
     public CacheResult generateDirectCached(String id,String prompt,int maxTokens){
         if(maxTokens<1||maxTokens>2048||prompt==null||prompt.isBlank()||prompt.length()>16000)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"缓存请求参数不合法");
-        Model model;CacheKey key;long generation;
+        Model model;CacheKey key;long generation;FlightKey flightKey;
+        java.util.concurrent.CompletableFuture<Answer> flight;boolean leader;
         synchronized(directCache){
             model=require(id);key=new CacheKey(model,prompt,maxTokens);generation=cacheGeneration;
             long now=System.nanoTime();expireCache(now);
             CacheEntry hit=directCache.get(key);
             if(hit!=null){cacheHits++;return new CacheResult(new Answer(hit.content,0L,0L,0L,"stop",0),true,0);}
-            cacheMisses++;
+            flightKey=new FlightKey(key,generation);flight=cacheFlights.get(flightKey);leader=flight==null;
+            if(leader){
+                if(cacheFlights.size()>=32)throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"缓存执行队列已满");
+                cacheMisses++;flight=new java.util.concurrent.CompletableFuture<>();cacheFlights.put(flightKey,flight);
+            }else{
+                if(cacheWaiters>=MAX_CACHE_WAITERS)throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"缓存等待队列已满");
+                cacheWaiters++;
+            }
         }
+        if(!leader){
+            long started=System.nanoTime();
+            try{
+                Answer shared=flight.get(connectTimeoutSeconds+readTimeoutSeconds+5L,java.util.concurrent.TimeUnit.SECONDS);
+                synchronized(directCache){cacheCoalesced++;}
+                return new CacheResult(new Answer(shared.content,0L,0L,0L,shared.finishReason,(System.nanoTime()-started)/1_000_000),false,0,true);
+            }catch(java.util.concurrent.TimeoutException e){throw new ResponseStatusException(HttpStatus.GATEWAY_TIMEOUT,"合并请求等待超时，原请求可能仍在运行");}
+            catch(InterruptedException e){Thread.currentThread().interrupt();throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"合并请求等待已中断");}
+            catch(java.util.concurrent.ExecutionException e){if(e.getCause() instanceof ResponseStatusException status)throw status;throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"合并请求执行失败");}
+            finally{synchronized(directCache){cacheWaiters--;}}
+        }
+        try{
         Answer answer=generate(model,List.of(message("user",prompt)),maxTokens);
         if(!answer.content.isBlank()&&"stop".equals(answer.finishReason)&&answer.content.length()<=CACHE_MAX_TEXT){
             synchronized(directCache){
@@ -133,7 +159,10 @@ public class ModelGateway {
                 }
             }
         }
+        flight.complete(answer);
         return new CacheResult(answer,false,1);
+        }catch(RuntimeException|Error e){flight.completeExceptionally(e);throw e;}
+        finally{synchronized(directCache){cacheFlights.remove(flightKey,flight);}}
     }
     public Answer generate(String id,List<Map<String,String>> messages,int maxTokens) {
         return generate(require(id),messages,maxTokens);
