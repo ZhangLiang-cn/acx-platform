@@ -22,4 +22,10 @@ class TaskComplexityTest {
         var a=TaskComplexity.assess("算法算法算法",0,0,false);
         assertEquals("MEDIUM",a.level());assertEquals(2,a.score());
     }
+    @Test void embeddedEnglishWordsDoNotInflateBudget(){
+        assertEquals(0,TaskComplexity.assess("waterproof, uncompared, auditor",0,0,false).score());
+        assertEquals(2,TaskComplexity.assess("debugging the issue",0,0,false).score());
+        assertEquals(2,TaskComplexity.assess("compare the options",0,0,false).score());
+        assertEquals(2,TaskComplexity.assess("multi-step task",0,0,false).score());
+    }
 }
