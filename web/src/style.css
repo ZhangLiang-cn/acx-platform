@@ -950,3 +950,8 @@ pre,code{overflow-wrap:anywhere}
 .skill-match-row small{font-size:12px;color:#526781;line-height:1.6}
 .skill-match-preview p{font-size:12px;color:#65758b;line-height:1.65;margin:10px 0 0}
 @media(max-width:480px){.skill-match-preview{padding:10px 12px}.skill-match-heading{flex-wrap:wrap}}
+
+.skill-import-guide{display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;padding:12px 15px;margin:12px 0 18px;border:1px solid #dce5ef;border-radius:9px;background:#f7f9fc}
+.skill-import-guide b{font-size:13px;color:#29476f}
+.skill-import-guide span{font-size:12px;color:#526781;line-height:1.65;overflow-wrap:anywhere}
+@media(max-width:480px){.skill-import-guide{align-items:flex-start;flex-direction:column;gap:5px}}
