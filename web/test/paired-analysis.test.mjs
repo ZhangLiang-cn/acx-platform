@@ -22,3 +22,11 @@ test('empty data is unknown rather than zero effect',()=>{
  const s=pairedStats([])
  assert.equal(s.delta,null);assert.equal(s.pValue,null);assert.equal(s.tokenDelta,null)
 })
+
+test('invalid resource metadata does not invalidate paired outcomes',()=>{
+ const a='ACX',b='RETRY_CONTROL'
+ const s=pairedStats([{...row(1,a,true,-1),calls:null},row(1,b,false),row(2,a,true,10),row(2,b,true,20)])
+ assert.equal(s.total,2);assert.equal(s.knownPairs,1);assert.equal(s.knownCallPairs,1);assert.equal(s.acxCalls,1);assert.equal(s.controlCalls,2);assert.equal(s.tokenDelta,-10)
+ const unknown=pairedStats([{...row(3,a,true,1.5),calls:0},row(3,b,false,null)])
+ assert.equal(unknown.total,1);assert.equal(unknown.acxCalls,null);assert.equal(unknown.controlCalls,null);assert.equal(unknown.tokenDelta,null)
+})
