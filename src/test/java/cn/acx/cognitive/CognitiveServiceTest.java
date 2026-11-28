@@ -174,7 +174,7 @@ class CognitiveServiceTest {
         var service=new CognitiveService(gateway,skills,context,health);
         var response=service.run(new CognitiveService.Request("cloud","question",List.of(),false,false));
         assertTrue(response.references().isEmpty());
-        verify(context).search("question",false,false);
+        verifyNoInteractions(context);
         verifyNoInteractions(health);
     }
     @Test void reviewReturnsRevisedAnswerAndCombinesUsage(){
@@ -310,5 +310,18 @@ class CognitiveServiceTest {
         assertEquals(List.of("S1","S2"),result.citationAudit().recognized());
         assertTrue(result.citationAudit().unknown().isEmpty());
         verify(gateway).generate(eq("local"),argThat(ms->ms.stream().noneMatch(m->m.get("content").contains("duplicate"))),eq(1024));
+    }
+    @Test void duplicateSkillsAreIncludedOnlyOnce(){
+        var gateway=mock(ModelGateway.class);
+        var registry=mock(SkillRegistry.class);
+        var context=mock(ContextStore.class);
+        var skill=new SkillRegistry.Skill("check","核对","采购","核对流程",true);
+        when(registry.select(anyString(),anyList())).thenReturn(List.of(skill,skill));
+        when(gateway.generate(eq("local"),anyList(),eq(1024))).thenReturn(new ModelGateway.Answer("ok",10L,8L,2L,"stop",1));
+        var result=new CognitiveService(gateway,registry,context,mock(ModelHealthService.class))
+            .run(new CognitiveService.Request("local","question",List.of(),false,false));
+        assertEquals(List.of("check"),result.skills());
+        verifyNoInteractions(context);
+        verify(gateway).generate(eq("local"),argThat(ms->ms.stream().filter(m->m.get("content").contains("核对流程")).count()==1),eq(1024));
     }
 }
