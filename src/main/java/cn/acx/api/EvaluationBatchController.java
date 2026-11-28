@@ -13,4 +13,6 @@ public class EvaluationBatchController {
     @PostMapping public Object create(@RequestBody EvaluationBatchService.Create input){return Map.of("id",service.create(input));}
     @GetMapping public Object list(){return service.list();}
     @GetMapping("/{id}") public Object detail(@PathVariable UUID id){return service.detail(id);}
+    @PostMapping("/{id}/start") public Object start(@PathVariable UUID id){service.start(id);return Map.of("accepted",true);}
+    @PostMapping("/{id}/pause") public Object pause(@PathVariable UUID id){service.pause(id);return Map.of("accepted",true);}
 }
