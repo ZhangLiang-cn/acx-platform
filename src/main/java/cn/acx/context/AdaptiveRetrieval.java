@@ -14,9 +14,10 @@ public final class AdaptiveRetrieval {
         String q=query.strip().toLowerCase(Locale.ROOT);
         int length=q.codePointCount(0,q.length());
         boolean exact=q.contains("\"")||q.contains("“")||q.matches("(?s).*\\b[a-z]+[-_][a-z0-9_-]+\\b.*");
-        if(length<=24&&exact)return new Decision("LOCAL","短查询包含精确标识，优先本地匹配",false);
-        boolean complex=length>=120||q.contains("比较")||q.contains("综合")||q.contains("分析")||q.contains("compare")||q.contains("synthesize");
+        boolean complex=length>=120||q.contains("比较")||q.contains("综合")||q.contains("分析")||
+            q.contains("对比")||q.contains("权衡")||q.matches("(?s).*\\b(compare|comparison|synthesize|analyze|analyse|contrast)\\b.*");
         if(complex)return new Decision("HYBRID_RERANK","复杂查询采用混合检索与本地重排序",true);
+        if(length<=24&&exact)return new Decision("LOCAL","短查询包含精确标识，优先本地匹配",false);
         if(length<=12)return new Decision("LOCAL","短查询优先低成本本地检索",false);
         return new Decision("HYBRID","普通语义查询采用混合检索",true);
     }
