@@ -33,4 +33,18 @@ class SkillDatabaseTest {
             assertTrue(restored.list().stream().noneMatch(s->s.id().equals(id)));
         } finally {jdbc.update("DELETE FROM acx_skills WHERE id=?",id);}
     }
+    @Test void schemaInitializationDoesNotRestoreDeletedBuiltin(){
+        var ds=new DriverManagerDataSource(System.getenv("ACX_TEST_DB_URL"),System.getenv("ACX_TEST_DB_USER"),System.getenv("ACX_TEST_DB_PASSWORD"));
+        var populator=new ResourceDatabasePopulator(new ClassPathResource("schema.sql"));
+        populator.execute(ds);
+        var jdbc=new JdbcTemplate(ds);
+        var original=new SkillRegistry(jdbc).list().stream().filter(s->s.id().equals("software-review")).findFirst();
+        try {
+            jdbc.update("DELETE FROM acx_skills WHERE id=?","software-review");
+            populator.execute(ds);
+            assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM acx_skills WHERE id=?",Integer.class,"software-review"));
+        } finally {
+            original.ifPresent(s->jdbc.update("INSERT INTO acx_skills(id,name,description,instructions,enabled) VALUES (?,?,?,?,?) ON CONFLICT(id) DO NOTHING",s.id(),s.name(),s.description(),s.instructions(),s.enabled()));
+        }
+    }
 }
