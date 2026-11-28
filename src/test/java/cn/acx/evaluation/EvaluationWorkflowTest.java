@@ -14,7 +14,7 @@ class EvaluationWorkflowTest {
         ModelGateway gateway=mock(ModelGateway.class);
         when(gateway.modelName("local")).thenReturn("fixture");
         List<List<Map<String,String>>> requests=new ArrayList<>();
-        when(gateway.generate(eq("local"),anyList(),eq(512))).thenAnswer(call -> {
+        when(gateway.generateForConfiguration(eq("local"),isNull(),anyList(),eq(512))).thenAnswer(call -> {
             List<Map<String,String>> messages=call.getArgument(1);
             requests.add(List.copyOf(messages));
             return new ModelGateway.Answer("wrong",10L,8L,2L,"stop",1);
@@ -30,21 +30,36 @@ class EvaluationWorkflowTest {
     @Test void successfulFirstAttemptDoesNotTriggerCorrection(){
         ModelGateway gateway=mock(ModelGateway.class);
         when(gateway.modelName("local")).thenReturn("fixture");
-        when(gateway.generate(eq("local"),anyList(),eq(512))).thenReturn(new ModelGateway.Answer("OK",3L,2L,1L,"stop",1));
+        when(gateway.generateForConfiguration(eq("local"),isNull(),anyList(),eq(512))).thenReturn(new ModelGateway.Answer("OK",3L,2L,1L,"stop",1));
         var service=new EvaluationService(gateway,mock(JdbcTemplate.class),mock(TransactionTemplate.class));
         var run=service.run(new EvaluationService.Request("local","Answer OK","OK"));
-        verify(gateway,times(5)).generate(eq("local"),anyList(),eq(512));
+        verify(gateway,times(5)).generateForConfiguration(eq("local"),isNull(),anyList(),eq(512));
         assertTrue(run.results().stream().allMatch(EvaluationService.Result::passed));
     }
     @Test void configuredBudgetAppliesToEveryCall(){
         ModelGateway gateway=mock(ModelGateway.class);
         when(gateway.modelName("local")).thenReturn("fixture");
-        when(gateway.generate(eq("local"),anyList(),eq(128))).thenReturn(new ModelGateway.Answer("OK",3L,2L,1L,"stop",1));
+        when(gateway.generateForConfiguration(eq("local"),isNull(),anyList(),eq(128))).thenReturn(new ModelGateway.Answer("OK",3L,2L,1L,"stop",1));
         var service=new EvaluationService(gateway,mock(JdbcTemplate.class),mock(TransactionTemplate.class));
         service.run(new EvaluationService.Request("local","Answer OK","OK",128));
-        verify(gateway,times(5)).generate(eq("local"),anyList(),eq(128));
+        verify(gateway,times(5)).generateForConfiguration(eq("local"),isNull(),anyList(),eq(128));
         assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.run(new EvaluationService.Request("local","Answer OK","OK",513)));
         verify(gateway,times(1)).modelName("local");
+        verify(gateway).configurationIdentity("local");
         verifyNoMoreInteractions(gateway);
+    }
+    @Test void configurationChangeInvalidatesRemainingCalls(){
+        var gateway=mock(ModelGateway.class);
+        var identity=new Object();
+        when(gateway.modelName("local")).thenReturn("fixture");
+        when(gateway.configurationIdentity("local")).thenReturn(identity);
+        when(gateway.generateForConfiguration(eq("local"),same(identity),anyList(),eq(512)))
+            .thenReturn(new ModelGateway.Answer("OK",3L,2L,1L,"stop",1))
+            .thenThrow(new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.CONFLICT,"配置已变化"));
+        var service=new EvaluationService(gateway,mock(JdbcTemplate.class),mock(TransactionTemplate.class));
+        var run=service.run(new EvaluationService.Request("local","Answer OK","OK"));
+        assertTrue(run.results().getFirst().passed());
+        assertTrue(run.results().stream().skip(1).allMatch(result->!result.passed()&&result.errorCode()!=null));
+        verify(gateway,never()).generate(anyString(),anyList(),anyInt());
     }
 }
