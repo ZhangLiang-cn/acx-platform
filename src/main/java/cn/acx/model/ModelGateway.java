@@ -20,15 +20,21 @@ public class ModelGateway {
     public record Answer(String content, Long tokens, Long promptTokens, Long completionTokens, String finishReason, long latencyMs) {}
     private final Map<String,Model> models = new java.util.concurrent.ConcurrentSkipListMap<>();
     private final RestClient client;
-    private final Semaphore slots;
+    private final Semaphore slots, localSlots;
+    private final int localConcurrencyLimit;
     private final java.util.concurrent.atomic.LongAdder accepted=new java.util.concurrent.atomic.LongAdder(), rejected=new java.util.concurrent.atomic.LongAdder(), succeeded=new java.util.concurrent.atomic.LongAdder(), failed=new java.util.concurrent.atomic.LongAdder();
     private final int concurrencyLimit, connectTimeoutSeconds, readTimeoutSeconds;
     public record RuntimeLimits(int concurrencyLimit,int activeRequests,int connectTimeoutSeconds,int readTimeoutSeconds) {}
     public record RuntimeCounters(long accepted,long rejected,long succeeded,long failed) {}
+    public record LocalRuntime(int concurrencyLimit,int activeRequests) {}
+    public LocalRuntime localRuntime(){return new LocalRuntime(localConcurrencyLimit,localConcurrencyLimit-localSlots.availablePermits());}
     public RuntimeCounters runtimeCounters(){return new RuntimeCounters(accepted.sum(),rejected.sum(),succeeded.sum(),failed.sum());}
     public RuntimeLimits runtimeLimits(){return new RuntimeLimits(concurrencyLimit,concurrencyLimit-slots.availablePermits(),connectTimeoutSeconds,readTimeoutSeconds);}
     public ModelGateway(String cloudUrl,String cloudModel,String cloudKey,String localUrl,String localModel,String localKey){
         this(cloudUrl,cloudModel,cloudKey,localUrl,localModel,localKey,2,8,40);
+    }
+    public ModelGateway(String cloudUrl,String cloudModel,String cloudKey,String localUrl,String localModel,String localKey,int concurrencyLimit,int connectTimeoutSeconds,int readTimeoutSeconds){
+        this(cloudUrl,cloudModel,cloudKey,localUrl,localModel,localKey,concurrencyLimit,connectTimeoutSeconds,readTimeoutSeconds,1);
     }
     @org.springframework.beans.factory.annotation.Autowired
     public ModelGateway(@Value("${ACX_CLOUD_URL:}") String cloudUrl,
@@ -39,13 +45,16 @@ public class ModelGateway {
                         @Value("${ACX_LOCAL_KEY:}") String localKey,
                         @Value("${ACX_MODEL_CONCURRENCY:2}") int concurrencyLimit,
                         @Value("${ACX_CONNECT_TIMEOUT_SECONDS:8}") int connectTimeoutSeconds,
-                        @Value("${ACX_READ_TIMEOUT_SECONDS:40}") int readTimeoutSeconds) {
-        if(concurrencyLimit<1||concurrencyLimit>32||connectTimeoutSeconds<1||connectTimeoutSeconds>60||readTimeoutSeconds<1||readTimeoutSeconds>240)
+                        @Value("${ACX_READ_TIMEOUT_SECONDS:40}") int readTimeoutSeconds,
+                        @Value("${ACX_LOCAL_CONCURRENCY:1}") int localConcurrencyLimit) {
+        if(localConcurrencyLimit<1||localConcurrencyLimit>concurrencyLimit||concurrencyLimit<1||concurrencyLimit>32||connectTimeoutSeconds<1||connectTimeoutSeconds>60||readTimeoutSeconds<1||readTimeoutSeconds>240)
             throw new IllegalArgumentException("Invalid ACX model gateway resource limits");
         this.concurrencyLimit=concurrencyLimit;
         this.connectTimeoutSeconds=connectTimeoutSeconds;
         this.readTimeoutSeconds=readTimeoutSeconds;
         this.slots=new Semaphore(concurrencyLimit,true);
+        this.localConcurrencyLimit=localConcurrencyLimit;
+        this.localSlots=new Semaphore(localConcurrencyLimit,true);
         add("cloud",cloudModel,cloudUrl,cloudKey,"CLOUD");
         add("local",localModel,localUrl,localKey,"LOCAL");
         var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(connectTimeoutSeconds))
@@ -102,7 +111,9 @@ public class ModelGateway {
     }
     private Answer generate(Model m,List<Map<String,String>> messages,int maxTokens) {
         if(maxTokens<1 || maxTokens>2048) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"输出预算不合法");
-        if(!slots.tryAcquire()){rejected.increment();throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"推理并发已满");}
+        boolean local=m.type.equals("LOCAL");
+        if(local&&!localSlots.tryAcquire()){rejected.increment();throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"本地模型并发已满");}
+        if(!slots.tryAcquire()){if(local)localSlots.release();rejected.increment();throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"推理并发已满");}
         accepted.increment();
         boolean completed=false;
         long start=System.nanoTime();
@@ -141,7 +152,7 @@ public class ModelGateway {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,message+" (HTTP "+status+")");
         } catch(RestClientException e) {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"供应商连接、超时或响应解析异常");
-        } finally { if(completed)succeeded.increment();else failed.increment();slots.release(); }
+        } finally { if(completed)succeeded.increment();else failed.increment();slots.release();if(local)localSlots.release(); }
     }
     static Long number(Object o) {
         if(!(o instanceof Number n)) return null;
