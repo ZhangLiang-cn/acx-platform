@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {summarizeInference} from './inference-stats.mjs'
 import {responseError,transportError} from './api-errors.mjs'
 import {pairedStats} from './paired-analysis.mjs'
 import {parseDataset} from './batch-dataset.mjs'
@@ -51,14 +52,7 @@ const inferenceOutcome=ref('ALL')
 const inferenceModel=ref('ALL')
 const inferenceModels=computed(()=>[...new Set(inferenceHistory.value.map(r=>r.response.selectedModel||r.request.model))].sort())
 const visibleInferenceHistory=computed(()=>{const q=inferenceSearch.value.trim().toLowerCase();return inferenceHistory.value.filter(r=>(inferenceMode.value==='ALL'||r.request.mode===inferenceMode.value)&&(inferenceOutcome.value==='ALL'||(inferenceOutcome.value==='OUTPUT')===!!r.response.content.trim())&&(inferenceModel.value==='ALL'||(r.response.selectedModel||r.request.model)===inferenceModel.value)&&(!q||[r.request.prompt,r.response.selectedModel||r.request.model].some(v=>v.toLowerCase().includes(q))))})
-const inferenceStats=computed(()=>{
- const rows=visibleInferenceHistory.value
- const tokenRows=rows.filter(r=>typeof r.response.tokens==='number'&&Number.isSafeInteger(r.response.tokens)&&r.response.tokens>=0)
- const tokens=tokenRows.reduce((n,r)=>n+(r.response.tokens??0),0)
- const latencyRows=rows.filter(r=>typeof r.response.latencyMs==='number'&&Number.isFinite(r.response.latencyMs)&&r.response.latencyMs>=0)
- const latencies=latencyRows.map(r=>r.response.latencyMs).sort((a,b)=>a-b)
- return {total:rows.length,output:rows.filter(r=>r.response.content.trim()).length,models:new Set(rows.map(r=>r.response.selectedModel||r.request.model)).size,knownTokens:tokenRows.length,tokens:tokenRows.length&&Number.isSafeInteger(tokens)?tokens:null,knownLatency:latencyRows.length,medianLatency:latencies.length?latencies.length%2?latencies[Math.floor(latencies.length/2)]:(latencies[latencies.length/2-1]+latencies[latencies.length/2])/2:null}
-})
+const inferenceStats=computed(()=>summarizeInference(visibleInferenceHistory.value))
 function resetInferenceFilters(){inferenceSearch.value='';inferenceMode.value='ALL';inferenceOutcome.value='ALL';inferenceModel.value='ALL'}
 function exportInferenceHistory(filtered:boolean){const records=filtered?visibleInferenceHistory.value:inferenceHistory.value;if(!records.length||!window.confirm('导出包含原始任务、模型输出及可能敏感的参考资料。确认下载？'))return;const url=URL.createObjectURL(new Blob([JSON.stringify({format:'acx-inference-history',version:1,scope:filtered?'filtered':'session',exportedAt:new Date().toISOString(),records},null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='acx-inference-history-'+Date.now()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 function removeInference(id:number){if(busy.value||!window.confirm('删除这条会话记录？不会删除服务端数据。'))return;inferenceHistory.value=inferenceHistory.value.filter(r=>r.id!==id);if(activeInferenceId.value===id){const next=inferenceHistory.value[0];if(next)openInference(next);else{activeInferenceId.value=null;answer.value=null;answerSnapshot.value=null;answerCompletedAt.value='';answerRetained.value=false;copyState.value='';clearCostRates()}}if(!inferenceModels.value.includes(inferenceModel.value))inferenceModel.value='ALL'}
