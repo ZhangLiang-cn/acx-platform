@@ -823,3 +823,11 @@ pre,code{overflow-wrap:anywhere}
 .model .model-main{min-width:0;overflow-wrap:anywhere}
 @media(min-width:801px) and (max-width:1150px){.model .model-row-actions{flex-basis:100%;padding-left:57px}}
 @media(max-width:800px){.model .model-row-actions{width:100%;padding-left:0}.model-row-actions button{flex:1 1 auto;white-space:normal}}
+
+/* Task deliverable: readable, bounded output preview distinct from execution logs. */
+.task-deliverable{margin:20px 0;padding:18px;border:1px solid #ccdbee;border-radius:12px;background:#f8faff;min-width:0}
+.task-deliverable .section-head{align-items:flex-start;gap:12px;margin-bottom:12px}
+.task-deliverable h3{margin:0;font-size:15px;color:#29476f}
+.task-deliverable .section-head p{margin:6px 0 0;color:#526781;font-size:12px;line-height:1.6}
+.task-deliverable pre{margin:0;padding:16px;max-height:420px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#fff;border:1px solid #dfe7f1;border-radius:8px;font:inherit;font-size:14px;line-height:1.8;color:#263b56}
+@media(max-width:600px){.task-deliverable{padding:12px}.task-deliverable .section-head{flex-wrap:wrap}.task-deliverable pre{padding:12px;max-height:320px}}
