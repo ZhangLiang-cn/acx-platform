@@ -60,6 +60,24 @@ public class ModelHealthService {
     public Profile select(String strategy){
         return select(profiles(),strategy).orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,"LOCAL_ONLY".equals(strategy)?"仅本地路由需要至少一个 24 小时内实测响应成功的本地模型":"自动路由需要至少一个 24 小时内实测响应成功的模型"));
     }
+    public Profile selectByCapability(String complexity){
+        synchronized(gateway){
+            return selectByCapability(profiles(),new ModelCapabilityService(jdbc,gateway).list(),complexity)
+                .orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,"没有近期实测成功且声明能力等级满足任务要求的模型"));
+        }
+    }
+    private static int tierRank(String tier){
+        return switch(tier==null?"":tier){case "LIGHT"->1;case "STANDARD"->2;case "ADVANCED"->3;default->0;};
+    }
+    static Optional<Profile> selectByCapability(List<Profile> profiles,List<ModelCapabilityService.Profile> capabilities,String complexity){
+        int required=switch(complexity==null?"":complexity){case "LOW"->1;case "MEDIUM"->2;case "HIGH"->3;default->throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"未知任务复杂度");};
+        var ranks=new HashMap<String,Integer>();
+        for(var c:capabilities)ranks.put(c.modelId(),tierRank(c.tier()));
+        Instant now=Instant.now();
+        return profiles.stream().filter(p->"RESPONDED".equals(p.state())&&p.latencyMs()!=null&&p.latencyMs()>=0&&p.testedAt()!=null&&
+            !p.testedAt().isBefore(now.minus(Duration.ofHours(24)))&&!p.testedAt().isAfter(now)&&ranks.getOrDefault(p.modelId(),0)>=required)
+            .min(Comparator.<Profile>comparingInt(p->ranks.get(p.modelId())).thenComparingLong(Profile::latencyMs).thenComparing(Profile::modelId));
+    }
     public Profile selectLowestCost(String currency,int inputEstimate,int outputBudget){
         if(currency==null||!Set.of("CNY","USD").contains(currency)||inputEstimate<1||inputEstimate>1000000||outputBudget<1||outputBudget>4096)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"成本路由需要有效币种、输入估算和输出预算");
