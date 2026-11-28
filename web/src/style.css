@@ -486,3 +486,9 @@ input,textarea,select{border-radius:9px}
 .filter-bar .actions button{min-height:36px;white-space:nowrap}
 @media(max-width:600px){.filter-bar .actions{width:100%}.filter-bar .actions button{flex:1}.filter-bar .history-filter-count{width:100%}}
 @media(prefers-reduced-motion:reduce){.shell *, .shell *::before,.shell *::after{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+/* Per-model probe outcome, separate from persisted health snapshot. */
+.model-probe-result{margin:8px 0;padding:8px 12px;border:1px solid #cde3da;border-radius:7px;background:#f4faf7;color:#27654f;font-size:13px;line-height:1.55;overflow-wrap:anywhere;max-width:100%}
+.model-probe-result.failed{border-color:#efd0cc;background:#fff7f6;color:#983c32}
+.model-main{min-width:0}
+@media(max-width:600px){.model-probe-result{padding:8px 10px}.model-row-actions{flex-wrap:wrap;gap:6px}}
