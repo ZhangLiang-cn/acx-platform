@@ -30,8 +30,8 @@ class TaskDatabaseTest {
     @Test void approvalAndCheckpointSurviveServiceReconstruction(){
         var model=mock(ModelGateway.class);
         when(model.modelName("fixture")).thenReturn("test-model");
-        when(model.generate(eq("fixture"),anyList(),eq(768))).thenReturn(answer("1|-|分析\n2|1|综合"));
-        when(model.generate(eq("fixture"),anyList(),eq(1024))).thenReturn(answer("analysis"),answer("wrong"),answer("42"));
+        when(model.generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(768))).thenReturn(answer("1|-|分析\n2|1|综合"));
+        when(model.generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(1024))).thenReturn(answer("analysis"),answer("wrong"),answer("42"));
         var service=new TaskService(jdbc,tx,model);
         var created=service.create(new TaskService.Create("checkpoint test","Find answer","fixture","42"));
         var task=(java.util.Map<?,?>)created.get("task"); UUID id=(UUID)task.get("id");
@@ -53,8 +53,8 @@ class TaskDatabaseTest {
     @Test void expiredLeaseRequiresManualRetryAndRejectsLateOutput(){
         var model=mock(ModelGateway.class);
         when(model.modelName("fixture")).thenReturn("test-model");
-        when(model.generate(eq("fixture"),anyList(),eq(768))).thenReturn(answer("1|-|分析\n2|1|综合"));
-        when(model.generate(eq("fixture"),anyList(),eq(1024))).thenReturn(answer("late"));
+        when(model.generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(768))).thenReturn(answer("1|-|分析\n2|1|综合"));
+        when(model.generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(1024))).thenReturn(answer("late"));
         var service=new TaskService(jdbc,tx,model);
         var task=(java.util.Map<?,?>)service.create(new TaskService.Create("lease test","Analyze","fixture",null)).get("task");
         UUID id=(UUID)task.get("id");
@@ -70,8 +70,8 @@ class TaskDatabaseTest {
     @Test void completionRejectsExpiredLeaseBeforeNextSchedulerSweep(){
         var model=mock(ModelGateway.class);
         when(model.modelName("fixture")).thenReturn("test-model");
-        when(model.generate(eq("fixture"),anyList(),eq(768))).thenReturn(answer("1|-|分析\n2|1|综合"));
-        when(model.generate(eq("fixture"),anyList(),eq(1024))).thenReturn(answer("late output"));
+        when(model.generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(768))).thenReturn(answer("1|-|分析\n2|1|综合"));
+        when(model.generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(1024))).thenReturn(answer("late output"));
         var service=new TaskService(jdbc,tx,model);
         UUID id=(UUID)((java.util.Map<?,?>)service.create(new TaskService.Create("late completion test","Analyze","fixture",null)).get("task")).get("id");
         try{
