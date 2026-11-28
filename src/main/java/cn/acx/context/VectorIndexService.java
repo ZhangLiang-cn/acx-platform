@@ -19,6 +19,27 @@ public class VectorIndexService {
         var c=store.coverage(gateway.fingerprint(),config.dimensions());
         return new Status(config.configured(),c.total(),c.current(),c.stale(),c.total()-c.current()-c.stale(),indexSlot.availablePermits()==0);
     }
+    public record DocumentStatus(UUID id,long total,long current,long stale,long missing,long blank){}
+    public DocumentStatus documentStatus(UUID id){
+        if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM acx_context_items WHERE id=?)",Boolean.class,id)))
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND,"资料不存在");
+        var config=gateway.status();
+        var chunks=jdbc.query("""
+            SELECT c.content,v.model_fingerprint,v.dimensions
+            FROM acx_context_chunks c LEFT JOIN acx_context_vectors v
+            ON c.item_id=v.item_id AND c.chunk_index=v.chunk_index
+            WHERE c.item_id=? ORDER BY c.chunk_index
+            """,(rs,n)->new Object[]{rs.getString(1),rs.getString(2),rs.getInt(3)},id);
+        long current=0,stale=0,missing=0,blank=0;
+        String fingerprint=gateway.fingerprint();
+        for(var row:chunks){
+            if(((String)row[0]).isBlank()){blank++;continue;}
+            if(row[1]==null)missing++;
+            else if(config.configured()&&fingerprint.equals(row[1])&&((Integer)row[2])==config.dimensions())current++;
+            else stale++;
+        }
+        return new DocumentStatus(id,chunks.size(),current,stale,missing,blank);
+    }
     public record BuildResult(UUID id,int chunk,boolean indexed,Status status){}
     public BuildResult buildNext(UUID id,boolean consent){
         if(!consent)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"必须确认向量化将向所配置模型发送文档片段");
@@ -32,9 +53,9 @@ public class VectorIndexService {
                 SELECT c.item_id,c.chunk_index,c.content FROM acx_context_chunks c
                 LEFT JOIN acx_context_vectors v ON c.item_id=v.item_id AND c.chunk_index=v.chunk_index
                 WHERE c.item_id=? AND (v.item_id IS NULL OR v.model_fingerprint<>? OR v.dimensions<>?)
-                  AND c.content ~ '[^[:space:]]'
-                ORDER BY c.chunk_index LIMIT 1
+                  ORDER BY c.chunk_index
                 """,(rs,n)->new Chunk(rs.getObject(1,UUID.class),rs.getInt(2),rs.getString(3)),id,fingerprint,config.dimensions());
+            next=next.stream().filter(c->!c.text().isBlank()).toList();
             if(next.isEmpty()){
                 if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM acx_context_items WHERE id=?)",Boolean.class,id)))throw new ResponseStatusException(HttpStatus.NOT_FOUND,"资料不存在");
                 return new BuildResult(id,-1,false,status());
