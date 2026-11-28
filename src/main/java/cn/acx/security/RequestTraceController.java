@@ -22,4 +22,20 @@ public class RequestTraceController {
             ? jdbc.queryForList(columns + order, bounded)
             : jdbc.queryForList(columns + " WHERE client_request_id=?" + order, clientRequestId, bounded);
     }
+    @GetMapping("/summary")
+    public Map<String,Object> summary(@RequestParam(defaultValue="24") int hours) {
+        int window = Math.max(1, Math.min(168, hours));
+        Map<String,Object> result = new java.util.LinkedHashMap<>(jdbc.queryForMap("""
+            SELECT count(*) AS total,
+                count(*) FILTER (WHERE state='RUNNING') AS unfinished,
+                count(*) FILTER (WHERE state='RETURNED') AS returned,
+                count(*) FILTER (WHERE state='INTERRUPTED') AS interrupted,
+                count(*) FILTER (WHERE http_status >= 400) AS http_errors,
+                round(avg(elapsed_ms)) AS avg_elapsed_ms
+            FROM acx_request_traces
+            WHERE started_at >= now() - (? * interval '1 hour')
+            """, window));
+        result.put("hours", window);
+        return result;
+    }
 }
