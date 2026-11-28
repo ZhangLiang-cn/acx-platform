@@ -89,4 +89,24 @@ class TaskDatabaseTest {
             assertEquals("PENDING",jdbc.queryForObject("SELECT state FROM acx_task_steps WHERE task_id=? AND step_no=1",String.class,id));
         }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}
     }
+    @Test void renamedModelCannotApproveOrRetryTask(){
+        var model=mock(ModelGateway.class);
+        when(model.modelName("fixture")).thenReturn("test-model");
+        when(model.generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(768))).thenReturn(answer("1|-|分析\n2|1|综合"));
+        when(model.generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(1024))).thenReturn(answer(""));
+        var service=new TaskService(jdbc,tx,model);
+        UUID id=(UUID)((java.util.Map<?,?>)service.create(new TaskService.Create("model change test","Analyze","fixture",null)).get("task")).get("id");
+        try{
+            when(model.modelName("fixture")).thenReturn("renamed");
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.approve(id));
+            assertEquals("DRAFT",jdbc.queryForObject("SELECT state FROM acx_tasks WHERE id=?",String.class,id));
+            when(model.modelName("fixture")).thenReturn("test-model");
+            service.approve(id);
+            service.execute(service.claim());
+            when(model.modelName("fixture")).thenReturn("renamed");
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.retry(id));
+            assertEquals("FAILED",jdbc.queryForObject("SELECT state FROM acx_tasks WHERE id=?",String.class,id));
+            assertEquals(2,jdbc.queryForObject("SELECT calls FROM acx_tasks WHERE id=?",Integer.class,id));
+        }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}
+    }
 }
