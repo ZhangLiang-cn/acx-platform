@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {routePreflight} from '../src/route-preflight.mjs';
+const models=[{id:'a',type:'LOCAL'},{id:'b',type:'CLOUD'},{id:'c',type:'LOCAL'}];
+const profiles=[{modelId:'a',state:'RESPONDED'},{modelId:'b',state:'RESPONDED'},{modelId:'c',state:'STALE'}];
+const run=(strategy,prices={},caps={},currency='CNY')=>routePreflight(models,profiles,prices,caps,strategy,currency);
+test('healthy candidates only',()=>{assert.deepEqual(run('LOCAL_FIRST').candidates.map(m=>m.id),['a','b']);assert.equal(run('LOCAL_FIRST').excluded.health,1)});
+test('local only',()=>assert.deepEqual(run('LOCAL_ONLY').candidates.map(m=>m.id),['a']));
+test('cost route requires matching currency',()=>assert.deepEqual(run('LOW_COST',{a:{currency:'USD'},b:{currency:'CNY'}}).candidates.map(m=>m.id),['b']));
+test('capability requires own configured record',()=>assert.deepEqual(run('CAPABILITY',{},Object.create({a:{tier:'LIGHT'}})).candidates,[]));
+test('no healthy candidates',()=>assert.equal(routePreflight(models,[],{},{} ,'LOCAL_FIRST','CNY').candidates.length,0));
