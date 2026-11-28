@@ -23,7 +23,7 @@ public class SkillRegistry {
         int n=jdbc.update("INSERT INTO acx_skills(id,name,description,instructions,enabled) VALUES (?,?,?,?,false) ON CONFLICT(id) DO NOTHING",
             s.id(),s.name().strip(),s.description().strip(),s.instructions().strip());
         if(n==0) throw new ResponseStatusException(HttpStatus.CONFLICT,"技能 ID 已存在");
-        return new Skill(s.id(),s.name(),s.description(),s.instructions(),false);
+        return new Skill(s.id(),s.name().strip(),s.description().strip(),s.instructions().strip(),false);
     }
     public record Edit(String name,String description,String instructions) {}
     public Skill edit(String id, Edit s){
@@ -45,7 +45,7 @@ public class SkillRegistry {
     public List<Skill> select(String text,List<String> requested){
         var active=list().stream().filter(Skill::enabled).toList();
         if(requested!=null&&!requested.isEmpty()){
-            if(requested.size()>3 || new HashSet<>(requested).size()!=requested.size())
+            if(requested.size()>3 || requested.stream().anyMatch(id->id==null||id.isBlank()) || new HashSet<>(requested).size()!=requested.size())
                 throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"每次最多选择三个不同技能");
             return requested.stream().map(id->active.stream().filter(s->s.id().equals(id)).findFirst()
                 .orElseThrow(()->new ResponseStatusException(HttpStatus.BAD_REQUEST,"技能未启用或不存在"))).toList();
@@ -55,9 +55,13 @@ public class SkillRegistry {
             .limit(3).toList();
     }
     static int score(Skill skill,String text){
-        String input=text.toLowerCase(Locale.ROOT);
-        return (int)Arrays.stream((skill.name()+" "+skill.description()).toLowerCase(Locale.ROOT)
-            .split("[\\s,，、;；/]+")).filter(t->t.length()>=2 && input.contains(t)).distinct().count();
+        if(text==null||text.isBlank())return 0;
+        String input=normalize(text);
+        return (int)Arrays.stream(normalize(skill.name()+" "+skill.description()+" "+skill.id())
+            .split("[\\s\\p{Punct}，。；、：！？（）]+")).filter(t->t.length()>=2 && input.contains(t)).distinct().count();
+    }
+    private static String normalize(String value){
+        return java.text.Normalizer.normalize(value,java.text.Normalizer.Form.NFKC).toLowerCase(Locale.ROOT);
     }
     static boolean valid(String x,int n){return x!=null&&!x.isBlank()&&x.length()<=n;}
 }
