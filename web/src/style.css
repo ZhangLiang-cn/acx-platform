@@ -289,3 +289,12 @@ input,textarea,select{border-radius:9px}
 .task-model-warning p{margin:0;color:inherit;font-size:13px;line-height:1.65}
 .task-detail .task-controls{gap:8px;padding-top:2px}
 @media(max-width:520px){.task-model-warning{padding:12px}.task-controls>button{flex:1 1 auto}}
+
+
+/* Model registry: distinguish the operational action from configuration actions. */
+.model .model-row-actions{gap:7px;justify-content:flex-end;align-content:center;max-width:48%;flex-wrap:wrap}
+.model-row-actions .secondary,.model-row-actions .text-danger{font-size:13px;min-height:34px;padding:7px 11px}
+.model-row-actions .model-probe-action{background:#edf3fc;border-color:#b8cce8;color:#264f89}
+.model-row-actions .model-probe-action:hover:not(:disabled){background:#dfeafa;border-color:#8faed7}
+@media(max-width:1050px){.model .model-row-actions{max-width:100%;width:100%;justify-content:flex-start}}
+@media(max-width:460px){.model .model-row-actions>button{flex:1 1 calc(33.33% - 7px)}}
