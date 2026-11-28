@@ -25,9 +25,9 @@ public class CognitiveService {
     public record Reference(String label,UUID id,String kind,String title,String source,int chunk,String overlapSourceLabel,int omittedPrefixChars,String inputExcerpt,String suffixOverlapSourceLabel,int omittedSuffixChars) {
         public Reference(String label,UUID id,String kind,String title,String source,int chunk){this(label,id,kind,title,source,chunk,null,0,null,null,0);}
     }
-    public record Response(String content,Long tokens,long latencyMs,int calls,List<String> skills,List<String> stages,List<Reference> references,int contextChars,String selectedModel,String reviewStatus,int contextBudgetChars,String finishReason,CitationAudit citationAudit,CitationAudit initialCitationAudit,Long promptTokens,Long completionTokens,TaskComplexity.Assessment complexity,List<Attempt> attempts,String escalationStatus,ContextUsage contextUsage) {
+    public record Response(String content,Long tokens,long latencyMs,int calls,List<String> skills,List<String> stages,List<Reference> references,int contextChars,String selectedModel,String reviewStatus,int contextBudgetChars,String finishReason,CitationAudit citationAudit,CitationAudit initialCitationAudit,Long promptTokens,Long completionTokens,TaskComplexity.Assessment complexity,List<Attempt> attempts,String escalationStatus,ContextUsage contextUsage,Integer allocatedOutputTokens,String outputBudgetStrategy) {
         public Response(String content,Long tokens,long latencyMs,int calls,List<String> skills,List<String> stages,List<Reference> references,int contextChars,String selectedModel,String reviewStatus,int contextBudgetChars,String finishReason){
-            this(content,tokens,latencyMs,calls,skills,stages,references,contextChars,selectedModel,reviewStatus,contextBudgetChars,finishReason,auditCitations(content,references),null,null,null,null,List.of(),"DISABLED",null);
+            this(content,tokens,latencyMs,calls,skills,stages,references,contextChars,selectedModel,reviewStatus,contextBudgetChars,finishReason,auditCitations(content,references),null,null,null,null,List.of(),"DISABLED",null,null,null);
         }
     }
     public record ContextUsage(int userChars,int policyChars,int skillChars,int evidenceChars,int reviewReserveChars,int skippedSkills,int duplicateEvidence,int duplicateEvidenceChars,int skippedEvidenceByBudget,int overlapEvidenceChars) {}
@@ -211,7 +211,7 @@ public class CognitiveService {
             reviewMessages.add(ModelGateway.message("user",feedback));
             if(reviewMessages.stream().mapToLong(m->m.get("content").length()).sum()>MAX_CONTEXT_CHARS){
                 stages.add("审查输入超出字符预算，保留初始回答");
-                return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,"SKIPPED_BUDGET",MAX_CONTEXT_CHARS,finishReason,auditCitations(output,refs),initialAudit,promptTokens,completionTokens,complexity,List.copyOf(attempts),escalationStatus,contextUsage);
+                return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,"SKIPPED_BUDGET",MAX_CONTEXT_CHARS,finishReason,auditCitations(output,refs),initialAudit,promptTokens,completionTokens,complexity,List.copyOf(attempts),escalationStatus,contextUsage,outputLimit,adaptiveBudget?"COMPLEXITY_RULES_V1":"FIXED");
             }
             calls++;
             try{
@@ -244,6 +244,6 @@ public class CognitiveService {
                 stages.add("二次审查调用失败，保留初始回答");
             }
         }
-        return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,reviewStatus,MAX_CONTEXT_CHARS,finishReason,auditCitations(output,refs),initialAudit,promptTokens,completionTokens,complexity,List.copyOf(attempts),escalationStatus,contextUsage);
+        return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,reviewStatus,MAX_CONTEXT_CHARS,finishReason,auditCitations(output,refs),initialAudit,promptTokens,completionTokens,complexity,List.copyOf(attempts),escalationStatus,contextUsage,outputLimit,adaptiveBudget?"COMPLEXITY_RULES_V1":"FIXED");
     }
 }
