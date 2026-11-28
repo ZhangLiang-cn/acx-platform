@@ -16,6 +16,7 @@ public class AcxController {
     public record Chat(String modelId,String message,Integer maxOutputTokens) {
         public Chat(String modelId,String message){this(modelId,message,null);}
     }
+    @GetMapping("/api/v1/model-runtime") public Object runtime(){return gateway.runtimeLimits();}
     @GetMapping("/api/v1/models") public Object models(){return gateway.list();}
     @PostMapping("/api/v1/models/{id}/probe") public Object probe(@PathVariable String id){
         return health.probe(id);
