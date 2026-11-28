@@ -11,3 +11,9 @@ test('identifies invalid row and field',()=>{
  assert.throws(()=>parseDataset('[{"question":"q","expected":"a"},{"question":"q","expected":1}]'),/第 2 题.*expected/)
  assert.throws(()=>parseDataset(JSON.stringify([{question:'x'.repeat(8001),expected:'a'}])),/question/)
 })
+
+test('enforces UTF-8 byte limits before parsing',()=>{
+ assert.throws(()=>parseDataset('中'.repeat(133334)),/400 KB/)
+ assert.throws(()=>parseDataset(' '.repeat(400001)),/400 KB/)
+ assert.throws(()=>parseDataset(null),/400 KB/)
+})
