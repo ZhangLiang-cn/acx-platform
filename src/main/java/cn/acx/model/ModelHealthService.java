@@ -17,10 +17,12 @@ public class ModelHealthService {
     public List<Profile> profiles(){
         var saved=jdbc.query("SELECT model_id,model_name,state,latency_ms,tested_at,error FROM acx_model_probes",
             (rs,n)->new Profile(rs.getString(1),rs.getString(2),"",rs.getString(3),rs.getObject(4,Long.class),rs.getTimestamp(5).toInstant(),rs.getString(6)));
+        var byId=new HashMap<String,Profile>();
+        for(var p:saved)byId.put(p.modelId(),p);
         var result=new ArrayList<Profile>();
         Instant now=Instant.now();
         for(var m:gateway.list()){
-            var row=saved.stream().filter(p->p.modelId().equals(m.id())&&p.modelName().equals(m.name())).findFirst();
+            var row=Optional.ofNullable(byId.get(m.id())).filter(p->p.modelName().equals(m.name()));
             if(row.isEmpty())result.add(new Profile(m.id(),m.name(),m.type(),"UNTESTED",null,null,null));
             else{
                 var p=row.get();
