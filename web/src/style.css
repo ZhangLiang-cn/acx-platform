@@ -72,3 +72,13 @@ button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-vis
 .results article pre{flex:1;min-height:76px}
 @media(max-width:1000px){.run-summary{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:400px){.run-summary{grid-template-columns:1fr}}
+
+/* Retrieval results: rank, source metadata, evidence and inspection */
+.retrieval-hit{background:#fff;box-shadow:0 2px 8px #20385808}
+.retrieval-hit h3{display:flex;align-items:center;gap:9px;overflow-wrap:anywhere}
+.hit-rank{display:inline-grid;place-items:center;flex-shrink:0;min-width:30px;height:30px;padding:0 5px;border-radius:8px;color:#31558e;background:#eaf0fc;font-size:12px;font-variant-numeric:tabular-nums}
+.retrieval-hit .section-head{align-items:center;gap:12px}
+.retrieval-hit pre{line-height:1.75;background:#f8faff;max-height:250px}
+.retrieval-hit .actions{margin-top:12px;justify-content:flex-end}
+.retrieval-hit .tag{white-space:nowrap;font-variant-numeric:tabular-nums}
+@media(max-width:480px){.retrieval-hit .actions button{width:100%}}
