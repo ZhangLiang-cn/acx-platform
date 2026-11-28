@@ -12,6 +12,26 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class ApiKeyFilter extends OncePerRequestFilter {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ApiKeyFilter.class);
     private final byte[] key;
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private org.springframework.jdbc.core.JdbcTemplate traceJdbc;
+
+    private boolean startTrace(String requestId, String clientId, String operation) {
+        if (traceJdbc == null) return false;
+        try {
+            traceJdbc.update("INSERT INTO acx_request_traces(request_id,client_request_id,operation) VALUES (?,?,?)", java.util.UUID.fromString(requestId), "none".equals(clientId) ? null : java.util.UUID.fromString(clientId), operation);
+            return true;
+        } catch (org.springframework.dao.DataAccessException e) {
+            log.warn("Request trace start unavailable: {}", e.getClass().getSimpleName());
+            return false;
+        }
+    }
+    private void finishTrace(String requestId, boolean returned, int status, long elapsed) {
+        try {
+            traceJdbc.update("UPDATE acx_request_traces SET state=?,http_status=?,elapsed_ms=?,finished_at=now() WHERE request_id=? AND state='RUNNING'", returned ? "RETURNED" : "INTERRUPTED", status, elapsed, java.util.UUID.fromString(requestId));
+        } catch (org.springframework.dao.DataAccessException e) {
+            log.warn("Request trace finish unavailable: {}", e.getClass().getSimpleName());
+        }
+    }
     public ApiKeyFilter(@Value("${ACX_ADMIN_KEY:}") String key) {
         if (key.length() < 32) throw new IllegalArgumentException("ACX_ADMIN_KEY must contain at least 32 characters");
         this.key = key.getBytes(StandardCharsets.UTF_8);
@@ -39,12 +59,21 @@ public class ApiKeyFilter extends OncePerRequestFilter {
              var clientContext = org.slf4j.MDC.putCloseable("acxClientRequestId", clientId)) {
             long started = System.nanoTime();
             boolean returned = false;
+            String operation = switch (r.getServletPath()) {
+                case "/api/v1/chat" -> "CHAT";
+                case "/api/v1/chat/stream" -> "CHAT_STREAM";
+                case "/api/v1/acx/chat" -> "ENHANCED_CHAT";
+                case "/v1/chat/completions" -> "COMPAT_CHAT";
+                default -> null;
+            };
+            boolean traced = operation != null && "POST".equals(r.getMethod()) && startTrace(requestId, clientId, operation);
             log.debug("Authenticated API request started");
             try {
                 chain.doFilter(r,s);
                 returned = true;
             } finally {
                 long elapsed = java.util.concurrent.TimeUnit.NANOSECONDS.toMillis(System.nanoTime()-started);
+                if (traced) finishTrace(requestId, returned, s.getStatus(), elapsed);
                 // A returned HTTP handler is not proof of successful model execution.
                 log.info("API handler returned={} httpStatus={} elapsedMs={}", returned, s.getStatus(), elapsed);
             }
