@@ -36,6 +36,15 @@ class InferenceArchiveControllerTest {
         status(400,()->api.list(KEY,0,51));
         verifyNoInteractions(jdbc,manager);
     }
+    @Test void searchRejectsUnauthorizedAndInvalidFilters(){
+        status(401,()->api.search("wrong","","ALL","",0,20));
+        status(400,()->api.search(KEY,"a".repeat(201),"ALL","",0,20));
+        status(400,()->api.search(KEY,"","invalid","",0,20));
+        status(400,()->api.search(KEY,"","ALL","m".repeat(201),0,20));
+        status(400,()->api.search(KEY,"","ALL","",-1,20));
+        status(400,()->api.search(KEY,"","ALL","",0,51));
+        verifyNoInteractions(jdbc,manager);
+    }
     @Test void validatesSaveBeforeStartingTransaction(){
         status(400,()->api.save(KEY,null));
         status(400,()->api.save(KEY,new InferenceArchiveController.Save("m","invalid","p","a",null,null)));
