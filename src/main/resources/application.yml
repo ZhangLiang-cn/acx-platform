@@ -15,3 +15,7 @@ spring:
       mode: always
   jackson:
     default-property-inclusion: non_null
+
+logging:
+  pattern:
+    level: '%5p [acxRequestId:%X{acxRequestId:-none}]'
