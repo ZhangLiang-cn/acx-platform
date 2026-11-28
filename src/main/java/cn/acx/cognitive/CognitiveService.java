@@ -174,7 +174,7 @@ public class CognitiveService {
             firstCallFailed=true;
             answer=new ModelGateway.Answer("",null,null,null,"ERROR",0);
         }
-        String output=answer.content();
+        String output=Objects.requireNonNullElse(answer.content(),"");
         String finishReason=answer.finishReason();
         Long tokens=answer.tokens();
         Long promptTokens=answer.promptTokens(),completionTokens=answer.completionTokens();
@@ -212,7 +212,7 @@ public class CognitiveService {
                     tokens=combineUsage(tokens,next.tokens());
                     promptTokens=combineUsage(promptTokens,next.promptTokens());
                     completionTokens=combineUsage(completionTokens,next.completionTokens());
-                    if(!next.content().isBlank()&&"stop".equals(next.finishReason())&&auditCitations(next.content(),refs).unknown().isEmpty()){
+                    if(next.content()!=null&&!next.content().isBlank()&&"stop".equals(next.finishReason())&&auditCitations(next.content(),refs).unknown().isEmpty()){
                         output=next.content();finishReason=next.finishReason();selectedModel=upgradeId;
                         escalationStatus="COMPLETED";
                         stages.add("已升级至 "+upgrade.get().modelName()+"，通过基本输出与引用标签检查");
@@ -250,7 +250,7 @@ public class CognitiveService {
                 tokens=combineUsage(tokens,revised.tokens());
                 promptTokens=combineUsage(promptTokens,revised.promptTokens());
                 completionTokens=combineUsage(completionTokens,revised.completionTokens());
-                if(revised.content().isBlank()){
+                if(revised.content()==null||revised.content().isBlank()){
                     reviewStatus="FAILED";
                     stages.add("审查返回空内容，保留初始回答");
                 }else if(!"stop".equals(revised.finishReason())){
