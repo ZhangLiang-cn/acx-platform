@@ -574,4 +574,21 @@ class CognitiveServiceTest {
             new CognitiveService.Request("acx-auto","question",List.of(),true,false,true,512,true,"CAPABILITY",null,true,"AUTO",true)));
         verifyNoInteractions(gateway,context,hybrid,skills,health);
     }
+
+    @Test void reviewCannotSilentlyRemoveAllRecognizedSourceLabels(){
+        var gateway=mock(ModelGateway.class);
+        var context=mock(ContextStore.class);
+        when(context.search("question",true,false)).thenReturn(List.of(new ContextStore.Hit(UUID.randomUUID(),"KNOWLEDGE","manual","source",0,"known fact",2.0)));
+        when(gateway.generate(eq("local"),anyList(),eq(1024))).thenReturn(
+            new ModelGateway.Answer("draft [S1]",12L,8L,4L,"stop",1),
+            new ModelGateway.Answer("revised without source",20L,15L,5L,"stop",2));
+        var result=new CognitiveService(gateway,mock(SkillRegistry.class),context,mock(ModelHealthService.class))
+            .run(new CognitiveService.Request("local","question",List.of(),true,false,true,1024,true));
+        assertEquals("draft [S1]",result.content());
+        assertEquals("FAILED",result.reviewStatus());
+        assertEquals(List.of("S1"),result.citationAudit().recognized());
+        assertEquals(2,result.calls());
+        assertEquals(32L,result.tokens());
+        verify(gateway).generate(eq("local"),argThat(ms->ms.stream().anyMatch(m->m.get("content").contains("初稿使用了有效来源标签：S1"))),eq(1024));
+    }
 }
