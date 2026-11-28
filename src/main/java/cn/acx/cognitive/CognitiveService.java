@@ -19,7 +19,7 @@ public class CognitiveService {
         public Request(String modelId,String message,List<String> skillIds,boolean useKnowledge,boolean useMemory){this(modelId,message,skillIds,useKnowledge,useMemory,false);}
     }
     public record Reference(String label,UUID id,String kind,String title,String source,int chunk) {}
-    public record Response(String content,Long tokens,long latencyMs,int calls,List<String> skills,List<String> stages,List<Reference> references,int contextChars,String selectedModel,String reviewStatus,int contextBudgetChars) {}
+    public record Response(String content,Long tokens,long latencyMs,int calls,List<String> skills,List<String> stages,List<Reference> references,int contextChars,String selectedModel,String reviewStatus,int contextBudgetChars,String finishReason) {}
     private final ModelGateway gateway;
     private final SkillRegistry registry;
     private final ContextStore context;
@@ -63,6 +63,7 @@ public class CognitiveService {
         long started=System.nanoTime();
         var answer=gateway.generate(selectedModel,messages,outputLimit);
         String output=answer.content();
+        String finishReason=answer.finishReason();
         Long tokens=answer.tokens();
         int calls=1;
         int chars=messages.stream().mapToInt(m->m.get("content").length()).sum();
@@ -77,7 +78,7 @@ public class CognitiveService {
             reviewMessages.add(ModelGateway.message("user","审查上一条回答是否符合原任务、已有证据和明确约束。修正发现的问题，标明无法核实的内容。直接返回完整最终回答，不编造核验过程。"));
             if(reviewMessages.stream().mapToLong(m->m.get("content").length()).sum()>MAX_CONTEXT_CHARS){
                 stages.add("审查输入超出字符预算，保留初始回答");
-                return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,"SKIPPED_BUDGET",MAX_CONTEXT_CHARS);
+                return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,"SKIPPED_BUDGET",MAX_CONTEXT_CHARS,finishReason);
             }
             calls++;
             try{
@@ -86,8 +87,12 @@ public class CognitiveService {
                 if(revised.content().isBlank()){
                     reviewStatus="FAILED";
                     stages.add("审查返回空内容，保留初始回答");
+                }else if(!"stop".equals(revised.finishReason())){
+                    reviewStatus="FAILED";
+                    stages.add("审查未正常结束，保留初始回答");
                 }else{
                     output=revised.content();
+                    finishReason=revised.finishReason();
                     reviewStatus="COMPLETED";
                     stages.add("同模型二次审查完成（非独立事实核验）");
                 }
@@ -97,6 +102,6 @@ public class CognitiveService {
                 stages.add("二次审查调用失败，保留初始回答");
             }
         }
-        return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,reviewStatus,MAX_CONTEXT_CHARS);
+        return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,reviewStatus,MAX_CONTEXT_CHARS,finishReason);
     }
 }
