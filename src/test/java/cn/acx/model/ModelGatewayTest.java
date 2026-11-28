@@ -14,6 +14,7 @@ class ModelGatewayTest {
     private ModelGateway gateway;
     private final AtomicReference<String> received = new AtomicReference<>();
     private volatile int status = 200;
+    private String contentType="application/json";
     private final java.util.concurrent.CountDownLatch entered=new java.util.concurrent.CountDownLatch(1);
     private final java.util.concurrent.CountDownLatch release=new java.util.concurrent.CountDownLatch(1);
     private volatile boolean holdResponse;
@@ -33,7 +34,7 @@ class ModelGatewayTest {
                     catch(InterruptedException e){Thread.currentThread().interrupt();throw new java.io.IOException(e);}
                 }
                 byte[] bytes=response.getBytes(StandardCharsets.UTF_8);
-                exchange.getResponseHeaders().set("Content-Type","application/json");
+                exchange.getResponseHeaders().set("Content-Type",contentType);
                 exchange.sendResponseHeaders(status,bytes.length);
                 exchange.getResponseBody().write(bytes);
             } finally { exchange.close(); }
@@ -247,5 +248,32 @@ class ModelGatewayTest {
             status=200;
             assertFalse(gateway.generateDirectCached("local","failure",32).cacheHit());
         }finally{release.countDown();executor.shutdownNow();}
+    }
+    @Test void streamsRealHttpDeltasAndReleasesSlots(){
+        contentType="text/event-stream";
+        response="data: {\"choices\":[{\"delta\":{\"content\":\"你\"}}]}\n\n"
+            +"data: {\"choices\":[{\"delta\":{\"content\":\"好\"},\"finish_reason\":\"stop\"}]}\n\n"
+            +"data: {\"choices\":[],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":2}}\n\n"
+            +"data: [DONE]\n\n";
+        var parts=new java.util.ArrayList<String>();
+        var result=gateway.stream("local",List.of(ModelGateway.message("user","test")),32,parts::add);
+        assertEquals(List.of("你","好"),parts);
+        assertEquals("你好",result.content());
+        assertEquals(12L,result.tokens());
+        assertNotNull(result.firstTextMs());
+        assertTrue(received.get().contains("\"stream\":true"));
+        assertEquals(new ModelGateway.RuntimeCounters(1,0,1,0,1,0,"12"),gateway.runtimeCounters());
+        assertEquals(0,gateway.runtimeLimits().activeRequests());
+        assertEquals(0,gateway.localRuntime().activeRequests());
+    }
+    @Test void truncatedStreamRetainsDeltaButFailsAndReleasesSlots(){
+        contentType="text/event-stream";
+        response="data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n";
+        var parts=new java.util.ArrayList<String>();
+        assertThrows(ResponseStatusException.class,()->gateway.stream("local",List.of(ModelGateway.message("user","test")),32,parts::add));
+        assertEquals(List.of("partial"),parts);
+        assertEquals(1,gateway.runtimeCounters().failed());
+        assertEquals(0,gateway.runtimeLimits().activeRequests());
+        assertEquals(0,gateway.localRuntime().activeRequests());
     }
 }
