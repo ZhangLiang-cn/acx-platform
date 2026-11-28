@@ -21,7 +21,6 @@ const icons:Record<string,string>={grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z 
 const key=ref(''),connected=ref(false),models=ref<Model[]>([]),skills=ref<Skill[]>([]),selected=ref('')
 const tab=ref('overview'),busy=ref(false),error=ref(''),notice=ref(''),busyText=ref('')
 const question=ref('17 × 23 等于多少？只输出数字。'),expected=ref('391'),prompt=ref(''),answer=ref<Chat|null>(null)
-const outputBudget=ref(512)
 const run=ref<Run|null>(null),history=ref<Record<string,any>[]>([])
 const probes=ref<Record<string,{ok:boolean,text:string}>>({}),profiles=ref<Profile[]>([]),autoRoute=ref(false)
 function profile(id:string){return profiles.value.find(p=>p.modelId===id)}
