@@ -9,6 +9,7 @@ export function summarizeEvaluation(rows){
  return {n:rows.length,valid:valid.length,passed,errors:rows.length-valid.length,
   blocked:rows.filter(r=>r.error_code&&r.calls===0).length,
   rate:valid.length?Math.round(100*passed/valid.length):null,
+  endToEndRate:rows.length?Math.round(100*passed/rows.length):null,
   calls:callRows.length?callRows.reduce((a,r)=>a+r.calls,0):null,
   knownCalls:callRows.length,tokens,known:known.length,
   perSuccess:rows.length&&known.length===rows.length&&passed&&tokens!==null?Math.round(tokens/passed):null}
