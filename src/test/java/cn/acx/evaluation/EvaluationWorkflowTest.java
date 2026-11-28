@@ -36,4 +36,15 @@ class EvaluationWorkflowTest {
         verify(gateway,times(5)).generate(eq("local"),anyList(),eq(512));
         assertTrue(run.results().stream().allMatch(EvaluationService.Result::passed));
     }
+    @Test void configuredBudgetAppliesToEveryCall(){
+        ModelGateway gateway=mock(ModelGateway.class);
+        when(gateway.modelName("local")).thenReturn("fixture");
+        when(gateway.generate(eq("local"),anyList(),eq(128))).thenReturn(new ModelGateway.Answer("OK",3L,2L,1L,"stop",1));
+        var service=new EvaluationService(gateway,mock(JdbcTemplate.class),mock(TransactionTemplate.class));
+        service.run(new EvaluationService.Request("local","Answer OK","OK",128));
+        verify(gateway,times(5)).generate(eq("local"),anyList(),eq(128));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.run(new EvaluationService.Request("local","Answer OK","OK",513)));
+        verify(gateway,times(1)).modelName("local");
+        verifyNoMoreInteractions(gateway);
+    }
 }
