@@ -378,6 +378,10 @@ class CognitiveServiceTest {
         var result=new CognitiveService(gateway,mock(SkillRegistry.class),context,mock(ModelHealthService.class))
             .run(new CognitiveService.Request("local","question",List.of(),true,false,false,1024,true));
         assertEquals(200,result.contextUsage().overlapEvidenceChars());
+        assertNull(result.references().getFirst().overlapSourceLabel());
+        assertEquals(0,result.references().getFirst().omittedPrefixChars());
+        assertEquals("S1",result.references().getLast().overlapSourceLabel());
+        assertEquals(200,result.references().getLast().omittedPrefixChars());
         assertEquals(2,result.references().size());
         assertEquals(List.of("S1","S2"),result.citationAudit().recognized());
         verify(gateway).generate(eq("local"),argThat(ms->ms.stream().anyMatch(m->{
