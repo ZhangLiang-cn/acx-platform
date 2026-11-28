@@ -21,9 +21,9 @@ public class CognitiveService {
         public Request(String modelId,String message,List<String> skillIds,boolean useKnowledge,boolean useMemory){this(modelId,message,skillIds,useKnowledge,useMemory,false);}
     }
     public record Reference(String label,UUID id,String kind,String title,String source,int chunk) {}
-    public record Response(String content,Long tokens,long latencyMs,int calls,List<String> skills,List<String> stages,List<Reference> references,int contextChars,String selectedModel,String reviewStatus,int contextBudgetChars,String finishReason,CitationAudit citationAudit,CitationAudit initialCitationAudit) {
+    public record Response(String content,Long tokens,long latencyMs,int calls,List<String> skills,List<String> stages,List<Reference> references,int contextChars,String selectedModel,String reviewStatus,int contextBudgetChars,String finishReason,CitationAudit citationAudit,CitationAudit initialCitationAudit,Long promptTokens,Long completionTokens) {
         public Response(String content,Long tokens,long latencyMs,int calls,List<String> skills,List<String> stages,List<Reference> references,int contextChars,String selectedModel,String reviewStatus,int contextBudgetChars,String finishReason){
-            this(content,tokens,latencyMs,calls,skills,stages,references,contextChars,selectedModel,reviewStatus,contextBudgetChars,finishReason,auditCitations(content,references),null);
+            this(content,tokens,latencyMs,calls,skills,stages,references,contextChars,selectedModel,reviewStatus,contextBudgetChars,finishReason,auditCitations(content,references),null,null,null);
         }
     }
     public record CitationAudit(List<String> recognized,List<String> unknown,List<String> unused) {}
@@ -92,6 +92,7 @@ public class CognitiveService {
         String output=answer.content();
         String finishReason=answer.finishReason();
         Long tokens=answer.tokens();
+        Long promptTokens=answer.promptTokens(),completionTokens=answer.completionTokens();
         int calls=1;
         int chars=messages.stream().mapToInt(m->m.get("content").length()).sum();
         var stages=new ArrayList<>(List.of("任务输入校验","启用技能检索","资料检索："+refs.size()+" 个片段","有限上下文组装","模型调用完成"));
@@ -112,12 +113,14 @@ public class CognitiveService {
             reviewMessages.add(ModelGateway.message("user",feedback));
             if(reviewMessages.stream().mapToLong(m->m.get("content").length()).sum()>MAX_CONTEXT_CHARS){
                 stages.add("审查输入超出字符预算，保留初始回答");
-                return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,"SKIPPED_BUDGET",MAX_CONTEXT_CHARS,finishReason,auditCitations(output,refs),initialAudit);
+                return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,"SKIPPED_BUDGET",MAX_CONTEXT_CHARS,finishReason,auditCitations(output,refs),initialAudit,promptTokens,completionTokens);
             }
             calls++;
             try{
                 var revised=gateway.generate(selectedModel,reviewMessages,outputLimit);
                 tokens=combineUsage(tokens,revised.tokens());
+                promptTokens=combineUsage(promptTokens,revised.promptTokens());
+                completionTokens=combineUsage(completionTokens,revised.completionTokens());
                 if(revised.content().isBlank()){
                     reviewStatus="FAILED";
                     stages.add("审查返回空内容，保留初始回答");
@@ -133,11 +136,11 @@ public class CognitiveService {
                     stages.add("同模型二次审查完成（非独立事实核验）");
                 }
             }catch(org.springframework.web.server.ResponseStatusException e){
-                tokens=null;
+                tokens=null;promptTokens=null;completionTokens=null;
                 reviewStatus="FAILED";
                 stages.add("二次审查调用失败，保留初始回答");
             }
         }
-        return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,reviewStatus,MAX_CONTEXT_CHARS,finishReason,auditCitations(output,refs),initialAudit);
+        return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,reviewStatus,MAX_CONTEXT_CHARS,finishReason,auditCitations(output,refs),initialAudit,promptTokens,completionTokens);
     }
 }
