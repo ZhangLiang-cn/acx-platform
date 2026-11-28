@@ -529,3 +529,8 @@ input,textarea,select{border-radius:9px}
 .skill-card-actions{flex-wrap:wrap;gap:8px}
 .skill-card-actions button:focus-visible,.skill-card .switch:focus-visible{outline:2px solid #648ac6;outline-offset:3px}
 @media(max-width:600px){.skill-card-actions button{flex:1 1 auto}.skill-editor-meta{align-items:flex-start}}
+
+/* Context resource policy: compact explanatory row without duplicate metrics. */
+.allocation-policy-note{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:12px;margin-top:14px;padding:12px 14px;border-top:1px solid #dce4ef;color:#475569;font-size:13px;line-height:1.65}
+.allocation-policy-note>span{font-weight:650;color:#294465;white-space:nowrap}.allocation-policy-note>p{margin:0;overflow-wrap:anywhere}
+@media(max-width:600px){.allocation-policy-note{grid-template-columns:1fr;gap:4px;padding:12px 0}}
