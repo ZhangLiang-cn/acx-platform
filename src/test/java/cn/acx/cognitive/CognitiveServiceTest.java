@@ -412,4 +412,22 @@ class CognitiveServiceTest {
         assertEquals("b".repeat(600),middle.inputExcerpt());
         assertEquals(400,result.contextUsage().overlapEvidenceChars());
     }
+    @Test void reverseUnicodeOverlapPreservesSurrogates(){
+        var gateway=mock(ModelGateway.class);
+        var context=mock(ContextStore.class);
+        UUID id=UUID.randomUUID();
+        String overlap="🚀".repeat(200);
+        when(context.search("question",true,false)).thenReturn(List.of(
+            new ContextStore.Hit(id,"KNOWLEDGE","document","manual",1,overlap+"tail",3),
+            new ContextStore.Hit(id,"KNOWLEDGE","document","manual",0,"a".repeat(799)+"🌍"+overlap,2)));
+        when(gateway.generate(eq("local"),anyList(),eq(1024))).thenReturn(new ModelGateway.Answer("answer [S2]",10L,8L,2L,"stop",1));
+        var result=new CognitiveService(gateway,mock(SkillRegistry.class),context,mock(ModelHealthService.class))
+            .run(new CognitiveService.Request("local","question",List.of(),true,false,false,1024,true));
+        assertEquals(2,result.references().size());
+        var earlier=result.references().getLast();
+        assertEquals("S1",earlier.suffixOverlapSourceLabel());
+        assertEquals(400,earlier.omittedSuffixChars());
+        assertEquals("a".repeat(799)+"🌍",earlier.inputExcerpt());
+        assertEquals(400,result.contextUsage().overlapEvidenceChars());
+    }
 }
