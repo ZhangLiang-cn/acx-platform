@@ -1,6 +1,7 @@
 package cn.acx.api;
 
 import cn.acx.context.ContextStore;
+import cn.acx.context.HybridRetrievalService;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.web.bind.annotation.*;
@@ -9,7 +10,10 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/context")
 public class ContextController {
     private final ContextStore store;
-    public ContextController(ContextStore store){this.store=store;}
+    private final HybridRetrievalService hybrid;
+    public ContextController(ContextStore store,HybridRetrievalService hybrid){this.store=store;this.hybrid=hybrid;}
+    public record HybridSearch(String query,boolean knowledge,boolean memory,boolean consent){}
+    @PostMapping("/search/hybrid") public Object hybrid(@RequestBody HybridSearch input){return hybrid.search(input.query(),input.knowledge(),input.memory(),input.consent());}
     @GetMapping public Object list(@RequestParam String kind){return store.list(kind);}
     @GetMapping("/{id}") public Object detail(@PathVariable UUID id){return store.get(id);}
     @PostMapping public Object create(@RequestBody ContextStore.Create input){return store.create(input);}
