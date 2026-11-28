@@ -34,3 +34,11 @@ INSERT INTO acx_skills(id,name,description,instructions,enabled) VALUES
 ON CONFLICT(id) DO NOTHING;
 ALTER TABLE acx_eval_results DROP CONSTRAINT IF EXISTS acx_eval_results_mode_check;
 ALTER TABLE acx_eval_results ADD CONSTRAINT acx_eval_results_mode_check CHECK (mode IN ('DIRECT','SKILL','ACX','RETRY_CONTROL'));
+
+CREATE TABLE IF NOT EXISTS acx_custom_models (
+ id TEXT PRIMARY KEY,
+ name VARCHAR(200) NOT NULL,
+ url TEXT NOT NULL,
+ encrypted_key TEXT NOT NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
