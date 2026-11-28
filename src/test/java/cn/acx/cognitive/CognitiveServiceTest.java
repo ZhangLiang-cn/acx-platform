@@ -465,4 +465,44 @@ class CognitiveServiceTest {
         assertNull(result.references().getLast().suffixOverlapSourceLabel());
         assertTrue(result.references().getLast().inputExcerpt().endsWith(boundary));
     }
+
+    @Test void hybridEvidenceIsInjectedAndGenerationUsageRemainsSeparate(){
+        var gateway=mock(ModelGateway.class);
+        var context=mock(ContextStore.class);
+        var hybrid=mock(cn.acx.context.HybridRetrievalService.class);
+        var hit=new ContextStore.Hit(UUID.randomUUID(),"KNOWLEDGE","semantic source","manual",0,"retrieved evidence",0.03);
+        when(hybrid.search("question",true,false,true)).thenReturn(
+            new cn.acx.context.HybridRetrievalService.Result(List.of(
+                new cn.acx.context.HybridRetrievalService.Match(hit,1,2,0.8,0.03)),1,1,1,20,"BM25_EMBEDDING_RRF"));
+        when(gateway.generate(eq("local"),anyList(),eq(512))).thenReturn(new ModelGateway.Answer("answer [S1]",12L,8L,4L,"stop",1));
+        var service=new CognitiveService(gateway,mock(SkillRegistry.class),context,mock(ModelHealthService.class),hybrid);
+        var response=service.run(new CognitiveService.Request("local","question",List.of(),true,false,false,512,true,null,null,false,"HYBRID",true));
+        assertEquals(hit.id(),response.references().getFirst().id());
+        assertEquals(List.of("S1"),response.citationAudit().recognized());
+        assertEquals(1,response.calls());
+        assertEquals(12L,response.tokens());
+        assertTrue(response.stages().stream().anyMatch(stage->stage.contains("额外向量调用 1 次")));
+        verifyNoInteractions(context);
+        verify(gateway).generate(eq("local"),argThat(ms->ms.stream().anyMatch(m->m.get("content").contains("retrieved evidence"))),eq(512));
+    }
+    @Test void hybridRequiresSeparateConsentBeforeAnyProviderCall(){
+        var gateway=mock(ModelGateway.class);
+        var hybrid=mock(cn.acx.context.HybridRetrievalService.class);
+        var context=mock(ContextStore.class);
+        var skills=mock(SkillRegistry.class);
+        var service=new CognitiveService(gateway,skills,context,mock(ModelHealthService.class),hybrid);
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.run(
+            new CognitiveService.Request("local","question",List.of(),true,false,false,512,true,null,null,false,"HYBRID",false)));
+        verifyNoInteractions(gateway,hybrid,context,skills);
+    }
+    @Test void hybridFailureDoesNotSilentlyFallBackOrGenerate(){
+        var gateway=mock(ModelGateway.class);
+        var context=mock(ContextStore.class);
+        var hybrid=mock(cn.acx.context.HybridRetrievalService.class);
+        when(hybrid.search("question",true,false,true)).thenThrow(new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_GATEWAY,"fixture"));
+        var service=new CognitiveService(gateway,mock(SkillRegistry.class),context,mock(ModelHealthService.class),hybrid);
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.run(
+            new CognitiveService.Request("local","question",List.of(),true,false,false,512,true,null,null,false,"HYBRID",true)));
+        verifyNoInteractions(gateway,context);
+    }
 }
