@@ -179,6 +179,9 @@ public class CognitiveService {
                 }else if(!"stop".equals(revised.finishReason())){
                     reviewStatus="FAILED";
                     stages.add("审查未正常结束，保留初始回答");
+                }else if(!auditCitations(revised.content(),refs).unknown().isEmpty()){
+                    reviewStatus="FAILED";
+                    stages.add("审查稿仍包含未知引用，未通过标签校验，保留初始回答");
                 }else{
                     output=revised.content();
                     finishReason=revised.finishReason();
