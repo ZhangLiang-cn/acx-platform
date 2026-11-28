@@ -22,7 +22,9 @@ public class CognitiveService {
         public Request(String modelId,String message,List<String> skillIds,boolean useKnowledge,boolean useMemory,boolean review){this(modelId,message,skillIds,useKnowledge,useMemory,review,null);}
         public Request(String modelId,String message,List<String> skillIds,boolean useKnowledge,boolean useMemory){this(modelId,message,skillIds,useKnowledge,useMemory,false);}
     }
-    public record Reference(String label,UUID id,String kind,String title,String source,int chunk) {}
+    public record Reference(String label,UUID id,String kind,String title,String source,int chunk,String overlapSourceLabel,int omittedPrefixChars) {
+        public Reference(String label,UUID id,String kind,String title,String source,int chunk){this(label,id,kind,title,source,chunk,null,0);}
+    }
     public record Response(String content,Long tokens,long latencyMs,int calls,List<String> skills,List<String> stages,List<Reference> references,int contextChars,String selectedModel,String reviewStatus,int contextBudgetChars,String finishReason,CitationAudit citationAudit,CitationAudit initialCitationAudit,Long promptTokens,Long completionTokens,TaskComplexity.Assessment complexity,List<Attempt> attempts,String escalationStatus,ContextUsage contextUsage) {
         public Response(String content,Long tokens,long latencyMs,int calls,List<String> skills,List<String> stages,List<Reference> references,int contextChars,String selectedModel,String reviewStatus,int contextBudgetChars,String finishReason){
             this(content,tokens,latencyMs,calls,skills,stages,references,contextChars,selectedModel,reviewStatus,contextBudgetChars,finishReason,auditCitations(content,references),null,null,null,null,List.of(),"DISABLED",null);
@@ -107,7 +109,7 @@ public class CognitiveService {
             acceptedEvidence.add(identity);
             acceptedHits.add(hit);
             overlapEvidenceChars+=overlap;
-            refs.add(new Reference(label,hit.id(),hit.kind(),hit.title(),hit.source(),hit.chunk()));
+            refs.add(new Reference(label,hit.id(),hit.kind(),hit.title(),hit.source(),hit.chunk(),overlapLabel,overlap));
         }
         remaining=Math.min(16000,Math.max(0,remaining-evidence.length()-(refs.isEmpty()?0:overhead)));
         int skippedSkills=0;
