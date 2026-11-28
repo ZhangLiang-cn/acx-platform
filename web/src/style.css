@@ -181,3 +181,27 @@ pre{scrollbar-width:thin;overscroll-behavior:contain}
 .budget-box progress{display:block;width:100%;height:10px;margin-top:12px;accent-color:var(--accent)}
 @media(max-width:900px){.budget-presets{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:420px){.inference-budget{padding:12px}.budget-presets{gap:8px}.budget-presets label{padding:11px 9px}.budget-presets strong{font-size:19px}.budget-presets input{right:8px}}
+
+
+/* ACX console visual refinement */
+:root{--accent:#2855a5;--border:#dce4ee;--radius:14px;background:#f3f6fa;color:#17263c}
+@media(min-width:1000px){.shell{grid-template-columns:228px minmax(0,1fr)}main{padding-top:34px}.sidebar{padding-inline:14px}}
+.sidebar{background:#fcfdff;overflow-y:auto}
+.brand{margin-bottom:28px}.mark{background:#193a70;box-shadow:0 4px 12px #193a7020}
+.sidebar>button{position:relative;border-radius:9px}
+.sidebar>button.active{background:#e8effb;border-color:#dce7fa;color:#214c98}
+.sidebar>button.active:before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:3px;background:var(--accent)}
+.top{padding-bottom:18px;border-bottom:1px solid var(--border)}
+.panel{box-shadow:0 3px 14px #20365806}
+.metrics article{position:relative;overflow:hidden;padding:20px}
+.metrics article:before{content:"";position:absolute;inset:0 0 auto;height:2px;background:#9eb6dc}
+.metrics strong{color:#1b355a;font-weight:700}
+.hero{background:linear-gradient(115deg,#162d4c,#264d80);box-shadow:0 8px 22px #193a7014}
+.entry{background:#fff;border-color:var(--border)}
+.entry:hover{background:#f2f6fd}
+.primary,.secondary{border-radius:9px}
+input,textarea,select{border-radius:9px}
+.section-head h2{line-height:1.35}
+.output{overflow-wrap:anywhere}
+@media(max-width:520px){.panel{padding:15px}.metrics article{padding:13px}.metrics strong{font-size:26px}.top{padding-bottom:12px}.hero{padding:20px}.hero h2{font-size:24px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}.spinner{animation:none!important}}
