@@ -24,4 +24,10 @@ class EvidenceRerankerTest {
         assertThrows(IllegalArgumentException.class,()->EvidenceReranker.rank(List.of(c(3,Double.NaN,0,0,false))));
         assertTrue(EvidenceReranker.rank(List.of()).isEmpty());
     }
+    @Test void normalizationPreservesExtremeFiniteScores(){
+        for(double magnitude:new double[]{Double.MIN_VALUE,Double.MAX_VALUE}){
+            var ranked=EvidenceReranker.rank(List.of(c(1,magnitude,0,1,false)));
+            assertEquals(0.85,ranked.getFirst().score(),1e-12);
+        }
+    }
 }
