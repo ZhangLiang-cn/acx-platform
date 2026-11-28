@@ -6,6 +6,10 @@ const profiles=[{modelId:'a',state:'RESPONDED'},{modelId:'b',state:'RESPONDED'},
 const run=(strategy,prices={},caps={},currency='CNY')=>routePreflight(models,profiles,prices,caps,strategy,currency);
 test('healthy candidates only',()=>{assert.deepEqual(run('LOCAL_FIRST').candidates.map(m=>m.id),['a','b']);assert.equal(run('LOCAL_FIRST').excluded.health,1)});
 test('local only',()=>assert.deepEqual(run('LOCAL_ONLY').candidates.map(m=>m.id),['a']));
-test('cost route requires matching currency',()=>assert.deepEqual(run('LOW_COST',{a:{currency:'USD'},b:{currency:'CNY'}}).candidates.map(m=>m.id),['b']));
+test('cost route requires matching currency',()=>assert.deepEqual(run('LOW_COST',{a:{currency:'USD',inputRate:1,outputRate:2},b:{currency:'CNY',inputRate:1,outputRate:2}}).candidates.map(m=>m.id),['b']));
 test('capability requires own configured record',()=>assert.deepEqual(run('CAPABILITY',{},Object.create({a:{tier:'LIGHT'}})).candidates,[]));
 test('no healthy candidates',()=>assert.equal(routePreflight(models,[],{},{} ,'LOCAL_FIRST','CNY').candidates.length,0));
+test('invalid prices are excluded',()=>assert.deepEqual(run('LOW_COST',{a:{currency:'CNY',inputRate:-1,outputRate:2},b:{currency:'CNY',inputRate:1,outputRate:NaN}}).candidates,[]));
+test('zero price is valid',()=>assert.deepEqual(run('LOW_COST',{a:{currency:'CNY',inputRate:0,outputRate:0}}).candidates.map(m=>m.id),['a']));
+test('invalid capability tiers are excluded',()=>assert.deepEqual(run('CAPABILITY',{},{a:{tier:'UNKNOWN'},b:null}).candidates,[]));
+test('valid capability tier is accepted',()=>assert.deepEqual(run('CAPABILITY',{},{a:{tier:'STANDARD'}}).candidates.map(m=>m.id),['a']));
