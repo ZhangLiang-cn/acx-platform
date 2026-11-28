@@ -218,3 +218,12 @@ CREATE TABLE IF NOT EXISTS acx_request_traces (
 );
 CREATE INDEX IF NOT EXISTS acx_request_traces_recent_idx ON acx_request_traces(started_at DESC,request_id DESC);
 CREATE INDEX IF NOT EXISTS acx_request_traces_client_idx ON acx_request_traces(client_request_id) WHERE client_request_id IS NOT NULL;
+
+-- Durable opt-in duplicate execution guard, separate from disposable monitoring history.
+CREATE TABLE IF NOT EXISTS acx_inference_claims (
+    client_request_id UUID NOT NULL,
+    operation VARCHAR(40) NOT NULL,
+    request_id UUID NOT NULL,
+    claimed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    PRIMARY KEY(client_request_id,operation)
+);
