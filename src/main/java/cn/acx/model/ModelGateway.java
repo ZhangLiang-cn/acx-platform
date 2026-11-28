@@ -18,7 +18,7 @@ public class ModelGateway {
     public record ModelView(String id, String name, String type, String state) {}
     private record Model(String id,String name,String url,String secret,String type) {}
     public record Answer(String content, Long tokens, Long promptTokens, Long completionTokens, String finishReason, long latencyMs) {}
-    private final Map<String,Model> models = new LinkedHashMap<>();
+    private final Map<String,Model> models = new java.util.concurrent.ConcurrentSkipListMap<>();
     private final RestClient client;
     private final Semaphore slots = new Semaphore(2,true);
     public ModelGateway(@Value("${ACX_CLOUD_URL:}") String cloudUrl,
@@ -43,6 +43,14 @@ public class ModelGateway {
             || (type.equals("CLOUD") && !uri.getScheme().equals("https")))
             throw new IllegalArgumentException("Invalid provider URL for "+id);
         models.put(id,new Model(id,name,url.replaceAll("/+$",""),key,type));
+    }
+    // Only called by the authenticated, server-allowlisted configuration service.
+    void registerConfigured(String id,String name,String url,String key,String type){
+        if(!id.startsWith("custom-")) throw new IllegalArgumentException("Invalid custom model ID");
+        add(id,name,url,key,type);
+    }
+    void unregisterConfigured(String id){
+        if(id.startsWith("custom-")) models.remove(id);
     }
     public List<ModelView> list() {
         return models.values().stream().map(m -> new ModelView(m.id,m.name,m.type,"CONFIGURED")).toList();
