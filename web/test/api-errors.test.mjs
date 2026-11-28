@@ -28,3 +28,15 @@ test('unknown server errors advise verification and details are trimmed',()=>{
   assert.match(responseError(507,null),/核实操作结果/);
   assert.equal(responseError(422,{detail:'  参数错误  '}),'参数错误');
 });
+
+test('critical gateway responses retain actionable hints even with upstream detail',()=>{
+  for(const status of [402,408,429,503,504]){
+    const message=responseError(status,{error:{message:'Upstream failure'}});
+    assert.ok(message.startsWith(HTTP_HINTS[status]));
+    assert.ok(message.endsWith('Upstream failure'));
+  }
+});
+test('duplicate request and unavailable claim preserve execution safety guidance',()=>{
+  assert.match(responseError(409,{error:{code:'DUPLICATE_REQUEST',message:'duplicate'}}),/不要直接重新提交/);
+  assert.match(responseError(503,{error:{code:'CLAIM_UNAVAILABLE',message:'unavailable'}}),/未发起模型推理/);
+});
