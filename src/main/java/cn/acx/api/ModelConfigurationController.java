@@ -9,5 +9,6 @@ public class ModelConfigurationController {
     public ModelConfigurationController(ModelConfigurationService config){this.config=config;}
     @GetMapping public Object options(){return config.options();}
     @PostMapping public Object create(@RequestBody ModelConfigurationService.Create input){return Map.of("id",config.create(input));}
+    @PostMapping("/{id}/credential") public Object credential(@PathVariable String id,@RequestBody ModelConfigurationService.CredentialUpdate input){config.updateCredential(id,input);return Map.of("updated",true);}
     @PostMapping("/{id}/delete") public Object delete(@PathVariable String id){config.delete(id);return Map.of("deleted",true);}
 }
