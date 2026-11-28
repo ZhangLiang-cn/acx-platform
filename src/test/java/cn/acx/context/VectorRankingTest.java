@@ -28,4 +28,13 @@ class VectorRankingTest {
         var a=candidate(1,1,0);var b=candidate(2,1,0);
         assertEquals(a.key(),VectorRanking.rank(new double[]{1,0},List.of(b,a),1,0).getFirst().key());
     }
+    @Test void boundedRankingMatchesFullRanking(){
+        var random=new Random(42);
+        var candidates=new ArrayList<VectorRanking.Candidate>();
+        for(int i=1;i<=300;i++)candidates.add(candidate(i,random.nextDouble()*2-1,random.nextDouble()*2-1));
+        Collections.shuffle(candidates,random);
+        var all=VectorRanking.rank(new double[]{1,0},candidates,300,-1);
+        for(int k:new int[]{1,3,10,64,299,300})
+            assertEquals(all.subList(0,k),VectorRanking.rank(new double[]{1,0},candidates,k,-1));
+    }
 }
