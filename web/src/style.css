@@ -777,3 +777,15 @@ pre,code{overflow-wrap:anywhere}
 .context-options .route-options>label input,.inference-budget .budget-presets>label input{accent-color:#345fbd}
 @media(max-width:480px){.context-options .route-options,.inference-budget .budget-presets{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.context-options .route-options>label,.inference-budget .budget-presets>label{transition:none}}
+
+/* Evidence workspace: clearer diagnostic hierarchy and readable source excerpts. */
+.search-results>.section-head{align-items:flex-start;gap:16px;padding:18px;background:#f4f7fb;border:1px solid #dfe7f1;border-radius:12px}
+.search-results>.section-head>div:first-child{flex:1;min-width:0}
+.search-results>.section-head p{overflow-wrap:anywhere}
+.search-results .retrieval-diagnostics{padding:18px;border:1px solid #dfe7f1;border-radius:12px;background:#fff}
+.search-results .retrieval-diagnostic-grid,.search-results .hybrid-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr));gap:10px}
+.search-results .retrieval-diagnostic-grid>div,.search-results .hybrid-metrics>div{min-width:0;padding:12px;background:#f6f8fc;border-radius:9px;border:1px solid #e6ebf3}
+.search-results .retrieval-diagnostic-grid strong,.search-results .hybrid-metrics strong{font-variant-numeric:tabular-nums;color:#29476f}
+.search-results article pre{line-height:1.8;max-height:320px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
+.search-results article:focus-within{border-color:#94afd3}
+@media(max-width:700px){.search-results>.section-head{flex-wrap:wrap;padding:14px}.search-results>.section-head>.actions{width:100%;flex-wrap:wrap}.search-results>.section-head>.actions button{flex:1 1 auto;white-space:normal}.search-results .retrieval-diagnostics{padding:12px}}
