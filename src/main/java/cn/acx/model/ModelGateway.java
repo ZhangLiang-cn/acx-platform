@@ -147,7 +147,9 @@ public class ModelGateway {
                 case 429 -> "供应商限流或配额不足";
                 case 408,504 -> "供应商请求超时";
                 case 500,502,503 -> "供应商服务暂时异常";
-                default -> "供应商请求失败";
+                case 413 -> "供应商拒绝过大的请求，请缩减输入上下文";
+                case 415 -> "供应商不支持当前请求格式，请检查接口兼容性";
+                default -> status>=500&&status<600?"供应商服务暂时异常":"供应商请求失败";
             };
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,message+" (HTTP "+status+")");
         } catch(RestClientException e) {
