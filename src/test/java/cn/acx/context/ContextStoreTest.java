@@ -64,4 +64,15 @@ class ContextStoreTest {
         assertEquals(1,ranked.size());
         assertEquals(1,ranked.getFirst().matchedTerms());
     }
+    @Test void multipleSingleHanTermsPreserveCoverage(){
+        var hit=new ContextStore.Hit(java.util.UUID.randomUUID(),"KNOWLEDGE","电力","manual",0,"深圳供电供水",0);
+        var ranked=ContextStore.rank(java.util.List.of(hit),"电 水");
+        assertEquals(1,ranked.size());
+        assertEquals(2,ranked.getFirst().matchedTerms());
+        assertEquals(2,ranked.getFirst().queryTerms());
+    }
+    @Test void phraseMatchingPreservesWhitespaceNormalization(){
+        assertTrue(ContextStore.exactPhrase("java  test","JAVA\ntest"));
+        assertFalse(ContextStore.exactPhrase("java","javascript"));
+    }
 }
