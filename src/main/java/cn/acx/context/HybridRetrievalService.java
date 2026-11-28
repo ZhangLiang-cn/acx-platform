@@ -63,5 +63,13 @@ public class HybridRetrievalService {
         }
         return new Result(ContextStore.diversify(ranked).stream().map(h->metadata.get(key(h))).toList(),lexical.size(),semantic.size(),indexed.size(),(System.nanoTime()-started)/1_000_000,rerank?"BM25_EMBEDDING_RRF_RERANK":"BM25_EMBEDDING_RRF");
     }
+    public AdaptiveRetrieval.Decision decide(String query,boolean knowledge,boolean memory,boolean consent){
+        EvaluationService.validate(query,16000,"检索问题");
+        if(!knowledge&&!memory)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"请选择检索范围");
+        var config=gateway.status();
+        if(!config.configured()||!consent)return AdaptiveRetrieval.select(query,config.configured(),true,consent);
+        boolean available=vectors.hasCurrent(gateway.fingerprint(),config.dimensions(),knowledge,memory);
+        return AdaptiveRetrieval.select(query,true,available,true);
+    }
     private static RankFusion.Key key(ContextStore.Hit hit){return new RankFusion.Key(hit.id(),hit.chunk());}
 }
