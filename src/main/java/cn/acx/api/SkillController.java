@@ -19,5 +19,12 @@ public class SkillController {
     @PostMapping("/skills/{id}/activation") public Object activate(@PathVariable String id,@RequestBody Activation input){
         skills.enable(id,input.enabled());return Map.of("enabled",input.enabled());
     }
+    public record Preview(String message,java.util.List<String> skillIds){}
+    @PostMapping("/skills/preview") public Object preview(@RequestBody Preview input){
+        cn.acx.evaluation.EvaluationService.validate(input.message(),16000,"任务描述");
+        return Map.of("selection",input.skillIds()==null||input.skillIds().isEmpty()?"AUTO":"MANUAL",
+            "matches",skills.select(input.message(),input.skillIds()).stream()
+                .map(s->Map.of("id",s.id(),"name",s.name(),"description",s.description())).toList());
+    }
     @PostMapping("/acx/chat") public Object chat(@RequestBody CognitiveService.Request input){return cognitive.run(input);}
 }
