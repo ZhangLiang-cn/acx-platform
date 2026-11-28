@@ -857,3 +857,9 @@ pre,code{overflow-wrap:anywhere}
 .task-result-actions small:empty{display:none}
 .task-deliverable pre{user-select:text;scrollbar-width:thin}
 @media(max-width:600px){.task-deliverable .task-result-actions{width:100%;justify-content:flex-start}.task-result-actions button{flex:1 1 auto}.task-result-actions small{text-align:left}}
+
+/* Task export: clear secondary action with consistent icon sizing. */
+.task-controls .task-export-action{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;white-space:normal}
+.task-export-action svg{width:16px;height:16px;flex:0 0 16px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.task-controls .task-export-action:focus-visible{outline:2px solid #6388c1;outline-offset:2px}
+@media(max-width:600px){.task-controls{display:flex;flex-wrap:wrap;gap:8px}.task-controls>button{flex:1 1 auto;min-height:40px}}
