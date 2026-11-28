@@ -234,6 +234,9 @@ public class CognitiveService {
             var reviewMessages=new ArrayList<>(messages);
             reviewMessages.add(ModelGateway.message("assistant",output));
             String feedback="审查上一条回答是否符合原任务、已有证据和明确约束。修正发现的问题，标明无法核实的内容。直接返回完整最终回答，不编造核验过程。";
+            if(!initialAudit.recognized().isEmpty()){
+                feedback+=" 初稿使用了有效来源标签："+String.join("、",initialAudit.recognized())+"。保留仍有证据支持的引用；不要为保留标签而编造事实。";
+            }
             if(!initialAudit.unknown().isEmpty()){
                 feedback+=" 系统标签检查发现不存在的引用："+String.join("、",initialAudit.unknown())+"。删除无效引用，或仅在真实证据支持时使用已提供的来源标签。";
                 stages.add("初稿引用检查：发现 "+initialAudit.unknown().size()+" 个未知标签，待反馈审查");
@@ -259,6 +262,9 @@ public class CognitiveService {
                 }else if(!auditCitations(revised.content(),refs).unknown().isEmpty()){
                     reviewStatus="FAILED";
                     stages.add("审查稿仍包含未知引用，未通过标签校验，保留初始回答");
+                }else if(!initialAudit.recognized().isEmpty()&&auditCitations(revised.content(),refs).recognized().isEmpty()){
+                    reviewStatus="FAILED";
+                    stages.add("审查稿移除了全部有效来源标签，保留初稿供人工核对（不代表初稿事实正确）");
                 }else{
                     output=revised.content();
                     finishReason=revised.finishReason();
