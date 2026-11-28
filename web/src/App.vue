@@ -173,16 +173,16 @@ const pageDescriptions:Record<string,string>={overview:'运行概览与模型就
 const lastManualRefresh=ref<Record<string,string>>({})
 const refreshTimeLabel=computed(()=>lastManualRefresh.value[tab.value]?'手动刷新 '+lastManualRefresh.value[tab.value]:'本页尚未手动刷新')
 
-async function api<T>(path:string,body?:object):Promise<T>{
- const controller=new AbortController()
+async function api<T>(path:string,body?:object,externalController?:AbortController):Promise<T>{
+ const controller=externalController??new AbortController()
  const write=body!==undefined
  const timeout=window.setTimeout(()=>controller.abort(),write?600000:30000)
  try{
   let response:Response
   try{response=await fetch(path,{method:write?'POST':'GET',headers:{'Content-Type':'application/json','X-ACX-Key':key.value},body:write?JSON.stringify(body):undefined,cache:'no-store',signal:controller.signal})}
-  catch{throw new Error(transportError(write,controller.signal.aborted))}
+  catch{throw new Error(externalController&&inferenceWaitStopped.value?'已停止等待；服务端可能仍在执行或计费，请勿直接重复提交。':transportError(write,controller.signal.aborted))}
   let data:any
-  try{data=await response.json()}catch{throw new Error(controller.signal.aborted?transportError(write,true,true):response.ok?'服务返回了无效 JSON，请刷新核实。':responseError(response.status,null))}
+  try{data=await response.json()}catch{throw new Error(externalController&&inferenceWaitStopped.value?'已停止等待；服务端可能仍在执行或计费，请勿直接重复提交。':controller.signal.aborted?transportError(write,true,true):response.ok?'服务返回了无效 JSON，请刷新核实。':responseError(response.status,null))}
   if(!response.ok)throw new Error(responseError(response.status,data))
   return data as T
  }finally{window.clearTimeout(timeout)}
@@ -298,8 +298,16 @@ const routeExclusionLabels=computed(()=>[
  {label:'缺少同币种价格',count:routeEligibility.value.excluded.price},
  {label:'缺少能力档案',count:routeEligibility.value.excluded.capability}
 ].filter(item=>item.count>0))
+const inferenceController=ref<AbortController|null>(null)
+const inferenceWaitStopped=ref(false)
+function stopInferenceWait(){
+ if(!inferenceController.value||inferenceWaitStopped.value)return
+ if(!window.confirm('停止浏览器等待？服务端可能继续推理并产生费用，此操作不能保证取消模型请求。'))return
+ inferenceWaitStopped.value=true
+ inferenceController.value.abort()
+}
 const routeBlocked=computed(()=>mode.value==='enhanced'&&autoRoute.value&&!routeCandidates.value.length)
-function chat(){if(routeBlocked.value||busy.value||!connected.value||!prompt.value.trim()||(!selected.value&&!(mode.value==='enhanced'&&autoRoute.value))||(sharingScope.value.length&&!sharingConfirmed.value))return;return action('执行模型推理',async()=>{const contextSharingConfirmed=sharingConfirmed.value;sharingConfirmed.value=false;answerRetained.value=!!answer.value;const snapshot={model:mode.value==='enhanced'&&autoRoute.value?'acx-auto':selected.value,mode:mode.value,prompt:prompt.value,maxOutputTokens:effectiveRequestBudget.value,review:mode.value==='enhanced'&&reviewEnabled.value,skillIds:mode.value==='enhanced'?[...picked.value]:[],useKnowledge:mode.value==='enhanced'&&useKnowledge.value,useMemory:mode.value==='enhanced'&&useMemory.value,routingStrategy:mode.value==='enhanced'&&autoRoute.value?routingStrategy.value:undefined,routingCurrency:mode.value==='enhanced'&&autoRoute.value&&routingStrategy.value==='LOW_COST'?routingCurrency.value:undefined,contextSharingConfirmed,allowEscalation:canEscalate.value&&allowEscalation.value};const result=await api<Chat>(snapshot.mode==='direct'?'/api/v1/chat':'/api/v1/acx/chat',snapshot.mode==='direct'?{modelId:snapshot.model,message:snapshot.prompt,maxOutputTokens:snapshot.maxOutputTokens}:{modelId:snapshot.model,message:snapshot.prompt,maxOutputTokens:snapshot.maxOutputTokens,skillIds:snapshot.skillIds,useKnowledge:snapshot.useKnowledge,useMemory:snapshot.useMemory,review:snapshot.review,contextSharingConfirmed:snapshot.contextSharingConfirmed,routingStrategy:snapshot.routingStrategy,routingCurrency:snapshot.routingCurrency,allowEscalation:snapshot.allowEscalation});clearCostRates();answer.value=result;answerSnapshot.value=snapshot;answerRetained.value=false;answerCompletedAt.value=new Date().toLocaleString('zh-CN',{hour12:false});copyState.value='';const id=++inferenceSequence.value;inferenceHistory.value=[{id,completedAt:answerCompletedAt.value,request:snapshot,response:result},...inferenceHistory.value].slice(0,20);activeInferenceId.value=id;loadCostRates()})}
+function chat(){if(routeBlocked.value||busy.value||!connected.value||!prompt.value.trim()||(!selected.value&&!(mode.value==='enhanced'&&autoRoute.value))||(sharingScope.value.length&&!sharingConfirmed.value))return;return action('执行模型推理',async()=>{const contextSharingConfirmed=sharingConfirmed.value;sharingConfirmed.value=false;answerRetained.value=!!answer.value;const snapshot={model:mode.value==='enhanced'&&autoRoute.value?'acx-auto':selected.value,mode:mode.value,prompt:prompt.value,maxOutputTokens:effectiveRequestBudget.value,review:mode.value==='enhanced'&&reviewEnabled.value,skillIds:mode.value==='enhanced'?[...picked.value]:[],useKnowledge:mode.value==='enhanced'&&useKnowledge.value,useMemory:mode.value==='enhanced'&&useMemory.value,routingStrategy:mode.value==='enhanced'&&autoRoute.value?routingStrategy.value:undefined,routingCurrency:mode.value==='enhanced'&&autoRoute.value&&routingStrategy.value==='LOW_COST'?routingCurrency.value:undefined,contextSharingConfirmed,allowEscalation:canEscalate.value&&allowEscalation.value};const controller=new AbortController();inferenceController.value=controller;inferenceWaitStopped.value=false;try{const result=await api<Chat>(snapshot.mode==='direct'?'/api/v1/chat':'/api/v1/acx/chat',snapshot.mode==='direct'?{modelId:snapshot.model,message:snapshot.prompt,maxOutputTokens:snapshot.maxOutputTokens}:{modelId:snapshot.model,message:snapshot.prompt,maxOutputTokens:snapshot.maxOutputTokens,skillIds:snapshot.skillIds,useKnowledge:snapshot.useKnowledge,useMemory:snapshot.useMemory,review:snapshot.review,contextSharingConfirmed:snapshot.contextSharingConfirmed,routingStrategy:snapshot.routingStrategy,routingCurrency:snapshot.routingCurrency,allowEscalation:snapshot.allowEscalation},controller);clearCostRates();answer.value=result;answerSnapshot.value=snapshot;answerRetained.value=false;answerCompletedAt.value=new Date().toLocaleString('zh-CN',{hour12:false});copyState.value='';const id=++inferenceSequence.value;inferenceHistory.value=[{id,completedAt:answerCompletedAt.value,request:snapshot,response:result},...inferenceHistory.value].slice(0,20);activeInferenceId.value=id;loadCostRates()}finally{inferenceController.value=null}})}
 const credentialModel=ref<Model|null>(null),newCredential=ref('')
 function closeCredential(){credentialModel.value=null;newCredential.value=''}
 function openCredential(m:Model){closeCredential();resetModelEditor();credentialModel.value=m}
@@ -375,7 +383,7 @@ function logout(){refreshIssue.value='';navSearch.value='';viewedSource.value=nu
  </aside>
  <main :aria-busy="busy">
   <header class="top"><div><div class="eyebrow">ACX <span>/</span> {{title}}</div><h1>{{title}}</h1><p v-if="connected" class="page-description">{{pageDescriptions[tab]}}</p></div><div class="header-actions"><span v-if="connected" class="refresh-caption">{{refreshTimeLabel}}</span><button v-if="connected" class="secondary console-refresh" :disabled="busy" @click="refreshConsole">刷新当前页</button><span class="status">{{connected?'已认证':'未认证'}}</span><button v-if="connected" class="secondary" :disabled="busy" @click="logout">退出</button></div></header>
-  <div v-if="busy" class="progress" role="status"><span class="spinner"></span>{{busyText}}，请勿重复提交</div>
+  <div v-if="busy" class="progress" role="status"><span class="spinner"></span>{{busyText}}，请勿重复提交 <button v-if="inferenceController" class="secondary stop-inference-wait" :disabled="inferenceWaitStopped" @click="stopInferenceWait">{{inferenceWaitStopped?'正在停止等待…':'停止等待'}}</button></div>
   <div v-if="error" class="error feedback-banner" role="alert"><span>{{error}}</span><button type="button" aria-label="关闭错误提示" @click="error=''">×</button></div><div v-if="notice" class="notice feedback-banner" role="status"><span>{{notice}}</span><button type="button" aria-label="关闭操作提示" @click="notice=''">×</button></div>
   <section v-if="!connected" class="login panel"><div class="eyebrow">SECURE ACCESS</div><h2>连接你的 ACX 实例</h2><p>使用服务端管理密钥连接。密钥只保留于当前页面内存。</p><label>管理密钥<input type="password" v-model="key" placeholder="ACX_ADMIN_KEY" autocomplete="off" @keyup.enter="key.length>=32&&connect()"></label><button class="primary" :disabled="busy||key.length<32" @click="connect">连接平台</button></section>
   <template v-else>
@@ -466,4 +474,5 @@ function logout(){refreshIssue.value='';navSearch.value='';viewedSource.value=nu
 .route-preflight{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:14px;margin:12px 0;border:1px solid #d4e4db;background:#f4faf7;border-radius:10px;color:#285d46}.route-preflight b,.route-preflight small{display:block}.route-preflight small{font-size:12px;margin-top:5px;line-height:1.6}.route-preflight.route-unavailable{border-color:#e7d5b5;background:#fffcf6;color:#785c2e}@media(max-width:480px){.route-preflight{align-items:flex-start;flex-direction:column}}
 .route-exclusions{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}.route-exclusions span{display:inline-flex;align-items:center;gap:8px;padding:6px 10px;border:1px solid #dbe2ea;background:#fff;border-radius:7px;font-size:12px;color:#526176}.route-exclusions b{font-variant-numeric:tabular-nums;color:#334155}
 .route-candidate-list{margin:0 0 12px;border:1px solid #dce4ee;border-radius:10px;background:#fff;overflow:hidden}.route-candidate-list summary{padding:12px 14px;cursor:pointer;color:#294465;font-size:13px;font-weight:650}.route-candidate-list[open] summary{background:#f5f8fc;border-bottom:1px solid #e0e7ef}.route-candidate-row{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:11px 14px;border-bottom:1px solid #edf1f5}.route-candidate-row:last-child{border-bottom:0}.route-candidate-row>div{min-width:0;overflow-wrap:anywhere}.route-candidate-row b,.route-candidate-row small{display:block}.route-candidate-row small{color:var(--muted);font-size:12px;margin-top:4px}.route-candidate-row .tag{flex-shrink:0}
+.stop-inference-wait{margin-left:auto;min-height:32px;padding:5px 12px;font-size:12px;color:#31445e}.progress{flex-wrap:wrap}.progress .spinner{flex-shrink:0}@media(max-width:480px){.stop-inference-wait{margin-left:0}}
 </style>
