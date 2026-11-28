@@ -66,7 +66,9 @@ public class EvaluationService {
             }
             return new Result(mode,output,completeMatch(answer,r.expected()),calls,tokens,(System.nanoTime()-start)/1_000_000, incompleteReason(answer));
         } catch(ResponseStatusException e) {
-            return new Result(mode,output,false,calls,null,(System.nanoTime()-start)/1_000_000,e.getReason());
+            boolean rejected=Set.of(400,404,409,429).contains(e.getStatusCode().value());
+            if(rejected)calls--;
+            return new Result(mode,output,false,calls,rejected?tokens:null,(System.nanoTime()-start)/1_000_000,e.getReason());
         }
     }
     static String incompleteReason(ModelGateway.Answer answer) {
