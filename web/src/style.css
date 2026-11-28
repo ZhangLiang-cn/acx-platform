@@ -534,3 +534,9 @@ input,textarea,select{border-radius:9px}
 .allocation-policy-note{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:baseline;gap:12px;margin-top:14px;padding:12px 14px;border-top:1px solid #dce4ef;color:#475569;font-size:13px;line-height:1.65}
 .allocation-policy-note>span{font-weight:650;color:#294465;white-space:nowrap}.allocation-policy-note>p{margin:0;overflow-wrap:anywhere}
 @media(max-width:600px){.allocation-policy-note{grid-template-columns:1fr;gap:4px;padding:12px 0}}
+
+/* Routing eligibility note: distinguish basic reachability from capability. */
+.routing-health-note{display:flex;align-items:flex-start;gap:10px;margin:18px 0 12px;padding:13px 16px;background:#f7f9fc;border:1px solid #e0e7f0;border-radius:9px;color:#34465f}
+.routing-health-note>.health-dot{flex-shrink:0;margin-top:6px}
+.routing-health-note b{font-size:13px;font-weight:650}.routing-health-note p{font-size:13px;line-height:1.65;margin:4px 0 0;color:#64748b}
+@media(max-width:600px){.routing-health-note{padding:12px;gap:8px}}
