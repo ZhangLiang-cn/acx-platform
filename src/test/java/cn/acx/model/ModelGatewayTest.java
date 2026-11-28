@@ -170,4 +170,18 @@ class ModelGatewayTest {
             assertEquals(new ModelGateway.RuntimeCounters(2,1,2,0),gateway.runtimeCounters());
         }finally{release.countDown();executor.shutdownNow();}
     }
+    @Test void inconsistentProviderTotalsRemainUnknown(){
+        response="""
+            {"choices":[{"message":{"content":"OK"}}],"usage":{"prompt_tokens":12,"completion_tokens":3,"total_tokens":2}}
+            """;
+        var answer=gateway.generate("local",List.of(ModelGateway.message("user","test")),32);
+        assertNull(answer.tokens());
+        assertEquals(12L,answer.promptTokens());
+        assertEquals(3L,answer.completionTokens());
+        assertEquals("OK",answer.content());
+        response="""
+            {"choices":[{"message":{"content":"OK"}}],"usage":{"prompt_tokens":9223372036854775807,"completion_tokens":1,"total_tokens":10}}
+            """;
+        assertNull(gateway.generate("local",List.of(ModelGateway.message("user","test")),32).tokens());
+    }
 }
