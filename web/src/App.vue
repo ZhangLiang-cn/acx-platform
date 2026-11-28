@@ -194,16 +194,16 @@ async function refresh(){
  const read=async(label:string,load:()=>Promise<void>)=>{try{await load()}catch{failures.push(label)}}
  await Promise.all([
   read('模型健康档案',async()=>{try{await loadProfiles()}catch(e){profiles.value=[];throw e}}),
-  read('价格配置',loadServerCostRates),
-  read('能力配置',loadCapabilities),
-  read('技能列表',async()=>{skills.value=await api<Skill[]>('/api/v1/skills')}),
+  read('价格配置',async()=>{try{await loadServerCostRates()}catch(e){costRates.value={};clearCostRates();pricingModel.value=null;throw e}}),
+  read('能力配置',async()=>{try{await loadCapabilities()}catch(e){capabilities.value={};capabilityModel.value=null;allowEscalation.value=false;throw e}}),
+  read('技能列表',async()=>{try{skills.value=await api<Skill[]>('/api/v1/skills');picked.value=picked.value.filter(id=>skills.value.some(s=>s.id===id&&s.enabled))}catch(e){skills.value=[];picked.value=[];throw e}}),
   read('模型配置',async()=>{try{config.value=await api<Config>('/api/v1/model-config');if(!addingModel.value)modelForm.value.url=config.value.endpoints[0]?.url||''}catch(e){config.value={enabled:false,endpoints:[]};throw e}}),
-  read('实验历史',async()=>{history.value=await api<Record<string,any>[]>('/api/v1/evaluations/history')})
+  read('实验历史',async()=>{try{history.value=await api<Record<string,any>[]>('/api/v1/evaluations/history')}catch(e){history.value=[];historyDetail.value=null;throw e}})
  ])
  refreshIssue.value=failures.join('、')
 }
 function connect(){return action('连接平台',async()=>{await refresh();connected.value=true;tab.value='overview'})}
-function refreshConsole(){const current=tab.value;return action('刷新当前页面',async()=>{if(current==='tasks')await loadTasks();else if(current==='context'){clearContextSearch();await loadContext();const id=contextDetail.value?.id;if(id)contextDetail.value=contextItems.value.some(i=>i.id===id)?await api<ContextDetail>('/api/v1/context/'+encodeURIComponent(id)):null;}else if(current==='lab'){await refresh();await loadSavedBatches()}else if(current==='history')history.value=await api<Record<string,any>[]>('/api/v1/evaluations/history');else await refresh();lastManualRefresh.value={...lastManualRefresh.value,[current]:new Date().toLocaleTimeString('zh-CN',{hour12:false})};notice.value='当前页面已刷新。'})}
+function refreshConsole(){const current=tab.value;return action('刷新当前页面',async()=>{if(current==='tasks')await loadTasks();else if(current==='context'){clearContextSearch();await loadContext();const id=contextDetail.value?.id;if(id)contextDetail.value=contextItems.value.some(i=>i.id===id)?await api<ContextDetail>('/api/v1/context/'+encodeURIComponent(id)):null;}else if(current==='lab'){await refresh();await loadSavedBatches()}else if(current==='history')history.value=await api<Record<string,any>[]>('/api/v1/evaluations/history');else await refresh();lastManualRefresh.value={...lastManualRefresh.value,[current]:new Date().toLocaleTimeString('zh-CN',{hour12:false})};notice.value=refreshIssue.value?'刷新结束，部分模块仍不可用。':'当前页面已刷新。'})}
 function navigate(id:string){if(busy.value||!connected.value)return;if(tab.value==='context'&&id!=='context')cancelContextRead();tab.value=id;if(connected.value&&id==='lab')void action('读取服务端批次',loadSavedBatches);if(connected.value&&id==='tasks')void action('加载任务中心',loadTasks);if(connected.value&&id==='context')void action('加载知识与记忆',loadContext);if(connected.value&&id==='history')void action('读取实验历史',async()=>{history.value=await api<Record<string,any>[]>('/api/v1/evaluations/history')})}
 const modelProbeProgress=ref('')
 const probeBatch=ref<{total:number,done:number,ok:number,failed:number,stopped:boolean,running:boolean}|null>(null)
@@ -369,7 +369,7 @@ function logout(){refreshIssue.value='';navSearch.value='';viewedSource.value=nu
   <div v-if="error" class="error feedback-banner" role="alert"><span>{{error}}</span><button type="button" aria-label="关闭错误提示" @click="error=''">×</button></div><div v-if="notice" class="notice feedback-banner" role="status"><span>{{notice}}</span><button type="button" aria-label="关闭操作提示" @click="notice=''">×</button></div>
   <section v-if="!connected" class="login panel"><div class="eyebrow">SECURE ACCESS</div><h2>连接你的 ACX 实例</h2><p>使用服务端管理密钥连接。密钥只保留于当前页面内存。</p><label>管理密钥<input type="password" v-model="key" placeholder="ACX_ADMIN_KEY" autocomplete="off" @keyup.enter="key.length>=32&&connect()"></label><button class="primary" :disabled="busy||key.length<32" @click="connect">连接平台</button></section>
   <template v-else>
-   <div v-if="refreshIssue" class="partial-refresh" role="status"><div><b>部分模块读取失败</b><p>{{refreshIssue}}。相关内容可能为空或为上次成功读取的记录，请刷新后核实。</p></div><button class="secondary" :disabled="busy" @click="action('重新读取平台数据',refresh)">重新读取</button></div>
+   <div v-if="refreshIssue" class="partial-refresh" role="status"><div><b>部分模块读取失败</b><p>{{refreshIssue}}。不可用模块的数据已清除或禁用，请重新读取后核实。</p></div><button class="secondary" :disabled="busy" @click="action('重新读取平台数据',refresh)">重新读取</button></div>
    <template v-if="tab==='overview'">
     <section class="hero"><div><div class="eyebrow">ADAPTIVE COGNITIVE EXTENSION</div><h2>让能力可度量，让增强可验证。</h2><p>连接模型，组合文本技能，比较真实执行结果。每次实验均以实际模型返回为准。</p><button class="primary" @click="navigate(models.length?'lab':'models')">{{models.length?'创建对照实验':'配置第一个模型'}} <span>→</span></button></div><svg class="hero-art" viewBox="0 0 240 170" fill="none"><g stroke="currentColor"><circle cx="120" cy="85" r="65"/><circle cx="120" cy="85" r="47"/><circle cx="120" cy="85" r="25"/><path d="M120 0v170M35 85h170M63 28l114 114M63 142 177 28"/><circle cx="120" cy="85" r="4" fill="currentColor"/><circle cx="167" cy="85" r="4" fill="currentColor"/><circle cx="120" cy="20" r="4" fill="currentColor"/></g></svg></section>
     <div class="metrics"><article><span>已配置模型</span><strong>{{models.length}}</strong><small>配置数量，不代表在线</small></article><article><span>近期实测响应</span><strong>{{verified}}</strong><small>最近 24 小时实测记录</small></article><article><span>已启用技能</span><strong>{{activeSkills.length}}</strong><small>可参与技能匹配</small></article><article><span>最近实验</span><strong>{{recentRuns}}</strong><small>最近 50 次运行范围</small></article></div>
