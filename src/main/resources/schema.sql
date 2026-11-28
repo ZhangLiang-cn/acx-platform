@@ -154,3 +154,16 @@ CREATE TABLE IF NOT EXISTS acx_model_capabilities (
  notes VARCHAR(500) NOT NULL DEFAULT '',
  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Explicitly saved inference archives; never written automatically by model calls.
+CREATE TABLE IF NOT EXISTS acx_inference_archives (
+ id UUID PRIMARY KEY,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ model_id TEXT NOT NULL CHECK(char_length(model_id) BETWEEN 1 AND 200),
+ mode TEXT NOT NULL CHECK(mode IN ('direct','enhanced')),
+ prompt TEXT NOT NULL CHECK(char_length(prompt) BETWEEN 1 AND 16000),
+ response_text TEXT NOT NULL CHECK(char_length(response_text) <= 131072),
+ tokens BIGINT CHECK(tokens >= 0),
+ latency_ms BIGINT CHECK(latency_ms >= 0)
+);
+CREATE INDEX IF NOT EXISTS acx_inference_archives_created_idx ON acx_inference_archives(created_at DESC,id DESC);
