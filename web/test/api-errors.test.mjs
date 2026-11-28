@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {responseError,transportError,HTTP_HINTS} from '../src/api-errors.mjs';
 test('HTTP errors include relevant Chinese fallback',()=>{
-  for(const status of [400,401,402,403,404,409,413,429,500,502,503,504]){
+  for(const status of [400,401,402,403,404,408,409,413,422,429,500,502,503,504]){
     assert.equal(responseError(status,null),HTTP_HINTS[status]);
   }
   assert.match(responseError(418,{}),/418/);
@@ -22,4 +22,9 @@ test('read failures provide actionable feedback',()=>{
   assert.match(transportError(false,true),/读取超时/);
   assert.match(transportError(false,false),/无法连接/);
   assert.match(transportError(false,true,true),/响应读取超时/);
+});
+
+test('unknown server errors advise verification and details are trimmed',()=>{
+  assert.match(responseError(507,null),/核实操作结果/);
+  assert.equal(responseError(422,{detail:'  参数错误  '}),'参数错误');
 });
