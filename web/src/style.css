@@ -685,3 +685,14 @@ input:not([type=checkbox]):not([type=radio]):not([type=range]),select,textarea{m
 .entry:focus-visible,.workspace-next-grid button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 @media(max-width:600px){.top{align-items:flex-start;flex-direction:column}.header-actions{width:100%}.metrics article{padding:14px}.hero h2{font-size:clamp(21px,5vw,28px)}}
 @media(prefers-reduced-motion:reduce){.skip-workspace{transition:none}}
+
+/* Task execution: emphasize the selected record and distinguish destructive controls. */
+.task-controls .task-cancel{color:#963e38;border-color:#e4c8c4;background:#fff}
+.task-controls .task-cancel:hover:not(:disabled){background:#fff3f1;border-color:#ca9690}
+.task-controls .task-cancel:focus-visible{outline:2px solid #b66a60;outline-offset:3px}
+.task-item.selected{box-shadow:inset 3px 0 #6388c1}
+.task-item>div,.node-body{min-width:0;overflow-wrap:anywhere}
+.task-events .empty{margin:0;min-height:76px}
+.task-events>div{overflow-wrap:anywhere}
+.task-progress .track{overflow:hidden;border-radius:8px}
+@media(max-width:600px){.task-controls{gap:8px;flex-wrap:wrap}.task-controls button{flex:1 1 auto;min-height:40px}.task-item{gap:8px}.task-item strong{overflow-wrap:anywhere}}
