@@ -891,3 +891,12 @@ pre,code{overflow-wrap:anywhere}
 .inference-budget .budget-extra-note{padding:10px 12px;border:1px solid #e6d6b7;border-left:3px solid #b58a43;border-radius:8px;background:#fffbf3;color:#725623;font-size:12px;line-height:1.7;overflow-wrap:anywhere}
 .inference-budget .budget-extra-note b{font-weight:650;color:#68491f}
 @media(max-width:480px){.inference-budget .budget-extra-note{padding:8px 10px}}
+
+/* Review evidence retention: paired metrics separate from invalid-label counts. */
+.citation-retention{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;margin:12px 0;padding:12px;border:1px solid #dfe7f1;background:#f7f9fd;border-radius:10px}
+.citation-retention>div{display:flex;flex-direction:column;gap:5px;min-width:0}
+.citation-retention small{color:#526781;font-size:12px;overflow-wrap:anywhere}
+.citation-retention strong{font-size:22px;font-variant-numeric:tabular-nums;color:#29476f}
+.citation-retention>span{color:#7890ac}
+.citation-comparison .citation-retention-warning{padding:10px 12px;background:#fffbf3;border:1px solid #eadbbd;border-left:3px solid #b58a43;border-radius:8px;color:#725623;line-height:1.65}
+@media(max-width:480px){.citation-retention{gap:8px;padding:10px}.citation-retention strong{font-size:18px}}
