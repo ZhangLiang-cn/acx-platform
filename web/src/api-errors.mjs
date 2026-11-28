@@ -1,0 +1,24 @@
+export const HTTP_HINTS=Object.freeze({
+  400:'请求参数不合法，请检查输入。',
+  401:'认证失败，请检查管理密钥。',
+  402:'模型服务额度不足或需要付费，请检查供应商账户。',
+  403:'访问被拒绝，请检查权限。',
+  404:'请求的资源不存在，可能已被删除。',
+  409:'资源状态已变化，请刷新后再操作。',
+  413:'提交内容超出服务端限制。',
+  429:'请求过于频繁，请稍后再试。',
+  500:'服务端执行失败，请查看日志。',
+  502:'上游服务响应异常。',
+  503:'服务暂不可用。',
+  504:'上游响应超时，操作结果可能未知。'
+});
+export function responseError(status,data){
+  const detail=[data?.message,data?.error?.message,data?.detail].find(v=>typeof v==='string'&&v.trim());
+  return detail||HTTP_HINTS[status]||'请求失败（HTTP '+status+'）';
+}
+export function transportError(write,timeout,reading=false){
+  if(timeout) return reading
+    ? (write?'响应读取超时，操作结果未知，请先刷新核实。':'响应读取超时，请刷新。')
+    : (write?'请求等待超时，服务端可能仍在执行或计费。请先刷新核实，不要直接重试。':'读取超时，请检查服务状态后刷新。');
+  return write?'网络连接中断，操作结果未知。请刷新确认后再决定是否重试。':'无法连接 ACX 服务，请检查网络及服务运行状态。';
+}
