@@ -15,6 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 public class EmbeddingGateway {
     private final String url,model,key;
     private final int dimensions;
+    @Value("${ACX_EMBEDDING_REVISION:1}") private String revision="1";
     private final RestClient client;
     private final Semaphore slot=new Semaphore(1);
     public record Status(boolean configured,String model,int dimensions,String transport,int activeRequests){}
@@ -32,6 +33,18 @@ public class EmbeddingGateway {
         var factory=new JdkClientHttpRequestFactory(HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).followRedirects(HttpClient.Redirect.NEVER).build());
         factory.setReadTimeout(Duration.ofSeconds(40));
         client=RestClient.builder().requestFactory(factory).build();
+    }
+    public String fingerprint(){
+        if(url.isBlank())return "";
+        try{
+            var digest=java.security.MessageDigest.getInstance("SHA-256");
+            for(String part:List.of(url,model,Integer.toString(dimensions),revision)){
+                byte[] bytes=part.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                digest.update(java.nio.ByteBuffer.allocate(4).putInt(bytes.length).array());
+                digest.update(bytes);
+            }
+            return HexFormat.of().formatHex(digest.digest());
+        }catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}
     }
     public Status status(){return new Status(!url.isBlank(),model,dimensions,url.isBlank()?"NONE":URI.create(url).getScheme().toUpperCase(Locale.ROOT),1-slot.availablePermits());}
     public double[] embed(String text){
