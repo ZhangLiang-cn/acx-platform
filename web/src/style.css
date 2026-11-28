@@ -540,3 +540,11 @@ input,textarea,select{border-radius:9px}
 .routing-health-note>.health-dot{flex-shrink:0;margin-top:6px}
 .routing-health-note b{font-size:13px;font-weight:650}.routing-health-note p{font-size:13px;line-height:1.65;margin:4px 0 0;color:#64748b}
 @media(max-width:600px){.routing-health-note{padding:12px;gap:8px}}
+
+/* Saved batch controls: destructive action separated without dominating the row. */
+.saved-batch-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.saved-batch-actions .batch-cancel-action{color:#9b4138;border-color:#e5c9c5;background:#fff}
+.saved-batch-actions .batch-cancel-action:hover:not(:disabled){background:#fff4f2;border-color:#c98c83}
+.saved-batch-actions .batch-cancel-action:focus-visible{outline:2px solid #b66a60;outline-offset:2px}
+.saved-batch-progress progress{accent-color:#6588ba}
+@media(max-width:600px){.saved-batch-actions button{flex:1 1 auto;min-height:36px}}
