@@ -56,13 +56,18 @@ public class ModelHealthService {
               latency_ms=excluded.latency_ms,tested_at=excluded.tested_at,error=excluded.error
             """,id,name,state,latency,error);
     }
-    public Profile select(){
-        return select(profiles()).orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,"自动路由需要至少一个 24 小时内实测响应成功的模型"));
+    public Profile select(){return select("LOCAL_FIRST");}
+    public Profile select(String strategy){
+        return select(profiles(),strategy).orElseThrow(()->new ResponseStatusException(HttpStatus.CONFLICT,"LOCAL_ONLY".equals(strategy)?"仅本地路由需要至少一个 24 小时内实测响应成功的本地模型":"自动路由需要至少一个 24 小时内实测响应成功的模型"));
     }
-    static Optional<Profile> select(List<Profile> profiles){
-        return profiles.stream().filter(p->"RESPONDED".equals(p.state())&&p.latencyMs()!=null&&p.testedAt()!=null&&
-            !p.testedAt().isBefore(Instant.now().minus(Duration.ofHours(24))))
-            .min(Comparator.<Profile>comparingInt(p->"LOCAL".equals(p.type())?0:1)
+    static Optional<Profile> select(List<Profile> profiles){return select(profiles,"LOCAL_FIRST");}
+    static Optional<Profile> select(List<Profile> profiles,String strategy){
+        if(!Set.of("LOCAL_FIRST","LOW_LATENCY","LOCAL_ONLY").contains(strategy))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"不支持的路由策略");
+        Instant now=Instant.now();
+        return profiles.stream().filter(p->"RESPONDED".equals(p.state())&&p.latencyMs()!=null&&p.latencyMs()>=0&&p.testedAt()!=null&&
+            !p.testedAt().isBefore(now.minus(Duration.ofHours(24)))&&!p.testedAt().isAfter(now))
+            .filter(p->!"LOCAL_ONLY".equals(strategy)||"LOCAL".equals(p.type()))
+            .min(Comparator.<Profile>comparingInt(p->"LOCAL_FIRST".equals(strategy)&&!"LOCAL".equals(p.type())?1:0)
                 .thenComparingLong(Profile::latencyMs).thenComparing(Profile::modelId));
     }
 }
