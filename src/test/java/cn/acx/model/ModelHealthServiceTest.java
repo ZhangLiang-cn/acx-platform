@@ -112,4 +112,22 @@ class ModelHealthServiceTest {
         }
         org.mockito.Mockito.verify(jdbc,org.mockito.Mockito.times(2)).update(org.mockito.ArgumentMatchers.anyString(),org.mockito.ArgumentMatchers.eq("local"),org.mockito.ArgumentMatchers.eq("model"),org.mockito.ArgumentMatchers.eq("FAILED"),org.mockito.ArgumentMatchers.isNull(),org.mockito.ArgumentMatchers.anyString());
     }
+
+    @Test void duplicateProbeIsRejectedAndSlotReleased(){
+        var gateway=org.mockito.Mockito.mock(ModelGateway.class);
+        var jdbc=org.mockito.Mockito.mock(org.springframework.jdbc.core.JdbcTemplate.class);
+        var identity=new Object();
+        org.mockito.Mockito.when(gateway.modelName("local")).thenReturn("model");
+        org.mockito.Mockito.when(gateway.configurationIdentity("local")).thenReturn(identity);
+        var service=new ModelHealthService(gateway,jdbc);
+        org.mockito.Mockito.when(gateway.generateForConfiguration(org.mockito.ArgumentMatchers.eq("local"),org.mockito.ArgumentMatchers.same(identity),org.mockito.ArgumentMatchers.anyList(),org.mockito.ArgumentMatchers.eq(32)))
+            .thenAnswer(invocation->{
+                var rejected=assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.probe("local"));
+                assertEquals(429,rejected.getStatusCode().value());
+                return new ModelGateway.Answer("OK",3L,2L,1L,"stop",5);
+            });
+        assertEquals("RESPONDED",service.probe("local").get("state"));
+        assertEquals("RESPONDED",service.probe("local").get("state"));
+        org.mockito.Mockito.verify(gateway,org.mockito.Mockito.times(2)).generateForConfiguration(org.mockito.ArgumentMatchers.eq("local"),org.mockito.ArgumentMatchers.same(identity),org.mockito.ArgumentMatchers.anyList(),org.mockito.ArgumentMatchers.eq(32));
+    }
 }
