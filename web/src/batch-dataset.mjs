@@ -1,5 +1,5 @@
 export function parseDataset(raw){
- if(typeof raw!=='string'||new TextEncoder().encode(raw).length>400000)throw new Error('测试集不能超过 400 KB')
+ if(typeof raw!=='string'||raw.length>400000||new TextEncoder().encode(raw).length>400000)throw new Error('测试集不能超过 400 KB')
  let rows
  try{rows=JSON.parse(raw)}catch{throw new Error('请输入有效的 JSON 数组')}
  if(!Array.isArray(rows)||rows.length<1||rows.length>10)throw new Error('每批须包含 1–10 道题')
