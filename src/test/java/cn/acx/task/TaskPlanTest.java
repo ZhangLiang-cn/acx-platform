@@ -1,0 +1,25 @@
+package cn.acx.task;
+import cn.acx.model.ModelGateway;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.*;
+import org.springframework.web.server.ResponseStatusException;
+
+class TaskPlanTest {
+    @Test void acceptsBoundedDag(){
+        var steps=TaskPlan.parse("1|-|分析\n2|-|设计\n3|1,2|综合");
+        assertEquals(3,steps.size());
+        assertEquals(java.util.List.of(1,2),steps.getLast().dependencies());
+    }
+    @Test void rejectsCyclesAndDisconnectedNodes(){
+        assertThrows(ResponseStatusException.class,()->TaskPlan.parse("1|2|a\n2|1|b"));
+        assertThrows(ResponseStatusException.class,()->TaskPlan.parse("1|-|a\n2|-|b"));
+        assertThrows(ResponseStatusException.class,()->TaskPlan.parse("1|-|a\n2|1,1|b"));
+        assertThrows(ResponseStatusException.class,()->TaskPlan.parse("1|-|a\n2|1|b\n3|2|c\n4|3|d\n5|4|e"));
+    }
+    @Test void independentVerificationRejectsWrongAnswerAndTruncatedOutput(){
+        assertNull(TaskService.validateOutput(new ModelGateway.Answer("42",10L,8L,2L,"stop",1),"42"));
+        assertNotNull(TaskService.validateOutput(new ModelGateway.Answer("43",10L,8L,2L,"stop",1),"42"));
+        assertNotNull(TaskService.validateOutput(new ModelGateway.Answer("42",10L,8L,2L,"length",1),"42"));
+        assertNotNull(TaskService.validateOutput(new ModelGateway.Answer("",null,null,null,"stop",1),null));
+    }
+}
