@@ -23,12 +23,16 @@ public class ModelGateway {
     private final Semaphore slots, localSlots;
     private final int localConcurrencyLimit;
     private final java.util.concurrent.atomic.LongAdder accepted=new java.util.concurrent.atomic.LongAdder(), rejected=new java.util.concurrent.atomic.LongAdder(), succeeded=new java.util.concurrent.atomic.LongAdder(), failed=new java.util.concurrent.atomic.LongAdder();
+    private final java.util.concurrent.atomic.LongAdder knownUsageRequests=new java.util.concurrent.atomic.LongAdder(), unknownUsageRequests=new java.util.concurrent.atomic.LongAdder();
+    private final java.util.concurrent.atomic.AtomicReference<java.math.BigInteger> observedTokens=new java.util.concurrent.atomic.AtomicReference<>(java.math.BigInteger.ZERO);
     private final int concurrencyLimit, connectTimeoutSeconds, readTimeoutSeconds;
     public record RuntimeLimits(int concurrencyLimit,int activeRequests,int connectTimeoutSeconds,int readTimeoutSeconds) {}
-    public record RuntimeCounters(long accepted,long rejected,long succeeded,long failed) {}
+    public record RuntimeCounters(long accepted,long rejected,long succeeded,long failed,long knownUsageRequests,long unknownUsageRequests,String observedTokens) {
+        public RuntimeCounters(long accepted,long rejected,long succeeded,long failed){this(accepted,rejected,succeeded,failed,0,0,"0");}
+    }
     public record LocalRuntime(int concurrencyLimit,int activeRequests) {}
     public LocalRuntime localRuntime(){return new LocalRuntime(localConcurrencyLimit,localConcurrencyLimit-localSlots.availablePermits());}
-    public RuntimeCounters runtimeCounters(){return new RuntimeCounters(accepted.sum(),rejected.sum(),succeeded.sum(),failed.sum());}
+    public RuntimeCounters runtimeCounters(){return new RuntimeCounters(accepted.sum(),rejected.sum(),succeeded.sum(),failed.sum(),knownUsageRequests.sum(),unknownUsageRequests.sum(),observedTokens.get().toString());}
     public RuntimeLimits runtimeLimits(){return new RuntimeLimits(concurrencyLimit,concurrencyLimit-slots.availablePermits(),connectTimeoutSeconds,readTimeoutSeconds);}
     public ModelGateway(String cloudUrl,String cloudModel,String cloudKey,String localUrl,String localModel,String localKey){
         this(cloudUrl,cloudModel,cloudKey,localUrl,localModel,localKey,2,8,40);
@@ -137,6 +141,8 @@ public class ModelGateway {
                 try { if(total!=Math.addExact(prompt,completion)) total=null; }
                 catch(ArithmeticException e) { total=null; }
             }
+            if(total!=null){var amount=java.math.BigInteger.valueOf(total);observedTokens.updateAndGet(v->v.add(amount));knownUsageRequests.increment();}
+            else unknownUsageRequests.increment();
             completed=true;
             return new Answer(content,total,prompt,
                 completion,choice.get("finish_reason") instanceof String f?f:null,
