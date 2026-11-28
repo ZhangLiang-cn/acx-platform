@@ -20,7 +20,12 @@ export function responseError(status,data){
   if(status===503&&code==='CLAIM_UNAVAILABLE') return '执行声明暂不可用，本次未发起模型推理；请先查询请求编号并检查数据库连接。';
   if(status===400&&code==='INVALID_REQUEST_ID') return '请求编号无效，重复执行防护未通过，未发起模型推理。';
   const detail=[data?.message,data?.error?.message,data?.detail].find(v=>typeof v==='string'&&v.trim());
-  return detail?.trim()||HTTP_HINTS[status]||(status>=500?'服务端异常（HTTP '+status+'），请核实操作结果。':'请求失败（HTTP '+status+'）');
+  // Upstream detail can be English or omit the retry/charging warning.
+  // Preserve existing Chinese validation messages, but never lose actionable guidance for critical failures.
+  const hint=HTTP_HINTS[status];
+  const critical=[402,408,429,503,504].includes(status);
+  if(critical&&detail&&hint) return hint+' '+detail.trim();
+  return detail?.trim()||hint||(status>=500?'服务端异常（HTTP '+status+'），请核实操作结果。':'请求失败（HTTP '+status+'）');
 }
 export function transportError(write,timeout,reading=false){
   if(timeout) return reading
