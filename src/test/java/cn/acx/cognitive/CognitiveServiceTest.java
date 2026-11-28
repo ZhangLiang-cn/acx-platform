@@ -271,4 +271,27 @@ class CognitiveServiceTest {
         assertTrue(result.references().isEmpty());
         assertTrue(result.contextChars()<=result.contextBudgetChars());
     }
+    @Test void contextAllocationMatchesActualInputAndKeepsReviewReserve(){
+        var gateway=mock(ModelGateway.class);
+        var registry=mock(SkillRegistry.class);
+        var context=mock(ContextStore.class);
+        String question="核对采购流程";
+        when(registry.select(eq(question),anyList())).thenReturn(List.of(
+            new SkillRegistry.Skill("check","核对","采购","核对原文与流程",true)));
+        when(context.search(question,true,false)).thenReturn(List.of(
+            new ContextStore.Hit(UUID.randomUUID(),"KNOWLEDGE","采购制度","内部资料",0,"审批后执行",2.0)));
+        when(gateway.generate(eq("local"),anyList(),eq(1024))).thenReturn(new ModelGateway.Answer("根据资料 [S1]",10L,8L,2L,"stop",1));
+        var result=new CognitiveService(gateway,registry,context,mock(ModelHealthService.class))
+            .run(new CognitiveService.Request("local",question,List.of(),true,false,true,1024,true));
+        var usage=result.contextUsage();
+        assertEquals(question.length(),usage.userChars());
+        assertTrue(usage.policyChars()>0);
+        assertTrue(usage.skillChars()>0);
+        assertTrue(usage.evidenceChars()>0);
+        assertEquals(4200,usage.reviewReserveChars());
+        assertEquals(0,usage.skippedSkills());
+        assertEquals(result.contextChars(),usage.userChars()+usage.policyChars()+usage.skillChars()+usage.evidenceChars());
+        assertTrue(result.contextChars()+usage.reviewReserveChars()<=result.contextBudgetChars());
+        verify(gateway).generate(eq("local"),argThat(ms->ms.stream().mapToInt(m->m.get("content").length()).sum()==result.contextChars()),eq(1024));
+    }
 }
