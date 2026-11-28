@@ -874,3 +874,14 @@ pre,code{overflow-wrap:anywhere}
 .task-state-filters button:first-child{grid-column:1/-1}
 .task-state-filters button span{overflow-wrap:anywhere}
 @media(max-width:480px){.task-state-filters{gap:8px}.task-state-filters button{min-height:40px}}
+
+/* Generation budget diagnostics: actual usage, requested cap and unavailable values. */
+.budget-utilization{margin:16px 0;padding:16px 18px;background:#f7f9fd;border:1px solid #dce5f2;border-radius:12px;min-width:0}
+.budget-utilization-head,.budget-utilization-foot{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.budget-utilization-head b{display:block;font-size:14px;color:#29476f}
+.budget-utilization-head small{display:block;font-size:12px;color:#526781;margin-top:5px}
+.budget-utilization-head strong{font-size:23px;font-variant-numeric:tabular-nums;color:#294f8e}
+.budget-utilization progress{display:block;width:100%;height:8px;accent-color:#345fbd;margin:14px 0 10px}
+.budget-utilization-foot{font-size:12px;color:#526781;margin-top:10px}
+.budget-utilization p{margin:9px 0 0;font-size:12px;line-height:1.65;color:#65758b}
+@media(max-width:480px){.budget-utilization{padding:12px}.budget-utilization-head strong{font-size:20px}.budget-utilization-foot{gap:6px}}
