@@ -55,8 +55,11 @@ public class CognitiveService {
         try{return Math.addExact(a,b);}catch(ArithmeticException e){return null;}
     }
     static String evidenceIdentity(String kind,String text){
-        return kind+"\u0000"+java.text.Normalizer.normalize(text,java.text.Normalizer.Form.NFC)
-            .replaceAll("(?U)\\s+"," ").strip();
+        // Keep indentation and column boundaries in potentially structured material.
+        boolean structured=text.contains("```")||text.contains("~~~")||text.contains("\t")
+            ||text.lines().anyMatch(line->line.startsWith(" ")||line.contains("|")||line.contains("{")||line.contains("}"));
+        String normalized=java.text.Normalizer.normalize(text,java.text.Normalizer.Form.NFC);
+        return kind+"\u0000"+(structured?normalized:normalized.replaceAll("(?U)\\s+"," ").strip());
     }
     public Response run(Request r){
         EvaluationService.validate(r.message(),16000,"消息");
