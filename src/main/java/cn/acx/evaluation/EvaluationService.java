@@ -32,11 +32,12 @@ public class EvaluationService {
     public Run run(Request request) {
         validate(request.question(),8000,"题目");validate(request.expected(),2000,"标准答案");
         if(request.budget()<32 || request.budget()>512) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"单次输出预算须为 32 至 512 Token");
-        String modelName=gateway.modelName(request.modelId());
+        Object identity; String modelName;
+        synchronized(gateway){modelName=gateway.modelName(request.modelId());identity=gateway.configurationIdentity(request.modelId());}
         if(!runs.tryAcquire()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"已有评测运行中");
         try {
             UUID id=UUID.randomUUID();
-            var results=List.of(execute(request,"DIRECT"),execute(request,"SKILL"),execute(request,"ACX"),execute(request,"RETRY_CONTROL"));
+            var results=List.of(execute(request,"DIRECT",identity),execute(request,"SKILL",identity),execute(request,"ACX",identity),execute(request,"RETRY_CONTROL",identity));
             transactions.executeWithoutResult(status -> {
                 jdbc.update("INSERT INTO acx_eval_runs(id,model_id,model_name,question,expected,max_output_tokens) VALUES (?,?,?,?,?,?)",
                     id,request.modelId(),modelName,request.question(),request.expected(),request.budget());
@@ -46,21 +47,21 @@ public class EvaluationService {
             return new Run(id,request.modelId(),modelName,results,request.budget());
         } finally { runs.release(); }
     }
-    private Result execute(Request r,String mode) {
+    private Result execute(Request r,String mode,Object identity) {
         long start=System.nanoTime(); int calls=0; Long tokens=0L; String output="";
         List<Map<String,String>> messages=new ArrayList<>();
         if(!mode.equals("DIRECT")) messages.add(ModelGateway.message("system","仔细检查题目约束，在内部完成必要推理。只输出最终答案，不输出解释、Markdown 或多余标点。"));
         messages.add(ModelGateway.message("user",r.question()));
         try {
             calls++;
-            var answer=gateway.generate(r.modelId(),messages,r.budget());
+            var answer=gateway.generateForConfiguration(r.modelId(),identity,messages,r.budget());
             output=answer.content(); tokens=add(tokens,answer.tokens());
             if((mode.equals("ACX")&&!completeMatch(answer,r.expected())) || mode.equals("RETRY_CONTROL")) {
                 messages.add(ModelGateway.message("assistant",output));
                 // Never reveal the expected answer; only binary external feedback.
                 messages.add(ModelGateway.message("user",mode.equals("ACX")?"独立校验未通过。重新检查原题约束与答案格式，仅提交修正后的最终答案。":"再次独立检查原题约束与答案格式，仅提交最终答案。"));
                 calls++;
-                answer=gateway.generate(r.modelId(),messages,r.budget());
+                answer=gateway.generateForConfiguration(r.modelId(),identity,messages,r.budget());
                 output=answer.content(); tokens=add(tokens,answer.tokens());
             }
             return new Result(mode,output,completeMatch(answer,r.expected()),calls,tokens,(System.nanoTime()-start)/1_000_000, incompleteReason(answer));
