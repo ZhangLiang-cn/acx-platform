@@ -1,0 +1,21 @@
+FROM node:22-bookworm-slim AS web
+WORKDIR /web
+COPY web/package.json ./
+RUN npm install --no-audit --no-fund
+COPY web/ ./
+RUN npm run build
+
+FROM maven:3.9-eclipse-temurin-25 AS build
+WORKDIR /app
+COPY pom.xml .
+COPY src ./src
+COPY --from=web /web/dist/ ./src/main/resources/static/
+RUN mvn -B clean verify
+
+FROM eclipse-temurin:25-jre
+WORKDIR /app
+RUN groupadd --system acx && useradd --system --gid acx acx
+COPY --from=build /app/target/acx-platform-0.1.0-SNAPSHOT.jar app.jar
+USER acx
+EXPOSE 18790
+ENTRYPOINT ["java","-jar","app.jar"]

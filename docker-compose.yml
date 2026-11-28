@@ -1,0 +1,30 @@
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    environment:
+      POSTGRES_USER: acx
+      POSTGRES_DB: acx
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD}
+    volumes:
+      - acx-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL","pg_isready -U acx -d acx"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+  acx:
+    build: .
+    env_file: .env
+    environment:
+      ACX_DB_URL: jdbc:postgresql://postgres:5432/acx
+      ACX_DB_USER: acx
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "127.0.0.1:18790:18790"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+volumes:
+  acx-db:

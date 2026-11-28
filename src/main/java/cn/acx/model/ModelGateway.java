@@ -1,0 +1,92 @@
+package cn.acx.model;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.time.Duration;
+import java.util.*;
+import java.util.concurrent.Semaphore;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.web.client.RestClient;
+import org.springframework.web.client.RestClientResponseException;
+import org.springframework.web.client.RestClientException;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class ModelGateway {
+    public record ModelView(String id, String name, String type, String state) {}
+    private record Model(String id,String name,String url,String secret,String type) {}
+    public record Answer(String content, Long tokens, Long promptTokens, Long completionTokens, String finishReason, long latencyMs) {}
+    private final Map<String,Model> models = new LinkedHashMap<>();
+    private final RestClient client;
+    private final Semaphore slots = new Semaphore(2,true);
+    public ModelGateway(@Value("${ACX_CLOUD_URL:}") String cloudUrl,
+                        @Value("${ACX_CLOUD_MODEL:}") String cloudModel,
+                        @Value("${ACX_CLOUD_KEY:}") String cloudKey,
+                        @Value("${ACX_LOCAL_URL:}") String localUrl,
+                        @Value("${ACX_LOCAL_MODEL:}") String localModel,
+                        @Value("${ACX_LOCAL_KEY:}") String localKey) {
+        add("cloud",cloudModel,cloudUrl,cloudKey,"CLOUD");
+        add("local",localModel,localUrl,localKey,"LOCAL");
+        var http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8))
+            .followRedirects(HttpClient.Redirect.NEVER).build();
+        var factory = new JdkClientHttpRequestFactory(http);
+        factory.setReadTimeout(Duration.ofSeconds(40));
+        client = RestClient.builder().requestFactory(factory).build();
+    }
+    private void add(String id,String name,String url,String key,String type) {
+        if (name.isBlank() || url.isBlank()) return;
+        URI uri = URI.create(url);
+        if (uri.getHost()==null || uri.getUserInfo()!=null || uri.getQuery()!=null || uri.getFragment()!=null
+            || !Set.of("http","https").contains(uri.getScheme())
+            || (type.equals("CLOUD") && !uri.getScheme().equals("https")))
+            throw new IllegalArgumentException("Invalid provider URL for "+id);
+        models.put(id,new Model(id,name,url.replaceAll("/+$",""),key,type));
+    }
+    public List<ModelView> list() {
+        return models.values().stream().map(m -> new ModelView(m.id,m.name,m.type,"CONFIGURED")).toList();
+    }
+    public String modelName(String id) { return require(id).name; }
+    private Model require(String id) {
+        Model m=models.get(id);
+        if(m==null) throw new ResponseStatusException(HttpStatus.NOT_FOUND,"模型未配置");
+        return m;
+    }
+    public static Map<String,String> message(String role,String content) {
+        return Map.of("role",role,"content",content);
+    }
+    public Answer generate(String id,List<Map<String,String>> messages,int maxTokens) {
+        Model m=require(id);
+        if(maxTokens<1 || maxTokens>2048) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"输出预算不合法");
+        if(!slots.tryAcquire()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"推理并发已满");
+        long start=System.nanoTime();
+        try {
+            Map<String,Object> body=Map.of("model",m.name,"messages",messages,"stream",false,"max_tokens",maxTokens);
+            var request=client.post().uri(m.url+"/chat/completions").body(body);
+            if(!m.secret.isBlank()) request.header("Authorization","Bearer "+m.secret);
+            Map<?,?> response=request.retrieve().body(Map.class);
+            if(response==null || !(response.get("choices") instanceof List<?> choices) || choices.isEmpty()
+                || !(choices.getFirst() instanceof Map<?,?> choice) || !(choice.get("message") instanceof Map<?,?> msg)
+                || !(msg.get("content") instanceof String content))
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"供应商未返回文本结果");
+            Map<?,?> usage=response.get("usage") instanceof Map<?,?> u?u:Map.of();
+            return new Answer(content,number(usage.get("total_tokens")),number(usage.get("prompt_tokens")),
+                number(usage.get("completion_tokens")),choice.get("finish_reason") instanceof String f?f:null,
+                (System.nanoTime()-start)/1_000_000);
+        } catch (RestClientResponseException e) {
+            int status=e.getStatusCode().value();
+            String message=switch(status) {
+                case 401,403 -> "模型认证或权限失败";
+                case 402 -> "模型余额或支付异常";
+                case 404 -> "模型或接口地址不存在";
+                case 429 -> "供应商限流或配额不足";
+                default -> "供应商请求失败";
+            };
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,message+" (HTTP "+status+")");
+        } catch(RestClientException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"供应商连接、超时或响应解析异常");
+        } finally { slots.release(); }
+    }
+    private static Long number(Object o) { return o instanceof Number n?n.longValue():null; }
+}

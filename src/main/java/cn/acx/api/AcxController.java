@@ -1,0 +1,60 @@
+package cn.acx.api;
+import cn.acx.model.ModelGateway;
+import cn.acx.evaluation.EvaluationService;
+import java.util.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
+
+@RestController
+public class AcxController {
+    private final ModelGateway gateway;
+    private final EvaluationService evaluations;
+    public AcxController(ModelGateway gateway,EvaluationService evaluations) {this.gateway=gateway;this.evaluations=evaluations;}
+    public record Chat(String modelId,String message) {}
+    @GetMapping("/api/v1/models") public Object models(){return gateway.list();}
+    @PostMapping("/api/v1/models/{id}/probe") public Object probe(@PathVariable String id){
+        var answer=gateway.generate(id,List.of(ModelGateway.message("user","Reply with OK.")),32);
+        return Map.of("state","RESPONDED","latencyMs",answer.latencyMs(),"content",answer.content());
+    }
+    @PostMapping("/api/v1/chat") public Object chat(@RequestBody Chat request){
+        EvaluationService.validate(request.message(),16000,"消息");
+        return gateway.generate(request.modelId(),List.of(ModelGateway.message("user",request.message())),1024);
+    }
+    @PostMapping("/api/v1/evaluations/run") public Object run(@RequestBody EvaluationService.Request request){return evaluations.run(request);}
+    @GetMapping("/api/v1/evaluations/history") public Object history(){return evaluations.history();}
+    @GetMapping("/v1/models") public Object compatibleModels(){
+        return Map.of("object","list","data",gateway.list().stream().map(m->Map.of("id",m.id(),"object","model","owned_by","acx")).toList());
+    }
+    @PostMapping("/v1/chat/completions") public Object compatibleChat(@RequestBody Map<String,Object> request){
+        if(!Set.of("model","messages","max_tokens","stream").containsAll(request.keySet()) ||
+            Boolean.TRUE.equals(request.get("stream")) || !(request.get("model") instanceof String id) ||
+            !(request.get("messages") instanceof List<?> raw) || raw.isEmpty() || raw.size()>50)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"仅支持非流式文本对话子集");
+        List<Map<String,String>> messages=new ArrayList<>();int chars=0;
+        for(Object item:raw) {
+            if(!(item instanceof Map<?,?> m)||!Set.of("role","content").containsAll(m.keySet())
+                || !(m.get("role") instanceof String role)|| !Set.of("system","user","assistant").contains(role)
+                || !(m.get("content") instanceof String content))
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"不支持的消息格式");
+            chars+=content.length();
+            if(chars>32000) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"输入过长");
+            messages.add(ModelGateway.message(role,content));
+        }
+        Object max=request.getOrDefault("max_tokens",512);
+        if(!(max instanceof Integer limit)) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"max_tokens 必须是整数");
+        var answer=gateway.generate(id,messages,limit);
+        Map<String,Object> response=new LinkedHashMap<>();
+        response.put("id","chatcmpl-"+UUID.randomUUID());response.put("object","chat.completion");
+        response.put("created",java.time.Instant.now().getEpochSecond());response.put("model",id);
+        Map<String,Object> choice=new LinkedHashMap<>();choice.put("index",0);
+        choice.put("message",ModelGateway.message("assistant",answer.content()));choice.put("finish_reason",answer.finishReason());
+        response.put("choices",List.of(choice));
+        Map<String,Long> usage=new LinkedHashMap<>();
+        if(answer.tokens()!=null) usage.put("total_tokens",answer.tokens());
+        if(answer.promptTokens()!=null) usage.put("prompt_tokens",answer.promptTokens());
+        if(answer.completionTokens()!=null) usage.put("completion_tokens",answer.completionTokens());
+        if(!usage.isEmpty()) response.put("usage",usage);
+        return response;
+    }
+}

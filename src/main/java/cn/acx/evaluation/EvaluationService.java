@@ -1,0 +1,76 @@
+package cn.acx.evaluation;
+import cn.acx.model.ModelGateway;
+import java.util.*;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class EvaluationService {
+    public record Request(String modelId,String question,String expected) {}
+    public record Result(String mode,String output,boolean passed,int calls,Long tokens,long latencyMs,String errorCode) {}
+    public record Run(UUID id,String modelId,String modelName,List<Result> results) {}
+    private final ModelGateway gateway;
+    private final JdbcTemplate jdbc;
+    private final TransactionTemplate transactions;
+    private final java.util.concurrent.Semaphore runs=new java.util.concurrent.Semaphore(1,true);
+    public EvaluationService(ModelGateway gateway,JdbcTemplate jdbc,TransactionTemplate transactions) {
+        this.gateway=gateway;this.jdbc=jdbc;this.transactions=transactions;
+    }
+    public static boolean matches(String actual,String expected) {
+        return actual!=null && expected!=null && actual.strip().equals(expected.strip());
+    }
+    public static void validate(String value,int max,String label) {
+        if(value==null || value.isBlank() || value.length()>max)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,label+"长度不合法");
+    }
+    public Run run(Request request) {
+        validate(request.question(),8000,"题目");validate(request.expected(),2000,"标准答案");
+        String modelName=gateway.modelName(request.modelId());
+        if(!runs.tryAcquire()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"已有评测运行中");
+        try {
+            UUID id=UUID.randomUUID();
+            var results=List.of(execute(request,"DIRECT"),execute(request,"SKILL"),execute(request,"ACX"));
+            transactions.executeWithoutResult(status -> {
+                jdbc.update("INSERT INTO acx_eval_runs(id,model_id,model_name,question,expected) VALUES (?,?,?,?,?)",
+                    id,request.modelId(),modelName,request.question(),request.expected());
+                for(var row:results) jdbc.update("INSERT INTO acx_eval_results(run_id,mode,output,passed,calls,tokens,latency_ms,error_code) VALUES (?,?,?,?,?,?,?,?)",
+                    id,row.mode(),row.output(),row.passed(),row.calls(),row.tokens(),row.latencyMs(),row.errorCode());
+            });
+            return new Run(id,request.modelId(),modelName,results);
+        } finally { runs.release(); }
+    }
+    private Result execute(Request r,String mode) {
+        long start=System.nanoTime(); int calls=0; Long tokens=0L; String output="";
+        List<Map<String,String>> messages=new ArrayList<>();
+        if(!mode.equals("DIRECT")) messages.add(ModelGateway.message("system","仔细检查题目约束，在内部完成必要推理。只输出最终答案，不输出解释、Markdown 或多余标点。"));
+        messages.add(ModelGateway.message("user",r.question()));
+        try {
+            calls++;
+            var answer=gateway.generate(r.modelId(),messages,512);
+            output=answer.content(); tokens=add(tokens,answer.tokens());
+            if(mode.equals("ACX")&&!matches(output,r.expected())) {
+                messages.add(ModelGateway.message("assistant",output));
+                // Never reveal the expected answer; only binary external feedback.
+                messages.add(ModelGateway.message("user","独立校验未通过。重新检查原题约束与答案格式，仅提交修正后的最终答案。"));
+                calls++;
+                answer=gateway.generate(r.modelId(),messages,512);
+                output=answer.content(); tokens=add(tokens,answer.tokens());
+            }
+            return new Result(mode,output,matches(output,r.expected()),calls,tokens,(System.nanoTime()-start)/1_000_000,null);
+        } catch(ResponseStatusException e) {
+            return new Result(mode,output,false,calls,null,(System.nanoTime()-start)/1_000_000,e.getReason());
+        }
+    }
+    static Long add(Long a,Long b) { return a==null||b==null?null:a+b; }
+    public List<Map<String,Object>> history() {
+        return jdbc.queryForList("""
+            SELECT r.id,r.created_at,r.model_id,r.model_name,r.question,r.expected,
+              e.mode,e.output,e.passed,e.calls,e.tokens,e.latency_ms,e.error_code
+            FROM (SELECT * FROM acx_eval_runs ORDER BY created_at DESC LIMIT 50) r
+            JOIN acx_eval_results e ON r.id=e.run_id ORDER BY r.created_at DESC,e.mode
+            """);
+    }
+}
