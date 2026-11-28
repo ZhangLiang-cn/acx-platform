@@ -15,6 +15,10 @@ export const HTTP_HINTS=Object.freeze({
   504:'上游响应超时，操作结果可能未知。'
 });
 export function responseError(status,data){
+  const code=data?.error?.code;
+  if(status===409&&code==='DUPLICATE_REQUEST') return '该请求编号已被占用，本次重复执行已拦截。请追踪原始请求，不要直接重新提交。';
+  if(status===503&&code==='CLAIM_UNAVAILABLE') return '执行声明暂不可用，本次未发起模型推理；请先查询请求编号并检查数据库连接。';
+  if(status===400&&code==='INVALID_REQUEST_ID') return '请求编号无效，重复执行防护未通过，未发起模型推理。';
   const detail=[data?.message,data?.error?.message,data?.detail].find(v=>typeof v==='string'&&v.trim());
   return detail?.trim()||HTTP_HINTS[status]||(status>=500?'服务端异常（HTTP '+status+'），请核实操作结果。':'请求失败（HTTP '+status+'）');
 }
