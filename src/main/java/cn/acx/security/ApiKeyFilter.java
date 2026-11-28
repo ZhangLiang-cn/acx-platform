@@ -15,6 +15,12 @@ public class ApiKeyFilter extends OncePerRequestFilter {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private org.springframework.jdbc.core.JdbcTemplate traceJdbc;
 
+    private void rejectClaim(HttpServletResponse response, int status, String code, String message) throws IOException {
+        response.setStatus(status);
+        response.setContentType("application/json;charset=UTF-8");
+        response.getWriter().write("{\"error\":{\"code\":\"" + code + "\",\"message\":\"" + message + "\"}}");
+    }
+
     private boolean startTrace(String requestId, String clientId, String operation) {
         if (traceJdbc == null) return false;
         try {
@@ -66,7 +72,31 @@ public class ApiKeyFilter extends OncePerRequestFilter {
                 case "/v1/chat/completions" -> "COMPAT_CHAT";
                 default -> null;
             };
-            boolean traced = operation != null && "POST".equals(r.getMethod()) && startTrace(requestId, clientId, operation);
+            boolean inference = operation != null && "POST".equals(r.getMethod());
+            // Explicit opt-in: correlation IDs alone must not change existing retry semantics.
+            if (inference && "true".equalsIgnoreCase(r.getHeader("X-ACX-Deduplicate"))) {
+                if ("none".equals(clientId)) {
+                    rejectClaim(s, 400, "INVALID_REQUEST_ID", "重复执行防护需要有效的客户端请求编号");
+                    return;
+                }
+                try {
+                    if (traceJdbc == null) {
+                        rejectClaim(s, 503, "CLAIM_UNAVAILABLE", "执行声明服务暂不可用，未发起推理");
+                        return;
+                    }
+                    int claimed = traceJdbc.update("INSERT INTO acx_inference_claims(client_request_id,operation,request_id) VALUES (?,?,?) ON CONFLICT (client_request_id,operation) DO NOTHING",
+                        java.util.UUID.fromString(clientId), operation, java.util.UUID.fromString(requestId));
+                    if (claimed == 0) {
+                        rejectClaim(s, 409, "DUPLICATE_REQUEST", "该编号已被声明执行，请查询历史记录，不要直接重复提交");
+                        return;
+                    }
+                } catch (org.springframework.dao.DataAccessException e) {
+                    log.warn("Execution claim unavailable: {}", e.getClass().getSimpleName());
+                    rejectClaim(s, 503, "CLAIM_UNAVAILABLE", "无法确认执行声明，未发起推理");
+                    return;
+                }
+            }
+            boolean traced = inference && startTrace(requestId, clientId, operation);
             log.debug("Authenticated API request started");
             try {
                 chain.doFilter(r,s);
