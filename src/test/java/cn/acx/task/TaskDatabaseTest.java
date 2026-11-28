@@ -38,7 +38,14 @@ class TaskDatabaseTest {
         try{
             assertNull(service.claim(),"draft must not execute");
             service.approve(id);
-            var first=service.claim();assertEquals(1,first.number());service.execute(first);
+            var first=service.claim();assertEquals(1,first.number());
+            var runningSteps=(List<?>)service.detail(id).get("steps");
+            var runningStep=(java.util.Map<?,?>)runningSteps.getFirst();
+            assertEquals("RUNNING",runningStep.get("state"));
+            assertFalse(runningStep.containsKey("lease_id"));
+            assertFalse(runningStep.containsKey("lease_until"));
+            assertNotNull(jdbc.queryForObject("SELECT lease_id FROM acx_task_steps WHERE task_id=? AND step_no=1",UUID.class,id));
+            service.execute(first);
             service=new TaskService(jdbc,tx,model);
             var second=service.claim();assertEquals(2,second.number());assertTrue(second.inputs().getFirst().contains("analysis"));
             service.execute(second);
