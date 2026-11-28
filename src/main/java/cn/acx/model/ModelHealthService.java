@@ -36,7 +36,7 @@ public class ModelHealthService {
         final String name; final Object identity;
         synchronized(gateway){name=gateway.modelName(id);identity=gateway.configurationIdentity(id);}
         try{
-            var answer=gateway.generate(id,List.of(ModelGateway.message("user","Reply with OK.")),32);
+            var answer=gateway.generateForConfiguration(id,identity,List.of(ModelGateway.message("user","Reply with OK.")),32);
             synchronized(gateway){
                 if(identity!=gateway.configurationIdentity(id))throw new ResponseStatusException(HttpStatus.CONFLICT,"模型配置已变更，本次测试结果已作废，请重新实测");
                 if(answer.content()==null||answer.content().isBlank()||!"stop".equals(answer.finishReason()))throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"模型连接已响应，但未返回正常结束的有效文本，请检查模型配置");
@@ -47,7 +47,7 @@ public class ModelHealthService {
             // Local concurrency limits do not establish provider failure.
             synchronized(gateway){
                 if(identity!=gateway.configurationIdentity(id))throw new ResponseStatusException(HttpStatus.CONFLICT,"模型配置已变更，本次测试结果已作废，请重新实测");
-                if(e.getStatusCode().value()!=429)persist(id,name,"FAILED",null,e.getReason());
+                if(!Set.of(409,429).contains(e.getStatusCode().value()))persist(id,name,"FAILED",null,e.getReason()==null||e.getReason().isBlank()?"模型探测异常（HTTP "+e.getStatusCode().value()+"）":e.getReason());
             }
             throw e;
         }
