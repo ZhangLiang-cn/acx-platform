@@ -102,4 +102,16 @@ public class RequestTraceController {
         int removed = jdbc.update("DELETE FROM acx_request_traces WHERE request_id IN (SELECT request_id FROM acx_request_traces" + predicate + " ORDER BY finished_at LIMIT 10000)", days);
         return Map.of("days", days, "preview", false, "removed", removed, "batchLimit", 10000);
     }
+    @GetMapping("/claims")
+    public List<Map<String,Object>> claims(@RequestParam UUID id) {
+        return jdbc.queryForList("""
+            SELECT c.client_request_id,c.operation,c.request_id,c.claimed_at,
+                coalesce(t.state,'UNKNOWN') AS trace_state,
+                t.http_status,t.finished_at
+            FROM acx_inference_claims c
+            LEFT JOIN acx_request_traces t ON t.request_id=c.request_id
+            WHERE c.client_request_id=? OR c.request_id=?
+            ORDER BY c.claimed_at DESC LIMIT 200
+            """, id, id);
+    }
 }
