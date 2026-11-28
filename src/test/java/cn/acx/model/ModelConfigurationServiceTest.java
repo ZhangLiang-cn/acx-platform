@@ -55,4 +55,32 @@ class ModelConfigurationServiceTest {
         assertThrows(ResponseStatusException.class,()->cfg.updateCredential("custom-local",new ModelConfigurationService.CredentialUpdate("secret")));
         verifyNoInteractions(gateway);
     }
+    @Test void editReplacesEndpointAndCredentialWithoutChangingId(){
+        var jdbc=mock(JdbcTemplate.class);
+        var gateway=mock(ModelGateway.class);
+        var cfg=new ModelConfigurationService(jdbc,gateway,Base64.getEncoder().encodeToString(new byte[32]),"https://example.com/v1,https://example.org/v1");
+        String id="custom-fixture";
+        when(jdbc.queryForList("SELECT name,url FROM acx_custom_models WHERE id=?",id)).thenReturn(List.of(Map.of("name","old","url","https://example.com/v1")));
+        var detail=cfg.detail(id);
+        assertEquals("https://example.com/v1",detail.url());
+        assertEquals("CLOUD",detail.type());
+        assertEquals(4,detail.getClass().getRecordComponents().length);
+        when(jdbc.update(eq("UPDATE acx_custom_models SET name=?,url=?,encrypted_key=? WHERE id=?"),eq("new"),eq("https://example.org/v1"),anyString(),eq(id))).thenReturn(1);
+        cfg.edit(id,new ModelConfigurationService.Create("new","https://example.org/v1","replacement"));
+        var encrypted=org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(jdbc).update(eq("UPDATE acx_custom_models SET name=?,url=?,encrypted_key=? WHERE id=?"),eq("new"),eq("https://example.org/v1"),encrypted.capture(),eq(id));
+        assertNotEquals("replacement",encrypted.getValue());
+        verify(jdbc).update("DELETE FROM acx_model_probes WHERE model_id=?",id);
+        verify(gateway).registerConfigured(id,"new","https://example.org/v1","replacement","CLOUD");
+    }
+    @Test void editRejectsUntrustedEndpointBeforeWriting(){
+        var jdbc=mock(JdbcTemplate.class);
+        var gateway=mock(ModelGateway.class);
+        var cfg=new ModelConfigurationService(jdbc,gateway,Base64.getEncoder().encodeToString(new byte[32]),"https://example.com/v1");
+        when(jdbc.queryForList("SELECT name,url FROM acx_custom_models WHERE id=?","custom-fixture")).thenReturn(List.of(Map.of("name","old","url","https://example.com/v1")));
+        assertThrows(ResponseStatusException.class,()->cfg.edit("custom-fixture",new ModelConfigurationService.Create("new","https://untrusted.example/v1","secret")));
+        verify(jdbc).queryForList("SELECT name,url FROM acx_custom_models WHERE id=?","custom-fixture");
+        verifyNoMoreInteractions(jdbc);
+        verifyNoInteractions(gateway);
+    }
 }
