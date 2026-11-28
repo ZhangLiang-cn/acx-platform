@@ -18,7 +18,7 @@ public class CognitiveService {
         public Request(String modelId,String message,List<String> skillIds,boolean useKnowledge,boolean useMemory){this(modelId,message,skillIds,useKnowledge,useMemory,false);}
     }
     public record Reference(String label,UUID id,String kind,String title,String source,int chunk) {}
-    public record Response(String content,Long tokens,long latencyMs,int calls,List<String> skills,List<String> stages,List<Reference> references,int contextChars,String selectedModel,String reviewStatus) {}
+    public record Response(String content,Long tokens,long latencyMs,int calls,List<String> skills,List<String> stages,List<Reference> references,int contextChars,String selectedModel,String reviewStatus,int contextBudgetChars) {}
     private final ModelGateway gateway;
     private final SkillRegistry registry;
     private final ContextStore context;
@@ -32,8 +32,10 @@ public class CognitiveService {
         messages.add(ModelGateway.message("system",policy));
         // Character budget, not an actual token guarantee. Reserve space for user request and evidence.
         int remaining=MAX_CONTEXT_CHARS-policy.length()-r.message().length()-(r.review()?REVIEW_RESERVE_CHARS:0);
-        int evidenceBudget=Math.min(6000,Math.max(0,remaining-EVIDENCE_PREFIX.length()-EVIDENCE_SUFFIX.length()));
-        remaining=Math.min(16000,Math.max(0,remaining-evidenceBudget-EVIDENCE_PREFIX.length()-EVIDENCE_SUFFIX.length()));
+        boolean evidenceEnabled=r.useKnowledge()||r.useMemory();
+        int overhead=evidenceEnabled?EVIDENCE_PREFIX.length()+EVIDENCE_SUFFIX.length():0;
+        int evidenceBudget=evidenceEnabled?Math.min(6000,Math.max(0,remaining-overhead)):0;
+        remaining=Math.min(16000,Math.max(0,remaining-evidenceBudget-overhead));
         int skippedSkills=0;
         var used=new ArrayList<String>();
         for(var s:selected){
@@ -71,7 +73,7 @@ public class CognitiveService {
             reviewMessages.add(ModelGateway.message("user","审查上一条回答是否符合原任务、已有证据和明确约束。修正发现的问题，标明无法核实的内容。直接返回完整最终回答，不编造核验过程。"));
             if(reviewMessages.stream().mapToLong(m->m.get("content").length()).sum()>MAX_CONTEXT_CHARS){
                 stages.add("审查输入超出字符预算，保留初始回答");
-                return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,"SKIPPED_BUDGET");
+                return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,"SKIPPED_BUDGET",MAX_CONTEXT_CHARS);
             }
             calls++;
             try{
@@ -91,6 +93,6 @@ public class CognitiveService {
                 stages.add("二次审查调用失败，保留初始回答");
             }
         }
-        return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,reviewStatus);
+        return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,reviewStatus,MAX_CONTEXT_CHARS);
     }
 }
