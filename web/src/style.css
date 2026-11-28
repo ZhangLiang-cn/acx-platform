@@ -333,3 +333,13 @@ input,textarea,select{border-radius:9px}
 .allocation-summary strong{display:block;color:#294465;font-size:clamp(23px,3vw,34px);font-weight:650;letter-spacing:-.7px;font-variant-numeric:tabular-nums;line-height:1.35}
 .allocation-summary strong small{display:inline;font-weight:400;letter-spacing:0;font-size:13px}
 @media(max-width:460px){.allocation-summary{gap:8px}.allocation-summary strong{font-size:23px}.allocation-summary strong small{display:block}}
+
+
+/* Evidence deduplication diagnostics: compact secondary metric, separate from character counts. */
+.allocation-dedup{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-top:12px;padding:14px 16px;background:#fff;border:1px solid var(--border);border-radius:9px}
+.allocation-dedup>div{min-width:0;display:grid;gap:4px}
+.allocation-dedup b{font-size:14px;color:#294465;font-weight:600}
+.allocation-dedup small{font-size:12px;line-height:1.55;color:var(--muted)}
+.allocation-dedup>strong{flex-shrink:0;font-size:24px;font-variant-numeric:tabular-nums;color:#315fa7;line-height:1.2}
+.allocation-dedup>strong small{font-weight:400}
+@media(max-width:460px){.allocation-dedup{padding:12px;gap:10px}.allocation-dedup>strong{font-size:20px}.allocation-dedup>strong small{display:block;text-align:right}}
