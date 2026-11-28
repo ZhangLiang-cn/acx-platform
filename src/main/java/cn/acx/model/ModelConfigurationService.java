@@ -70,6 +70,32 @@ public class ModelConfigurationService {
         gateway.registerConfigured(id,c.name().strip(),endpoint.url(),c.apiKey(),endpoint.type());
         return id;
     }
+    public record Detail(String id,String name,String url,String type){}
+    public synchronized Detail detail(String id){
+        if(!id.startsWith("custom-"))throw new ResponseStatusException(HttpStatus.NOT_FOUND,"自定义模型不存在");
+        var rows=jdbc.queryForList("SELECT name,url FROM acx_custom_models WHERE id=?",id);
+        if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"自定义模型不存在");
+        String url=(String)rows.getFirst().get("url");
+        String type=endpoints.stream().filter(e->e.url().equals(url)).map(Endpoint::type).findFirst().orElse("UNAUTHORIZED");
+        return new Detail(id,(String)rows.getFirst().get("name"),url,type);
+    }
+    public synchronized void edit(String id,Create input){
+        if(key==null)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"服务器未启用凭据加密");
+        if(input==null||input.name()==null||input.name().isBlank()||input.name().length()>200||input.apiKey()==null||input.apiKey().length()>4096)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"模型名称或凭据无效");
+        detail(id);
+        var endpoint=endpoints.stream().filter(e->e.url().equals(input.url())).findFirst()
+            .orElseThrow(()->new ResponseStatusException(HttpStatus.BAD_REQUEST,"供应商地址不在服务器授权清单中"));
+        if(endpoint.type().equals("LOCAL")&&!input.apiKey().isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"HTTP 本地端点不允许传输 API 密钥");
+        String encrypted=encrypt(input.apiKey(),id);
+        synchronized(gateway){
+            jdbc.update("DELETE FROM acx_model_probes WHERE model_id=?",id);
+            if(jdbc.update("UPDATE acx_custom_models SET name=?,url=?,encrypted_key=? WHERE id=?",input.name().strip(),endpoint.url(),encrypted,id)==0)
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND,"自定义模型不存在");
+            gateway.registerConfigured(id,input.name().strip(),endpoint.url(),input.apiKey(),endpoint.type());
+        }
+    }
     public record CredentialUpdate(String apiKey){}
     public synchronized void updateCredential(String id,CredentialUpdate input){
         if(key==null)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"服务器未启用凭据加密");
