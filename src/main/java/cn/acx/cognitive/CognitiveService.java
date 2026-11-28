@@ -54,6 +54,10 @@ public class CognitiveService {
         if(a==null||b==null||a<0||b<0)return null;
         try{return Math.addExact(a,b);}catch(ArithmeticException e){return null;}
     }
+    static String evidenceIdentity(String kind,String text){
+        return kind+"\u0000"+java.text.Normalizer.normalize(text,java.text.Normalizer.Form.NFC)
+            .replaceAll("(?U)\\s+"," ").strip();
+    }
     public Response run(Request r){
         EvaluationService.validate(r.message(),16000,"消息");
         if((r.useKnowledge()||r.useMemory())&&!r.contextSharingConfirmed())throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"使用知识或记忆前必须明确确认资料共享");
@@ -75,7 +79,7 @@ public class CognitiveService {
         var acceptedEvidence=new HashSet<String>();
         int duplicateEvidence=0;
         for(var hit:evidenceBudget>0?context.search(r.message(),r.useKnowledge(),r.useMemory()):List.<ContextStore.Hit>of()){
-            String identity=hit.kind()+"\u0000"+hit.text().strip();
+            String identity=evidenceIdentity(hit.kind(),hit.text());
             if(acceptedEvidence.contains(identity)){duplicateEvidence++;continue;}
             String label="S"+(refs.size()+1);
             String entry="\n["+label+"] "+hit.title()+" | 来源: "+hit.source()+" | 类型: "+hit.kind()+" | 片段: "+hit.chunk()+"\n"+hit.text()+"\n";
@@ -126,7 +130,7 @@ public class CognitiveService {
         if(automatic&&"CAPABILITY".equals(routeStrategy))stages.add("能力匹配：任务 "+complexity.level()+"，优先选择满足要求的最低声明等级（非实际能力保证）");
         if(automatic&&"LOW_COST".equals(routeStrategy))stages.add("成本排序："+r.routingCurrency()+" · 输入估算 "+routingInputEstimate+" · 输出预算 "+outputLimit*(r.review()?2:1)+"（字节启发式，非实际 Token 或费用上限）");
         stages.add("资料实际占用："+(evidence.length()+(refs.isEmpty()?0:overhead))+" 字符；未使用的资料预算已归还技能空间");
-        if(duplicateEvidence>0)stages.add("精确去重：省略 "+duplicateEvidence+" 个同类型重复资料片段，仅保留排名靠前的来源");
+        if(duplicateEvidence>0)stages.add("规范化去重：省略 "+duplicateEvidence+" 个同类型重复资料片段，仅保留排名靠前的来源");
         if(skippedSkills>0)stages.add("上下文预算不足，跳过 "+skippedSkills+" 个技能");
         stages.add("单次输出上限："+outputLimit+" Token");
         stages.add("初次输入："+chars+" / "+MAX_CONTEXT_CHARS+" 字符（非 Token）");
