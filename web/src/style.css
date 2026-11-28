@@ -810,3 +810,16 @@ pre,code{overflow-wrap:anywhere}
 .paired-panel .paired-grid>div{box-shadow:0 2px 8px #243e6806}
 .paired-panel .paired-grid small{line-height:1.5;overflow-wrap:anywhere}
 @media(max-width:480px){.paired-panel .paired-cost{padding:12px}.paired-panel .paired-cost dl{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 8px}.paired-panel .paired-grid{gap:8px}}
+
+/* Model inventory: compact action layout and recoverable empty states. */
+.model-filter-empty{min-height:190px;background:#f8faff}
+.model-filter-empty h3{font-size:16px;color:#294465}
+.model-filter-empty p{margin:8px 0 16px;color:#65758b;font-size:13px}
+.model-filter-empty .secondary{min-height:36px}
+.model-row-actions{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
+.model-row-actions button{min-height:34px;padding:7px 11px;font-size:12px}
+.model-row-actions .model-probe-action{background:#edf3ff;border-color:#cad9f1;color:#294f8e;font-weight:600}
+.model-row-actions .model-probe-action:hover:not(:disabled){background:#e0ebfc}
+.model .model-main{min-width:0;overflow-wrap:anywhere}
+@media(min-width:801px) and (max-width:1150px){.model .model-row-actions{flex-basis:100%;padding-left:57px}}
+@media(max-width:800px){.model .model-row-actions{width:100%;padding-left:0}.model-row-actions button{flex:1 1 auto;white-space:normal}}
