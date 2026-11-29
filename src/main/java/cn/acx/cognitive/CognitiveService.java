@@ -63,7 +63,7 @@ public class CognitiveService {
     public CognitiveService(ModelGateway gateway,SkillRegistry registry,ContextStore context,ModelHealthService health){this(gateway,registry,context,health,null);}
     @Autowired public CognitiveService(ModelGateway gateway,SkillRegistry registry,ContextStore context,ModelHealthService health,HybridRetrievalService hybrid){this.gateway=gateway;this.registry=registry;this.context=context;this.health=health;this.hybrid=hybrid;}
     static boolean visibleOutput(String output){
-        return output!=null&&output.codePoints().anyMatch(c->!Character.isWhitespace(c)&&!Character.isSpaceChar(c)&&Character.getType(c)!=Character.FORMAT&&!Character.isISOControl(c));
+        return OutputVerification.hasVisibleOutput(output);
     }
     static boolean validOutput(String output,String finishReason,List<Reference> refs){
         return visibleOutput(output)&&"stop".equals(finishReason)&&auditCitations(output,refs).unknown().isEmpty();
