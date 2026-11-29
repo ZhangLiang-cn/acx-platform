@@ -80,10 +80,25 @@ public class McpHttpClient {
             session=init.session();
             McpProtocol.validateInitialization(McpProtocol.requireResult(initId,init.body()));
             exchange(McpProtocol.initialized(),session,true);
+            McpArgumentValidator.validate(findToolSchema(name,session),args);
             return McpProtocol.parseToolResult(McpProtocol.requireResult(id,exchange(call,session,false).body()));
-        }catch(RuntimeException e){
+        }catch(ResponseStatusException e){throw e;}
+        catch(RuntimeException e){
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"远程工具执行结果未确认，请勿自动重试");
         }finally{try{if(session!=null)closeSession(session);}finally{slot.release();}}
+    }
+    private Map<?,?> findToolSchema(String name,String session){
+        String cursor=null;
+        var seen=new HashSet<String>();
+        for(int i=0;i<4;i++){
+            String id=UUID.randomUUID().toString();
+            var page=McpProtocol.parseTools(McpProtocol.requireResult(id,exchange(McpProtocol.listTools(id,cursor),session,false).body()));
+            for(var tool:page.tools())if(tool.name().equals(name))return tool.inputSchema();
+            cursor=page.nextCursor();
+            if(cursor==null)break;
+            if(!seen.add(cursor))throw new IllegalArgumentException("Repeated MCP cursor");
+        }
+        throw new ResponseStatusException(HttpStatus.CONFLICT,"当前工具目录中未找到已授权工具，未执行调用");
     }
     private void closeSession(String session){
         try{
