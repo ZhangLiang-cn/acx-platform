@@ -44,6 +44,26 @@ class ModelGatewayTest {
     }
     @AfterEach void stop(){release.countDown();server.stop(0);}
 
+    @Test void maintenanceCannotOverlapLocalInferenceAndReturnsSlotsOnFailure() throws Exception {
+        holdResponse=true;
+        var pool=java.util.concurrent.Executors.newSingleThreadExecutor();
+        try{
+            var pending=pool.submit(()->gateway.generate("local",List.of(ModelGateway.message("user","test")),32));
+            assertTrue(entered.await(5,java.util.concurrent.TimeUnit.SECONDS));
+            var rejected=assertThrows(ResponseStatusException.class,()->gateway.withLocalMaintenance(()->fail("maintenance must not execute")));
+            assertEquals(409,rejected.getStatusCode().value());
+            release.countDown();
+            assertEquals("391",pending.get(5,java.util.concurrent.TimeUnit.SECONDS).content());
+            gateway.withLocalMaintenance(()->{
+                var e=assertThrows(ResponseStatusException.class,()->gateway.generate("local",List.of(ModelGateway.message("user","test")),32));
+                assertEquals(429,e.getStatusCode().value());
+                return null;
+            });
+            assertThrows(IllegalStateException.class,()->gateway.withLocalMaintenance(()->{throw new IllegalStateException("fixture");}));
+            assertEquals(0,gateway.localRuntime().activeRequests());
+            assertEquals("391",gateway.generate("local",List.of(ModelGateway.message("user","test")),32).content());
+        }finally{release.countDown();pool.shutdownNow();}
+    }
     @Test void sendsActualHttpRequestAndUsesReturnedUsage(){
         var answer=gateway.generate("local",List.of(ModelGateway.message("user","17*23")),512);
         assertEquals("391",answer.content());

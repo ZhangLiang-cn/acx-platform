@@ -69,6 +69,14 @@ public class ModelGateway {
     }
     public record LocalRuntime(int concurrencyLimit,int activeRequests) {}
     public LocalRuntime localRuntime(){return new LocalRuntime(localConcurrencyLimit,localConcurrencyLimit-localSlots.availablePermits());}
+    /** Reserve every local slot atomically for a bounded administrative mutation.
+     * This gates ACX gateway inference only, not direct access to other runtimes. */
+    public <T> T withLocalMaintenance(java.util.function.Supplier<T> operation){
+        if(!localSlots.tryAcquire(localConcurrencyLimit))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"本地推理或维护操作正在进行，请等待结束后刷新状态");
+        try{return operation.get();}
+        finally{localSlots.release(localConcurrencyLimit);}
+    }
     public RuntimeCounters runtimeCounters(){return new RuntimeCounters(accepted.sum(),rejected.sum(),succeeded.sum(),failed.sum(),knownUsageRequests.sum(),unknownUsageRequests.sum(),observedTokens.get().toString());}
     public RuntimeLimits runtimeLimits(){return new RuntimeLimits(concurrencyLimit,concurrencyLimit-slots.availablePermits(),connectTimeoutSeconds,readTimeoutSeconds);}
     public ModelGateway(String cloudUrl,String cloudModel,String cloudKey,String localUrl,String localModel,String localKey){

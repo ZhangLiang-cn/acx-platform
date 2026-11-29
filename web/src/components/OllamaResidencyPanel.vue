@@ -48,7 +48,7 @@ watch(()=>props.busy,b=>{if(!b&&!attempted)void refresh()},{immediate:true})
 </script>
 <template>
 <section class="panel residency-panel" aria-label="本地模型驻留监控" :aria-busy="working">
- <div class="section-head"><div><h2>本地模型驻留监控</h2><p>Ollama 实际加载状态 · 只读监控与手动释放</p></div><div class="residency-actions"><span class="residency-status" :class="{unavailable:issue||snapshot&&!snapshot.available}" role="status">{{status}}</span><button type="button" class="secondary" :disabled="busy||working" @click="refresh">{{working?'读取中…':'刷新驻留状态'}}</button></div></div>
+ <div class="section-head"><div><h2>本地模型驻留监控</h2><p>Ollama 实际加载状态 · 只读监控与手动释放</p></div><div class="residency-actions"><span class="residency-status" :class="{unavailable:issue||snapshot&&!snapshot.available}" role="status">{{status}}</span><button type="button" class="secondary" :disabled="busy||working" @click="refresh">{{releasing?'释放中…':working?'读取中…':'刷新驻留状态'}}</button></div></div>
  <p v-if="issue" class="info" role="status">{{issue}}<span v-if="snapshot?.available"> · 下方为上次成功快照，不代表当前资源状态。</span></p>
  <p v-else-if="snapshot&&!snapshot.available" class="info" role="status">{{snapshot.message||'本地运行时不可用'}}</p>
  <p v-if="releaseNote" class="info" role="status">{{releaseNote}}</p>
@@ -59,7 +59,7 @@ watch(()=>props.busy,b=>{if(!b&&!attempted)void refresh()},{immediate:true})
   <article v-for="m in snapshot.models" :key="m.name"><div><strong>{{m.name}}</strong><small>上下文：{{m.contextLength===null?'未知':m.contextLength.toLocaleString()+' Token'}}</small></div><div><small>驻留</small><b>{{size(m.bytes)}}</b></div><div><small>显存</small><b>{{size(m.vramBytes)}}</b></div><div class="resident-expiry"><small>预计释放时间</small><b>{{m.expiresAt?new Date(m.expiresAt).toLocaleString('zh-CN',{hour12:false}):'未知'}}</b></div><div class="resident-action"><button type="button" class="secondary" :disabled="busy||working||!!issue" @click="selectedRelease=m.name">释放驻留</button></div></article>
  </div>
  <div v-if="selectedRelease" class="release-confirm" role="group" aria-label="确认释放模型">
-  <div><strong>释放 {{selectedRelease}} 的驻留资源？</strong><p>不会删除模型文件或注册配置。正在运行的任务可能受影响，下次调用可能重新加载模型。请在确认没有相关推理任务时操作。</p></div>
+  <div><strong>释放 {{selectedRelease}} 的驻留资源？</strong><p>不会删除模型文件或注册配置。ACX 网关本地推理期间拒绝释放；维护期间暂不接收新的本地推理。外部直连或其他服务的任务不受此保护，下次调用可能重新加载模型。</p></div>
   <div class="residency-actions"><button type="button" class="secondary" :disabled="busy||working" @click="selectedRelease=''">取消</button><button type="button" class="primary" :disabled="busy||working||!!issue" @click="confirmRelease">确认释放</button></div>
  </div>
  <p v-if="snapshot" class="residency-note">快照时间：{{new Date(snapshot.asOf).toLocaleString('zh-CN',{hour12:false})}}</p>
