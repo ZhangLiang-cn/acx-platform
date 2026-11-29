@@ -21,3 +21,11 @@ test('unknown usage is not free',()=>assert.deepEqual(outputBudgetUsage(512,1,nu
 test('reported zero is distinct from unknown',()=>assert.equal(outputBudgetUsage(512,1,0).percent,0));
 test('above cap is flagged rather than clamped',()=>assert.equal(outputBudgetUsage(512,1,768).overLimit,true));
 test('invalid and overflowing caps are rejected',()=>{assert.equal(outputBudgetUsage(0,1,10),null);assert.equal(outputBudgetUsage(Number.MAX_SAFE_INTEGER,2,10),null)});
+
+test('enhanced review and escalation cannot be combined',()=>{
+ const result=inferenceBudget({...base,review:true,escalate:true});
+ assert.equal(result.valid,false);assert.equal(result.maxOutput,null);
+});
+test('non-boolean adaptive flag does not activate automatic allocation',()=>{
+ assert.equal(inferenceBudget({...base,adaptive:'false'}).perCall,512);
+});
