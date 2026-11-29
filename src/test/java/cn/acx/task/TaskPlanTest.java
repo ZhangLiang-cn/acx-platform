@@ -22,4 +22,9 @@ class TaskPlanTest {
         assertNotNull(TaskService.validateOutput(new ModelGateway.Answer("42",10L,8L,2L,"length",1),"42"));
         assertNotNull(TaskService.validateOutput(new ModelGateway.Answer("",null,null,null,"stop",1),null));
     }
+    @Test void taskNodesRejectInvisibleAndMalformedOutput(){
+        for(String value:new String[]{"\u200B\uFEFF","text"+(char)0,"text"+(char)0xD800})
+            assertNotNull(TaskService.validateOutput(new ModelGateway.Answer(value,10L,8L,2L,"stop",1),null));
+        assertNull(TaskService.validateOutput(new ModelGateway.Answer("中文😀\t\n",10L,8L,2L,"stop",1),null));
+    }
 }
