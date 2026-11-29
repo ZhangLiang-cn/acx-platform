@@ -15,20 +15,36 @@ public class ModelEvaluationEvidence {
     public record Summary(int total,int valid,int passed,int mismatch,int excluded,int knownTokens,
                           Double passRate,Double wilsonLower95,Double meanTokens,Double meanLatencyMs,String evidenceLevel){}
     public record Profile(String modelId,String modelName,Summary direct,Summary enhanced,Summary retryControl){}
+    private record EvidenceRow(String modelId,String mode,Sample sample){}
     public List<Profile> profiles(){
+        var models=gateway.list();
+        if(models.isEmpty())return List.of();
+        // Bound each configured model to 100 recent runs in a single database round trip.
+        String values=String.join(",",Collections.nCopies(models.size(),"(?,?)"));
+        var args=new ArrayList<Object>();
+        for(var m:models){args.add(m.id());args.add(m.name());}
+        var rows=jdbc.query("""
+            WITH configured(model_id,model_name) AS (VALUES %s)
+            SELECT m.model_id,e.mode,e.outcome,e.passed,e.calls,e.error_code,e.tokens,e.latency_ms
+            FROM configured m
+            CROSS JOIN LATERAL (
+                SELECT id FROM acx_eval_runs
+                WHERE model_id=m.model_id AND model_name=m.model_name
+                  AND created_at>=now()-interval '30 days' AND created_at<=now()
+                ORDER BY created_at DESC,id DESC LIMIT 100
+            ) r
+            JOIN acx_eval_results e ON e.run_id=r.id
+            WHERE e.mode IN ('DIRECT','ACX','RETRY_CONTROL')
+            """.formatted(values),(rs,n)->new EvidenceRow(rs.getString(1),rs.getString(2),
+                new Sample(rs.getString(3),rs.getBoolean(4),rs.getInt(5),rs.getString(6),rs.getObject(7,Long.class),rs.getLong(8))),args.toArray());
+        var byModel=new HashMap<String,Map<String,List<Sample>>>();
+        for(var row:rows)byModel.computeIfAbsent(row.modelId(),k->new HashMap<>())
+            .computeIfAbsent(row.mode(),k->new ArrayList<>()).add(row.sample());
         var result=new ArrayList<Profile>();
-        for(var m:gateway.list()){
-            var rows=jdbc.query("""
-                SELECT e.mode,e.outcome,e.passed,e.calls,e.error_code,e.tokens,e.latency_ms
-                FROM (SELECT id,created_at FROM acx_eval_runs
-                    WHERE model_id=? AND model_name=? AND created_at>=now()-interval '30 days'
-                    ORDER BY created_at DESC,id DESC LIMIT 100) r
-                JOIN acx_eval_results e ON e.run_id=r.id
-                WHERE e.mode IN ('DIRECT','ACX','RETRY_CONTROL')
-                """,(rs,n)->Map.entry(rs.getString(1),new Sample(rs.getString(2),rs.getBoolean(3),rs.getInt(4),rs.getString(5),rs.getObject(6,Long.class),rs.getLong(7))),m.id(),m.name());
-            var groups=new HashMap<String,List<Sample>>();
-            for(var row:rows)groups.computeIfAbsent(row.getKey(),k->new ArrayList<>()).add(row.getValue());
-            result.add(new Profile(m.id(),m.name(),summarize(groups.getOrDefault("DIRECT",List.of())),summarize(groups.getOrDefault("ACX",List.of())),summarize(groups.getOrDefault("RETRY_CONTROL",List.of()))));
+        for(var m:models){
+            var groups=byModel.getOrDefault(m.id(),Map.of());
+            result.add(new Profile(m.id(),m.name(),summarize(groups.getOrDefault("DIRECT",List.of())),
+                summarize(groups.getOrDefault("ACX",List.of())),summarize(groups.getOrDefault("RETRY_CONTROL",List.of()))));
         }
         return List.copyOf(result);
     }
