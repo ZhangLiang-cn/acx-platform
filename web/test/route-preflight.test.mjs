@@ -88,3 +88,12 @@ test('route presentation ordering prioritizes eligible models and fresh latency'
  assert.deepEqual(sortRouteDecisions(decisions,[samples[0],samples[1],samples[1]],'LOW_LATENCY',now).map(d=>d.modelId),['a','b','c']);
  assert.deepEqual(decisions.map(d=>d.modelId),['c','b','a']);
 });
+
+test('local-first preview ranks local candidates ahead of cloud without promoting excluded models',()=>{
+ const records=[{id:'a-cloud',type:'CLOUD'},{id:'z-local',type:'LOCAL'},{id:'b-local',type:'LOCAL'}];
+ const samples=records.slice(0,2).map(m=>({modelId:m.id,state:'RESPONDED',latencyMs:12,testedAt:new Date(now-1000).toISOString()}));
+ const result=routePreflight(records,samples,{}, {},'LOCAL_FIRST','CNY',now);
+ assert.deepEqual(sortRouteDecisions(result.decisions,samples,'LOCAL_FIRST',now).map(d=>d.modelId),['z-local','a-cloud','b-local']);
+ assert.equal(result.decisions.find(d=>d.modelId==='z-local').modelType,'LOCAL');
+ assert.deepEqual(sortRouteDecisions(result.decisions,samples,'LOW_LATENCY',now).map(d=>d.modelId),['a-cloud','z-local','b-local']);
+});
