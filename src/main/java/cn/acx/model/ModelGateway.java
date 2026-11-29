@@ -29,6 +29,28 @@ public class ModelGateway {
     }
     public record CacheStatus(int entries,int capacity,int ttlSeconds,long hits,long misses,long coalesced,int inFlight,int waiting,long waitFailed,long queueRejected) {}
     private final Map<CacheKey,CacheEntry> directCache=new LinkedHashMap<>(16,0.75f,true);
+    // Monotonic, process-local cooldown. Only actual upstream failures affect automatic routing.
+    private final Map<String,Long> routeCooldowns=new HashMap<>();
+    static long cooldownSeconds(int status){
+        if(Set.of(401,402,403,404).contains(status))return 300;
+        return status==408||status==429||status>=500&&status<600?60:0;
+    }
+    public long routingCooldownRemainingMs(String id){
+        synchronized(directCache){
+            Long until=routeCooldowns.get(id);
+            if(until==null)return 0;
+            long remaining=until-System.nanoTime();
+            if(remaining<=0){routeCooldowns.remove(id);return 0;}
+            return Math.max(1,remaining/1_000_000);
+        }
+    }
+    private void recordRouteOutcome(Model model,long seconds){
+        synchronized(directCache){
+            if(models.get(model.id)!=model)return;
+            if(seconds==0)routeCooldowns.remove(model.id);
+            else routeCooldowns.put(model.id,System.nanoTime()+Duration.ofSeconds(seconds).toNanos());
+        }
+    }
     private long cacheHits,cacheMisses,cacheCoalesced,cacheWaitFailed,cacheQueueRejected;
     private static final int MAX_CACHE_WAITERS=32;
     private int cacheWaiters;
@@ -92,7 +114,7 @@ public class ModelGateway {
             || !Set.of("http","https").contains(uri.getScheme())
             || (type.equals("CLOUD") && !uri.getScheme().equals("https")))
             throw new IllegalArgumentException("Invalid provider URL for "+id);
-        synchronized(directCache){models.put(id,new Model(id,name,url.replaceAll("/+$",""),key,type));directCache.keySet().removeIf(k->k.model.id.equals(id));cacheGeneration++;}
+        synchronized(directCache){models.put(id,new Model(id,name,url.replaceAll("/+$",""),key,type));routeCooldowns.remove(id);directCache.keySet().removeIf(k->k.model.id.equals(id));cacheGeneration++;}
     }
     // Only called by the authenticated, server-allowlisted configuration service.
     void registerConfigured(String id,String name,String url,String key,String type){
@@ -100,7 +122,7 @@ public class ModelGateway {
         add(id,name,url,key,type);
     }
     void unregisterConfigured(String id){
-        if(id.startsWith("custom-")) synchronized(directCache){models.remove(id);directCache.keySet().removeIf(k->k.model.id.equals(id));cacheGeneration++;}
+        if(id.startsWith("custom-")) synchronized(directCache){models.remove(id);routeCooldowns.remove(id);directCache.keySet().removeIf(k->k.model.id.equals(id));cacheGeneration++;}
     }
     public List<ModelView> list() {
         return models.values().stream().map(m -> new ModelView(m.id,m.name,m.type,"CONFIGURED")).toList();
@@ -208,11 +230,13 @@ public class ModelGateway {
             if(total!=null){var amount=java.math.BigInteger.valueOf(total);observedTokens.updateAndGet(v->v.add(amount));knownUsageRequests.increment();}
             else unknownUsageRequests.increment();
             completed=true;
+            recordRouteOutcome(m,0);
             return new Answer(content,total,prompt,
                 completion,choice.get("finish_reason") instanceof String f?f:null,
                 (System.nanoTime()-start)/1_000_000);
         } catch (RestClientResponseException e) {
             int status=e.getStatusCode().value();
+            long cooldown=cooldownSeconds(status);if(cooldown>0)recordRouteOutcome(m,cooldown);
             String message=switch(status) {
                 case 400,422 -> "供应商不接受当前请求参数或模型配置";
                 case 401 -> "模型认证失败，请检查 API Key";
@@ -228,6 +252,7 @@ public class ModelGateway {
             };
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,message+" (HTTP "+status+")");
         } catch(RestClientException e) {
+            recordRouteOutcome(m,60);
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"供应商连接、超时或响应解析异常");
         } finally { if(completed)succeeded.increment();else failed.increment();slots.release();if(local)localSlots.release(); }
     }
