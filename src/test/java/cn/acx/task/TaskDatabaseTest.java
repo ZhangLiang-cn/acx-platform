@@ -311,6 +311,39 @@ class TaskDatabaseTest {
         }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}
     }
 
+    @Test void dispatchPausePreservesCheckpointAndRecoversMissingLease(){
+        var model=mock(ModelGateway.class);
+        when(model.modelName("fixture")).thenReturn("test-model");
+        when(model.generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(768))).thenReturn(answer("1|-|A\n2|1|B"));
+        when(model.generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(1024))).thenReturn(answer("first"),answer("final"));
+        var service=new TaskService(jdbc,tx,model);
+        var gate=new TaskDispatchGate(jdbc,tx);
+        var initial=gate.state();
+        UUID id=(UUID)((java.util.Map<?,?>)service.create(new TaskService.Create("dispatch pause","goal","fixture",null)).get("task")).get("id");
+        try{
+            service.approve(id);
+            var first=service.claim();assertNotNull(first);
+            var paused=gate.change(new cn.acx.security.VersionedPausePolicy.Change(true,initial.revision(),true,"maintenance"));
+            service.execute(first);
+            assertNull(service.claim());
+            assertEquals(2,jdbc.queryForObject("SELECT calls FROM acx_tasks WHERE id=?",Integer.class,id));
+            assertEquals("DONE",jdbc.queryForObject("SELECT state FROM acx_task_steps WHERE task_id=? AND step_no=1",String.class,id));
+            assertEquals(paused,new TaskDispatchGate(jdbc,tx).state());
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,()->gate.change(new cn.acx.security.VersionedPausePolicy.Change(false,initial.revision(),true,"stale")));
+            var resumed=gate.change(new cn.acx.security.VersionedPausePolicy.Change(false,paused.revision(),true,"resume"));
+            var second=service.claim();assertEquals(2,second.number());
+            gate.change(new cn.acx.security.VersionedPausePolicy.Change(true,resumed.revision(),true,"second pause"));
+            jdbc.update("UPDATE acx_task_steps SET lease_id=NULL WHERE task_id=? AND step_no=2",id);
+            assertNull(service.claim());
+            assertEquals("FAILED",jdbc.queryForObject("SELECT state FROM acx_tasks WHERE id=?",String.class,id));
+            assertEquals(3,gate.history().stream().filter(e->e.revision()>initial.revision()).count());
+            verify(model,times(1)).generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(1024));
+        }finally{
+            jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);
+            jdbc.update("DELETE FROM acx_task_dispatch_events WHERE revision>?",initial.revision());
+            jdbc.update("UPDATE acx_task_dispatch_policy SET paused=?,revision=? WHERE singleton=1",initial.paused(),initial.revision());
+        }
+    }
     @Test void invalidTaskInputRejectedBeforeProviderDispatch(){
         var model=mock(ModelGateway.class);
         var service=new TaskService(jdbc,tx,model);

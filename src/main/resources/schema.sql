@@ -415,3 +415,17 @@ CREATE TABLE IF NOT EXISTS acx_mcp_runtime_events (
  note VARCHAR(200) NOT NULL,
  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Durable task dispatch pause, independent of MCP and evaluation workers.
+CREATE TABLE IF NOT EXISTS acx_task_dispatch_policy (
+ singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+ paused BOOLEAN NOT NULL,
+ revision BIGINT NOT NULL CHECK(revision>=1)
+);
+INSERT INTO acx_task_dispatch_policy(singleton,paused,revision) VALUES(1,FALSE,1) ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS acx_task_dispatch_events (
+ revision BIGINT PRIMARY KEY,
+ paused BOOLEAN NOT NULL,
+ note VARCHAR(200) NOT NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

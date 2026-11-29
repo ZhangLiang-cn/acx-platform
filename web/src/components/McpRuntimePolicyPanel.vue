@@ -1,7 +1,10 @@
 <script setup lang="ts">
-import {ref,watch,onUnmounted} from 'vue'
+import {ref,watch,onUnmounted,computed} from 'vue'
 import type {McpRuntimeState,McpRuntimeEvent,McpRuntimeAccess} from '../mcp-runtime'
-const props=defineProps<{busy:boolean,access:McpRuntimeAccess}>()
+const props=defineProps<{busy:boolean,access:McpRuntimeAccess,scope?:'mcp'|'tasks'}>()
+const taskScope=computed(()=>props.scope==='tasks')
+const heading=computed(()=>taskScope.value?'任务调度控制':'远程执行安全策略')
+const operation=computed(()=>taskScope.value?'任务调度':'远程执行')
 const emit=defineEmits<{changed:[]}>()
 const state=ref<McpRuntimeState|null>(null),events=ref<McpRuntimeEvent[]>([]),working=ref(false),issue=ref(''),note=ref('')
 let generation=0,attempted=false
@@ -20,7 +23,7 @@ watch(()=>props.busy,b=>{if(!b&&!attempted)void load()},{immediate:true})
 async function change(){
  if(!state.value||working.value||props.busy||!note.value.trim())return
  const paused=!state.value.paused,expectedRevision=state.value.revision
- if(!window.confirm(paused?'暂停新的远程工具执行？已发出的请求不会撤回。':'恢复远程工具执行？现有白名单和配置继续生效。'))return
+ if(!window.confirm(taskScope.value?(paused?'暂停领取新的任务节点？已领取节点仍可完成。':'恢复任务调度？已批准任务可能产生模型费用。'):(paused?'暂停新的远程工具执行？已发出的请求不会撤回。':'恢复远程工具执行？现有白名单和配置继续生效。')))return
  const id=++generation;working.value=true;issue.value=''
  try{const result=await props.access.change({paused,expectedRevision,confirmed:true,note:note.value.trim()})
  if(!valid(result)||result.paused!==paused)throw Error('执行策略结果异常，请刷新核对')
@@ -32,12 +35,12 @@ async function change(){
 }
 </script>
 <template>
-<section class="panel runtime-policy" aria-label="远程执行安全策略">
- <div class="section-head"><div><h2>远程执行安全策略</h2><p>持久化管理员控制 · 不改变 MCP 工具白名单</p></div><button class="secondary" type="button" :disabled="busy||working" @click="load">刷新策略</button></div>
- <div class="policy-state" :class="state?.paused?'paused':''"><div class="policy-indicator" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3 4 6v6c0 5 5 8 8 9 3-1 8-4 8-9V6Z"/><path v-if="state?.paused" d="M9 9v6m6-6v6"/><path v-else d="m8 12 3 3 5-6"/></svg></div><div><small>远程执行门禁</small><strong role="status">{{state?(state.paused?'已暂停':'未暂停'):'状态未知'}}</strong><small>{{state?'策略版本 '+state.revision:'请刷新核实服务端状态'}}</small></div></div>
+<section class="panel runtime-policy"  :aria-label="heading">
+ <div class="section-head"><div><h2>{{heading}}</h2><p>{{taskScope?'持久化队列控制 · 保留已完成节点和预算':'持久化管理员控制 · 不改变 MCP 工具白名单'}}</p></div><button class="secondary" type="button" :disabled="busy||working" @click="load">刷新策略</button></div>
+ <div class="policy-state" :class="state?.paused?'paused':''"><div class="policy-indicator" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3 4 6v6c0 5 5 8 8 9 3-1 8-4 8-9V6Z"/><path v-if="state?.paused" d="M9 9v6m6-6v6"/><path v-else d="m8 12 3 3 5-6"/></svg></div><div><small>{{taskScope?'新节点调度门禁':'远程执行门禁'}}</small><strong role="status">{{state?(state.paused?'已暂停':'未暂停'):'状态未知'}}</strong><small>{{state?'策略版本 '+state.revision:'请刷新核实服务端状态'}}</small></div></div>
  <p v-if="issue" class="info" role="alert">{{issue}}</p>
- <div class="policy-form"><label>变更原因<input v-model="note" maxlength="200" :disabled="busy||working||!state" placeholder="例如：维护窗口、异常调用排查"></label><button type="button" :class="state?.paused?'primary':'secondary'" :disabled="busy||working||!state||!note.trim()" @click="change">{{working?'处理中…':state?.paused?'恢复远程执行':'暂停远程执行'}}</button></div>
- <p class="policy-note">暂停仅阻止通过门禁的新远程工具调用，不能撤回已通过检查或已发出的请求；工具发现、本地工具及其他模型服务不受此开关影响。</p>
+ <div class="policy-form"><label>变更原因<input v-model="note" maxlength="200" :disabled="busy||working||!state" placeholder="例如：维护窗口、异常调用排查"></label><button type="button" :class="state?.paused?'primary':'secondary'" :disabled="busy||working||!state||!note.trim()" @click="change">{{working?'处理中…':(state?.paused?'恢复':'暂停')+operation}}</button></div>
+ <p class="policy-note">{{taskScope?'暂停只阻止领取新节点，已领取节点仍可完成，异常租约仍会回收。审批、创建、直接推理及评测不受影响；恢复后已批准任务可继续消耗预算。':'暂停仅阻止通过门禁的新远程工具调用，不能撤回已通过检查或已发出的请求；工具发现、本地工具及其他模型服务不受此开关影响。'}}</p>
  <details v-if="events.length"><summary>最近变更（{{events.length}}）</summary><div v-for="event in events" :key="event.revision" class="policy-event"><b>v{{event.revision}} · {{event.paused?'暂停':'恢复'}}</b><span>{{event.note}}</span><small>{{event.createdAt}}</small></div></details>
 </section>
 </template>

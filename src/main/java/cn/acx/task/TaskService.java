@@ -120,8 +120,8 @@ public class TaskService {
             // Lock task first, consistently with cancel, finish and retry.
             var expired=jdbc.queryForList("""
                 SELECT t.id FROM acx_tasks t WHERE t.state='RUNNING' AND EXISTS
-                (SELECT 1 FROM acx_task_steps n WHERE n.task_id=t.id AND n.state='RUNNING' AND (n.lease_until IS NULL OR n.lease_until<=now()))
-                ORDER BY t.created_at LIMIT 10 FOR UPDATE OF t SKIP LOCKED
+                (SELECT 1 FROM acx_task_steps n WHERE n.task_id=t.id AND n.state='RUNNING' AND (n.lease_id IS NULL OR n.lease_until IS NULL OR n.lease_until<=now()))
+                ORDER BY t.created_at,t.id LIMIT 10 FOR UPDATE OF t SKIP LOCKED
                 """);
             for(var row:expired){
                 UUID id=(UUID)row.get("id");
@@ -129,6 +129,8 @@ public class TaskService {
                 jdbc.update("UPDATE acx_tasks SET tokens=NULL WHERE id=?",id);
                 state(id,"FAILED");event(id,"LEASE_EXPIRED","结果不确定，须人工批准重试以避免重复调用");
             }
+            // Recover invalid leases even while new dispatch is paused.
+            if(!TaskDispatchGate.canClaim(jdbc))return null;
             var rows=jdbc.queryForList("""
                 SELECT t.* FROM acx_tasks t WHERE t.state IN ('READY','RUNNING')
                   AND EXISTS (SELECT 1 FROM acx_task_steps n WHERE n.task_id=t.id AND n.state='PENDING')

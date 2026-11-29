@@ -8,9 +8,13 @@ import org.springframework.web.bind.annotation.*;
 public class TaskController {
     private final TaskService service;
     private final cn.acx.task.TaskArtifactStore artifacts;
-    public TaskController(TaskService service,cn.acx.task.TaskArtifactStore artifacts){this.service=service;this.artifacts=artifacts;}
+    private final cn.acx.task.TaskDispatchGate dispatch;
+    public TaskController(TaskService service,cn.acx.task.TaskArtifactStore artifacts,cn.acx.task.TaskDispatchGate dispatch){this.service=service;this.artifacts=artifacts;this.dispatch=dispatch;}
     @GetMapping public Object list(){return service.list();}
     @GetMapping("/queue-summary") public Object queueSummary(){return service.queueSummary();}
+    @GetMapping("/dispatch-policy") public Object dispatchPolicy(){return dispatch.state();}
+    @GetMapping("/dispatch-policy/history") public Object dispatchHistory(){return dispatch.history();}
+    @PostMapping("/dispatch-policy") public Object dispatchPolicy(@RequestBody cn.acx.security.VersionedPausePolicy.Change change){return dispatch.change(change);}
     @PostMapping public Object create(@RequestBody TaskService.Create input){return service.create(input);}
     @GetMapping("/artifacts") public Object artifacts(@RequestParam(defaultValue="") String search,@RequestParam(defaultValue="0") int page){return artifacts.list(search,page);}
     @GetMapping("/{id}") public Object detail(@PathVariable UUID id){return service.detail(id);}
