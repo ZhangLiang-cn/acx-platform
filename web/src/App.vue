@@ -2,7 +2,7 @@
 import {isArithmeticCandidate} from './arithmetic-preflight.mjs'
 import {createStreamDecoder} from './stream-decoder.mjs'
 import {inferenceBudget,outputBudgetUsage,inferenceBlockReason as validateInference} from './inference-preflight.mjs'
-import {routePreflight,healthStates} from './route-preflight.mjs'
+import {routePreflight,healthStates,sortRouteDecisions} from './route-preflight.mjs'
 import {summarizeInference,hasVisibleOutput,inferenceExecutionKind} from './inference-stats.mjs'
 import {responseError,transportError} from './api-errors.mjs'
 import {pairedStats} from './paired-analysis.mjs'
@@ -474,15 +474,7 @@ onUnmounted(()=>window.clearInterval(routeClockTimer))
 const routeEligibility=computed(()=>routePreflight(models.value,profiles.value,costRates.value,capabilities.value,routingStrategy.value,routingCurrency.value,routeClock.value))
 const routeCandidates=computed(()=>routeEligibility.value.candidates)
 const routeDecisionFilter=ref('ALL')
-const visibleRouteDecisions=computed(()=>routeEligibility.value.decisions.filter(d=>routeDecisionFilter.value==='ALL'||(routeDecisionFilter.value==='ELIGIBLE'?d.eligible:!d.eligible)).sort((a,b)=>{
- if(a.eligible!==b.eligible)return a.eligible?-1:1
- if(a.eligible&&routingStrategy.value==='LOW_LATENCY'){
-  const latency=(id:string)=>{const n=profiles.value.find(p=>p.modelId===id)?.latencyMs;return typeof n==='number'&&Number.isFinite(n)&&n>=0?n:Infinity}
-  const x=latency(a.modelId),y=latency(b.modelId)
-  if(x!==y)return x<y?-1:1
- }
- return a.modelId.localeCompare(b.modelId,'zh-CN')
-}))
+const visibleRouteDecisions=computed(()=>sortRouteDecisions(routeEligibility.value.decisions.filter(d=>routeDecisionFilter.value==='ALL'||(routeDecisionFilter.value==='ELIGIBLE'?d.eligible:!d.eligible)),profiles.value,routingStrategy.value,routeClock.value))
 watch([routingStrategy,routingCurrency],()=>{routeDecisionFilter.value='ALL'})
 const routeExclusionLabels=computed(()=>[
  {label:'未通过健康检查',count:routeEligibility.value.excluded.health},
