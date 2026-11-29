@@ -148,6 +148,14 @@ class EvaluationBatchDatabaseTest {
             assertEquals(1,jdbc.queryForObject("SELECT recovery_count FROM acx_eval_batches WHERE id=?",Integer.class,id));
             assertEquals(recovered,jdbc.queryForObject("SELECT last_recovered_at FROM acx_eval_batches WHERE id=?",java.time.OffsetDateTime.class,id));
             assertEquals(1,((Number)((java.util.Map<?,?>)s.detail(id).get("batch")).get("recovery_count")).intValue());
+            var events=(List<?>)s.detail(id).get("recoveries");
+            assertEquals(1,events.size());
+            var event=(java.util.Map<?,?>)events.getFirst();
+            assertEquals(1,((Number)event.get("recovery_no")).intValue());
+            assertEquals(1,((Number)event.get("pending_count")).intValue());
+            assertEquals(1,((Number)event.get("failed_count")).intValue());
+            assertEquals(recovered,jdbc.queryForObject("SELECT recovered_at FROM acx_eval_batch_recoveries WHERE batch_id=? AND recovery_no=1",java.time.OffsetDateTime.class,id));
+
         }finally{jdbc.update("DELETE FROM acx_eval_batches WHERE id=?",id);}
     }
 }
