@@ -14,7 +14,9 @@ export async function verifyArtifact(a:TaskArtifact,blob:Blob){
   const digest=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())
   const actual=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')
   if(actual!==a.sha256)throw Error('浏览器文件指纹验证失败')
+  return 'sha256' as const
  }
+ return 'bytes' as const
 }
 export function saveArtifact(blob:Blob,filename:string){
  const url=URL.createObjectURL(blob)
