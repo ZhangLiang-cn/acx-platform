@@ -11,9 +11,10 @@ const metric=(n:number|null)=>n==null?'—':n.toFixed(1)
 const gateLabels:Record<string,string>={HOLDOUT:'独立留出集',MIN_QUESTIONS:'完整10题范围',COMPLETE:'批次全部有效完成',KNOWN_USAGE:'Token 全量已知',BASELINE_PASS:'基线至少一题通过',NO_REGRESSION:'无基线成功题退化',TOKEN_SAVINGS:'实际 Token 节省至少5%'}
 const selectedGate=ref<string|null>(null)
 const selectedReport=computed(()=>rows.value?.find(r=>r.batchId===selectedGate.value))
+const repeatFrontIds=computed(()=>new Set(recommend.value?.repeatPareto.map(r=>r.policyId)||[]))
 async function work(fn:(ticket:number)=>Promise<void>){if(props.busy||busyLocal.value)return;const t=++generation;busyLocal.value=true;issue.value='';try{await fn(t)}catch(e){if(t===generation)issue.value=e instanceof Error?e.message:'读取证据失败'}finally{if(t===generation)busyLocal.value=false}}
 function load(){return work(async t=>{const data=await props.access.reports(props.datasetId);if(t===generation){rows.value=data;recommend.value=null;scope.value='';selectedGate.value=null}})}
-function compare(r:BudgetBatchEvidence){return work(async t=>{const data=await props.access.recommend(props.datasetId,r.modelId,r.fingerprint,r.offset,r.planned);if(t===generation){recommend.value=data;scope.value=r.modelId+' / '+r.fingerprint.slice(0,12)+' / '+r.offset+'+'+r.planned}})}
+function compare(r:BudgetBatchEvidence){return work(async t=>{const data=await props.access.recommend(props.datasetId,r.modelId,r.fingerprint,r.offset,r.planned);if(!Array.isArray(data.repeatSummaries)||!Array.isArray(data.repeatPareto))throw Error('重复实验响应不完整，请检查服务端版本');if(t===generation){recommend.value=data;scope.value=r.modelId+' / '+r.fingerprint.slice(0,12)+' / '+r.offset+'+'+r.planned}})}
 </script>
 <template>
 <section class="budget-evidence">
@@ -30,10 +31,23 @@ function compare(r:BudgetBatchEvidence){return work(async t=>{const data=await p
   <div class="gate-checks"><div v-for="c in selectedReport.diagnostics.checks" :key="c.code"><span>{{gateLabels[c.code]||c.code}}</span><b :class="c.passed?'gate-pass':'gate-fail'">{{c.passed?'通过':'未通过'}}</b></div></div>
   <p class="gate-note">配对精确检验 p = {{selectedReport.diagnostics.exactPairedP==null?'未知':selectedReport.diagnostics.exactPairedP.toFixed(4)}}。仅为单批描述性指标，不是晋级门槛；题量较小，不能据此证明通用能力提升或实际费用节省。</p>
  </div>
- <div v-if="recommend" class="pareto"><h4>开发集 Pareto 非支配候选</h4><p>{{scope}} · {{recommend.candidates.length}} 个有效批次 · {{recommend.pareto.length}} 个非支配批次。{{recommend.truncated?'仅使用最近100批。':''}}</p><p v-if="!recommend.pareto.length">当前证据不足。</p><article v-for="r in recommend.pareto" :key="r.batchId"><strong>{{labels.get(r.policyId)||r.policyId}}</strong><small>通过 {{r.candidatePass}} / {{r.planned}} · 平均 {{metric(r.meanCandidateTokens)}} Token · 批次 {{r.batchId}}</small></article><p>筛选只使用同模型配置、同开发集题目范围。结果仍需独立留出集验证，不能证明硬件或账单节省。</p></div>
+ <div v-if="recommend" class="repeat-comparison" aria-label="重复实验稳健性比较">
+  <div class="section-head"><div><h4>重复实验稳健性比较</h4><p>同模型、配置及题目范围，按策略汇总全部批次。</p></div><span>{{recommend.repeatPareto.length}} 个非支配策略</span></div>
+  <p v-if="recommend.truncated" class="info">历史超出100批窗口，暂停稳健候选筛选，避免遗漏早期失败记录。</p>
+  <div v-if="recommend.repeatSummaries.length" class="repeat-grid">
+   <article v-for="r in recommend.repeatSummaries" :key="r.policyId"><div class="repeat-head"><strong>{{labels.get(r.policyId)||r.policyId}}</strong><span :class="r.comparable?'gate-pass':'gate-fail'">{{repeatFrontIds.has(r.policyId)?'非支配候选':r.comparable?'可比较':'证据不足'}}</span></div>
+    <div class="repeat-meter" aria-hidden="true"><i :style="{width:(r.eligibleBatches/r.batches*100)+'%'}"></i></div>
+    <small>有效批次 {{r.eligibleBatches}} / {{r.batches}}</small>
+    <div class="repeat-values"><div><small>有效批次最低通过题数</small><b>{{r.worstPass??'—'}}</b></div><div><small>有效批次最高平均 Token</small><b>{{metric(r.worstMeanTokens)}}</b></div></div>
+   </article>
+  </div><p v-else>暂无可汇总策略。</p>
+  <p class="gate-note">至少两次完整合格批次，且窗口内无失败、未完成或缺失用量批次才参与筛选；以最差通过数和最高平均 Token 作保守比较。重复运行同一题目不等于独立样本，不替代留出集或真实成本验证。</p>
+ </div>
+ <div v-if="recommend" class="pareto"><h4>单批 Pareto 探索结果</h4><p>{{scope}} · {{recommend.candidates.length}} 个有效批次 · {{recommend.pareto.length}} 个非支配批次。{{recommend.truncated?'仅使用最近100批。':''}}</p><p v-if="!recommend.pareto.length">当前证据不足。</p><article v-for="r in recommend.pareto" :key="r.batchId"><strong>{{labels.get(r.policyId)||r.policyId}}</strong><small>通过 {{r.candidatePass}} / {{r.planned}} · 平均 {{metric(r.meanCandidateTokens)}} Token · 批次 {{r.batchId}}</small></article><p>筛选只使用同模型配置、同开发集题目范围。结果仍需独立留出集验证，不能证明硬件或账单节省。</p></div>
 </section>
 </template>
 <style scoped>
 .budget-evidence{margin-top:16px;border:1px solid #dce5f0;border-radius:8px;padding:14px;background:#f7f9fc}.table-wrap{overflow-x:auto}.table-wrap table{border-collapse:collapse;width:100%;font-size:12px;text-align:left;white-space:nowrap}.table-wrap th,.table-wrap td{padding:9px;border-bottom:1px solid #dce5f0}.table-wrap small,.pareto small{display:block;color:#65758b;margin-top:4px}.pareto{padding:12px;background:white;border-radius:8px;margin-top:12px}.pareto article{border-bottom:1px solid #dce5f0;padding:10px 0;overflow-wrap:anywhere}
 .gate-diagnostics{margin-top:14px;padding:16px;background:white;border:1px solid #dce5f0;border-radius:10px}.gate-diagnostics .section-head{flex-wrap:wrap}.gate-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}.gate-metrics>div{padding:12px;background:#f7f9fc;border-radius:8px;border:1px solid #e1e7f0;min-width:0}.gate-metrics small{display:block;color:#65758b;font-size:12px}.gate-metrics strong{display:block;font-size:22px;line-height:1.5;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.gate-checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px}.gate-checks>div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid #e1e7f0;padding:8px 0;font-size:13px;flex-wrap:wrap}.gate-pass{color:#28745e}.gate-fail{color:#995b26}.gate-note{font-size:12px;color:#65758b;line-height:1.6;margin:12px 0 0}@media(max-width:650px){.gate-metrics,.gate-checks{grid-template-columns:1fr}}
+.repeat-comparison{margin-top:14px;padding:16px;background:white;border:1px solid #dce5f0;border-radius:10px}.repeat-comparison .section-head{flex-wrap:wrap}.repeat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}.repeat-grid article{padding:14px;border:1px solid #e1e7f0;border-radius:9px;min-width:0}.repeat-head{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;overflow-wrap:anywhere;font-size:13px}.repeat-meter{height:6px;border-radius:8px;background:#e9edf3;overflow:hidden;margin:12px 0 5px}.repeat-meter i{display:block;height:100%;background:#397d66}.repeat-grid small{display:block;color:#65758b;font-size:12px}.repeat-values{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.repeat-values b{font-size:20px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}@media(max-width:650px){.repeat-grid{grid-template-columns:1fr}}
 </style>

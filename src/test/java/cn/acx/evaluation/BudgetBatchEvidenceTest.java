@@ -38,6 +38,23 @@ class BudgetBatchEvidenceTest {
         assertEquals(0.001953125,BudgetBatchEvidence.exactPairedP(10,0));
         assertEquals(BudgetBatchEvidence.exactPairedP(1,7),BudgetBatchEvidence.exactPairedP(7,1));
     }
+    private BudgetBatchEvidence.Report repeat(UUID policy,long candidate,boolean missing){
+        var rows=new ArrayList<BudgetBatchEvidence.Row>();var batch=UUID.randomUUID();
+        for(int i=0;i<10;i++)rows.add(new BudgetBatchEvidence.Row(batch,policy,"m","fp","DEV",0,"COMPLETED",true,true,true,100L,missing&&i==0?null:candidate,20L,10L));
+        return BudgetBatchEvidence.aggregate(rows);
+    }
+    @Test void repeatRankingUsesWorstRunAndRejectsIncompleteOrTruncatedEvidence(){
+        UUID a=UUID.randomUUID(),b=UUID.randomUUID(),c=UUID.randomUUID(),d=UUID.randomUUID();
+        var all=List.of(repeat(a,40,false),repeat(a,90,false),repeat(b,60,false),repeat(b,60,false),
+            repeat(c,20,false),repeat(c,20,true),repeat(d,10,false));
+        var summaries=BudgetBatchEvidence.repeatSummaries(all,false);
+        var front=BudgetBatchEvidence.repeatFront(summaries);
+        assertEquals(1,front.size());assertEquals(b,front.getFirst().policyId());
+        assertEquals(90.0,summaries.getFirst().worstMeanTokens());
+        assertFalse(summaries.get(2).comparable());assertEquals(1,summaries.get(2).eligibleBatches());
+        assertFalse(summaries.get(3).comparable());
+        assertTrue(BudgetBatchEvidence.repeatFront(BudgetBatchEvidence.repeatSummaries(all,true)).isEmpty());
+    }
     @Test void paretoDropsStrictlyDominatedCandidate(){
         var a=sample("DEV",10,false,false,80);
         var b=sample("DEV",10,false,false,90);

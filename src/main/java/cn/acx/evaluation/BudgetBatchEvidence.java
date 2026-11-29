@@ -47,7 +47,7 @@ public class BudgetBatchEvidence {
         return aggregate(rows);
     }
     public List<Report> reports(UUID dataset){
-        var rows=jdbc.query(QUERY+" AND b.id IN (SELECT id FROM acx_eval_batches WHERE dataset_id=? AND budget_policy_id IS NOT NULL ORDER BY created_at DESC,id DESC LIMIT 50) ORDER BY b.created_at DESC,b.id,i.item_no",BudgetBatchEvidence::row,BudgetPolicyExperiment.PROTOCOL,dataset,dataset);
+        var rows=jdbc.query(QUERY+" AND b.id IN (SELECT id FROM acx_eval_batches WHERE dataset_id=? AND budget_policy_id IS NOT NULL ORDER BY created_at DESC,id DESC LIMIT 50) ORDER BY b.created_at DESC,b.id DESC,i.item_no",BudgetBatchEvidence::row,BudgetPolicyExperiment.PROTOCOL,dataset,dataset);
         return grouped(rows);
     }
     private static List<Report> grouped(List<Row> rows){
@@ -98,7 +98,31 @@ public class BudgetBatchEvidence {
         for(int k=1;k<=tail;k++){choose=choose*(n-k+1)/k;sum+=choose;}
         return Math.min(1,2.0*sum/(1L<<n));
     }
-    public record Recommendation(List<Report> candidates,List<Report> pareto,boolean truncated){}
+    public record RepeatSummary(UUID policyId,int batches,int eligibleBatches,Integer worstPass,Double worstMeanTokens,boolean comparable){}
+    public record Recommendation(List<Report> candidates,List<Report> pareto,boolean truncated,List<RepeatSummary> repeatSummaries,List<RepeatSummary> repeatPareto){}
+    static boolean eligible(Report r){
+        return r.complete()&&r.knownTokens()==r.planned()&&r.regressions()==0&&r.candidatePass()>0
+            &&r.meanCandidateTokens()!=null&&Double.isFinite(r.meanCandidateTokens())&&r.meanCandidateTokens()>=0;
+    }
+    /** Every selected-window run is retained; a failed or unfinished run cannot silently disappear. */
+    static List<RepeatSummary> repeatSummaries(List<Report> all,boolean truncated){
+        var groups=new LinkedHashMap<UUID,List<Report>>();
+        for(var r:all)groups.computeIfAbsent(r.policyId(),k->new ArrayList<>()).add(r);
+        return groups.entrySet().stream().map(e->{
+            var runs=e.getValue();
+            var eligible=runs.stream().filter(BudgetBatchEvidence::eligible).toList();
+            boolean comparable=!truncated&&runs.size()>=2&&eligible.size()==runs.size();
+            Integer worstPass=eligible.isEmpty()?null:eligible.stream().mapToInt(Report::candidatePass).min().orElseThrow();
+            Double worstTokens=eligible.isEmpty()?null:eligible.stream().mapToDouble(Report::meanCandidateTokens).max().orElseThrow();
+            return new RepeatSummary(e.getKey(),runs.size(),eligible.size(),worstPass,worstTokens,comparable);
+        }).toList();
+    }
+    static List<RepeatSummary> repeatFront(List<RepeatSummary> summaries){
+        var candidates=summaries.stream().filter(RepeatSummary::comparable).toList();
+        return candidates.stream().filter(a->candidates.stream().noneMatch(b->b!=a&&b.worstPass()>=a.worstPass()&&b.worstMeanTokens()<=a.worstMeanTokens()&&
+            (b.worstPass()>a.worstPass()||b.worstMeanTokens()<a.worstMeanTokens())))
+            .sorted(Comparator.comparingInt(RepeatSummary::worstPass).reversed().thenComparing(RepeatSummary::worstMeanTokens).thenComparing(RepeatSummary::policyId)).toList();
+    }
     public Recommendation recommend(UUID dataset,String model,String fingerprint,int offset,int count){
         EvaluationService.validateExactText(model,200,"模型 ID");
         if(fingerprint==null||!fingerprint.matches("[0-9a-f]{64}")||offset<0||offset>99||count<1||count>10)
@@ -108,11 +132,14 @@ public class BudgetBatchEvidence {
                 AND dataset_split='DEV' AND model_id=? AND config_fingerprint=? AND dataset_offset=?
                 AND (SELECT count(*) FROM acx_eval_batch_items x WHERE x.batch_id=acx_eval_batches.id)=?
                 ORDER BY created_at DESC,id DESC LIMIT 101)
-            ORDER BY b.created_at DESC,b.id,i.item_no
+            ORDER BY b.created_at DESC,b.id DESC,i.item_no
             """,BudgetBatchEvidence::row,BudgetPolicyExperiment.PROTOCOL,dataset,dataset,model,fingerprint,offset,count);
         var all=grouped(rows);
-        var candidates=all.stream().limit(100).filter(x->x.complete()&&x.knownTokens()==x.planned()&&x.regressions()==0&&x.candidatePass()>0).toList();
-        return new Recommendation(candidates,front(candidates),all.size()>100);
+        boolean truncated=all.size()>100;
+        var window=all.stream().limit(100).toList();
+        var candidates=window.stream().filter(BudgetBatchEvidence::eligible).toList();
+        var repeats=repeatSummaries(window,truncated);
+        return new Recommendation(candidates,front(candidates),truncated,repeats,repeatFront(repeats));
     }
     static List<Report> front(List<Report> candidates){
         return candidates.stream().filter(a->candidates.stream().noneMatch(b->b!=a&&b.candidatePass()>=a.candidatePass()&&b.meanCandidateTokens()<=a.meanCandidateTokens()&&
