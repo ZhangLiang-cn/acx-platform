@@ -9,6 +9,40 @@ import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
 
 class ModelConfigurationServiceTest {
+    @Test void bundledRegistrationRequiresInstalledModelAndIsIdempotent(){
+        var jdbc=mock(JdbcTemplate.class);
+        var gateway=mock(ModelGateway.class);
+        var ollama=mock(OllamaService.class);
+        var cfg=new ModelConfigurationService(jdbc,gateway,Base64.getEncoder().encodeToString(new byte[32]),"http://ollama:11434/v1");
+        when(ollama.status()).thenReturn(new OllamaService.RuntimeStatus(false,null,List.of(),"offline"));
+        assertEquals(503,assertThrows(ResponseStatusException.class,()->cfg.registerBundled(ollama,"qwen")).getStatusCode().value());
+        when(ollama.status()).thenReturn(new OllamaService.RuntimeStatus(true,"fixture",List.of(),null));
+        assertEquals(404,assertThrows(ResponseStatusException.class,()->cfg.registerBundled(ollama,"qwen")).getStatusCode().value());
+        verifyNoInteractions(jdbc);
+        when(ollama.status()).thenReturn(new OllamaService.RuntimeStatus(true,"fixture",List.of(new OllamaService.InstalledModel("qwen:latest",1,null,null,null,null)),null));
+        when(gateway.list()).thenReturn(List.of());
+        when(jdbc.queryForObject("SELECT count(*) FROM acx_custom_models",Long.class)).thenReturn(0L);
+        var created=cfg.registerBundled(ollama,"qwen");
+        assertTrue(created.created());assertEquals("qwen:latest",created.model());
+        when(gateway.list()).thenReturn(List.of(new ModelGateway.ModelView(created.id(),"qwen:latest","LOCAL","CONFIGURED")));
+        var repeated=cfg.registerBundled(ollama,"qwen");
+        assertFalse(repeated.created());assertEquals(created.id(),repeated.id());
+        verify(jdbc,times(1)).update(eq("INSERT INTO acx_custom_models(id,name,url,encrypted_key) VALUES (?,?,?,?)"),eq(created.id()),eq("qwen:latest"),eq("http://ollama:11434/v1"),anyString());
+    }
+    @Test void protectsPersistedRegistrationEvenWhenNotRestored(){
+        var jdbc=mock(JdbcTemplate.class);
+        var gateway=mock(ModelGateway.class);
+        var ollama=mock(OllamaService.class);
+        var cfg=new ModelConfigurationService(jdbc,gateway,"","");
+        when(gateway.withLocalMaintenance(any())).thenAnswer(invocation->((java.util.function.Supplier<?>)invocation.getArgument(0)).get());
+        when(gateway.list()).thenReturn(List.of());
+        when(jdbc.queryForList("SELECT name FROM acx_custom_models WHERE url=?",String.class,"http://ollama:11434/v1")).thenReturn(List.of("qwen"));
+        assertEquals(409,assertThrows(ResponseStatusException.class,()->cfg.deleteBundledFile(ollama,"qwen:latest")).getStatusCode().value());
+        verifyNoInteractions(ollama);
+        when(jdbc.queryForList("SELECT name FROM acx_custom_models WHERE url=?",String.class,"http://ollama:11434/v1")).thenReturn(List.of());
+        cfg.deleteBundledFile(ollama,"qwen:latest");
+        verify(ollama).deleteModel("qwen:latest");
+    }
     @Test void encryptsCredentialAndRestoresWithoutReturningSecret(){
         var jdbc=mock(JdbcTemplate.class);
         var gateway=mock(ModelGateway.class);

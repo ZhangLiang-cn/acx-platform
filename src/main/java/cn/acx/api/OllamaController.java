@@ -2,6 +2,7 @@ package cn.acx.api;
 
 import cn.acx.model.OllamaService;
 import cn.acx.model.ModelGateway;
+import cn.acx.model.ModelConfigurationService;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 import java.util.Map;
@@ -15,7 +16,8 @@ public class OllamaController {
     public record ReleaseRequest(String model,boolean confirmed) {}
     private final OllamaService ollama;
     private final ModelGateway gateway;
-    public OllamaController(OllamaService ollama,ModelGateway gateway){this.ollama=ollama;this.gateway=gateway;}
+    private final ModelConfigurationService config;
+    public OllamaController(OllamaService ollama,ModelGateway gateway,ModelConfigurationService config){this.ollama=ollama;this.gateway=gateway;this.config=config;}
     @GetMapping public Object status(){return ollama.status();}
     @GetMapping("/models/details") public Object details(@RequestParam String model){return ollama.inspect(model);}
     @GetMapping("/residency") public Object residency(){return ollama.residency();}
@@ -27,13 +29,11 @@ public class OllamaController {
         if(request==null||!request.confirmed())throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"请确认释放模型驻留资源");
         return gateway.withLocalMaintenance(()->ollama.release(request.model(),true));
     }
+    @PostMapping("/models/register") public Object register(@RequestBody PullRequest request){
+        return config.registerBundled(ollama,request==null?null:request.model());
+    }
     @PostMapping("/models/delete") public Object deleteModel(@RequestBody DeleteRequest request){
-        String name=request==null||request.model()==null?"":request.model().strip();
-        return gateway.withLocalMaintenance(()->{
-            if(gateway.list().stream().anyMatch(m->"LOCAL".equals(m.type())&&OllamaService.sameTag(m.name(),name)))
-                throw new ResponseStatusException(HttpStatus.CONFLICT,"请先从 ACX 移除该模型注册，再删除文件");
-            ollama.deleteModel(name);
-            return Map.of("deleted",true);
-        });
+        config.deleteBundledFile(ollama,request==null?null:request.model());
+        return Map.of("deleted",true);
     }
 }

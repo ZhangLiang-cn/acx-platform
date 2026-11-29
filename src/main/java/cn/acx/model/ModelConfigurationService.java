@@ -55,6 +55,32 @@ public class ModelConfigurationService {
         }
     }
     public Map<String,Object> options(){return Map.of("enabled",key!=null&&!endpoints.isEmpty(),"endpoints",endpoints);}
+    private static final String BUNDLED_OLLAMA="http://ollama:11434/v1";
+    public record BundledRegistration(String id,String model,boolean created){}
+    /** Shares the configuration monitor with create/edit/delete and file deletion.
+     * Only the explicitly allowed bundled service can be registered by this shortcut. */
+    public synchronized BundledRegistration registerBundled(OllamaService ollama,String model){
+        String name=OllamaService.validateModelName(model);
+        if(key==null||endpoints.stream().noneMatch(e->BUNDLED_OLLAMA.equals(e.url())&&"LOCAL".equals(e.type())))
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"内置 Ollama 接入未启用，请检查服务端授权配置");
+        var status=ollama.status();
+        if(!status.available())throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"无法核验本地模型库");
+        var installed=status.models().stream().filter(m->OllamaService.sameTag(m.name(),name)).findFirst()
+            .orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"模型未安装，请先下载"));
+        var existing=gateway.list().stream().filter(m->"LOCAL".equals(m.type())&&OllamaService.sameTag(m.name(),installed.name())).findFirst();
+        if(existing.isPresent())return new BundledRegistration(existing.get().id(),installed.name(),false);
+        return new BundledRegistration(create(new Create(installed.name(),BUNDLED_OLLAMA,"")),installed.name(),true);
+    }
+    public synchronized void deleteBundledFile(OllamaService ollama,String model){
+        String name=OllamaService.validateModelName(model);
+        gateway.withLocalMaintenance(()->{
+            if(gateway.list().stream().anyMatch(m->"LOCAL".equals(m.type())&&OllamaService.sameTag(m.name(),name))
+                ||jdbc.queryForList("SELECT name FROM acx_custom_models WHERE url=?",String.class,BUNDLED_OLLAMA).stream().anyMatch(n->OllamaService.sameTag(n,name)))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"请先移除 ACX 模型注册，再删除本地文件");
+            ollama.deleteModel(name);
+            return null;
+        });
+    }
     public synchronized String create(Create c){
         if(key==null)throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"服务器未启用凭据加密");
         if(c==null||c.name()==null||c.name().isBlank()||c.name().length()>200||c.apiKey()==null||c.apiKey().length()>4096)
