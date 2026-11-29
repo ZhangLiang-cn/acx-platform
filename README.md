@@ -32,7 +32,8 @@ ACX Compose 默认同时部署 Ollama 服务，模型文件持久化在独立的
 
 ## 升级、备份与卸载
 
-- 升级：双击 `update.bat`。脚本会备份 PostgreSQL 与 .env，拉取更新，并使用无缓存构建重建 ACX。
+- 升级：双击 `update.bat`。脚本先调用 backup.ps1 生成经 SHA-256 和 pg_restore 目录检查的数据库自定义格式归档及 .env 备份；备份失败则停止升级。
+- 独立备份：在安装目录执行 `powershell -File backup.ps1`（macOS/Linux PowerShell 7 使用 `pwsh -File backup.ps1`）。加 `-IncludeSecrets` 可备份 .env。备份含敏感数据，请离线保存并限制目录访问。备份不含 Ollama 模型数据卷；不应将 .env 或归档提交到 GitHub。校验成功不代表完整恢复成功，CI 仅在独立测试数据库执行恢复演练，不提供覆盖生产数据库的一键恢复。
 - 卸载：双击 `uninstall.bat`，输入 KEEP 仅移除容器并保留数据库与模型；输入 DELETE 并二次确认才会删除数据库卷、本地模型卷、.env 凭据和 backups 备份目录。
 - 手动操作时不要执行 `docker compose down -v`，除非确实要清空 ACX 数据。
 - 必须备份 .env 中的 ACX_CREDENTIAL_KEY；丢失或更换后，旧的加密 API Key 将无法解密。

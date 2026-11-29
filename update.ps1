@@ -3,18 +3,8 @@ $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
 if (-not (Get-Command docker -ErrorAction SilentlyContinue)) { throw "Docker Desktop is required." }
 $backupDir = Join-Path $PSScriptRoot "backups"
-New-Item -ItemType Directory -Force -Path $backupDir | Out-Null
-$stamp = Get-Date -Format "yyyyMMdd-HHmmss"
-$envPath = Join-Path $PSScriptRoot ".env"
-if (Test-Path $envPath) { Copy-Item $envPath (Join-Path $backupDir ".env-$stamp.bak") -Force }
-$containers = docker compose ps --status running --services
-if ($containers -contains "postgres") {
-    Write-Host "Backing up PostgreSQL before update..."
-    $dump = docker compose exec -T postgres pg_dump -U acx acx
-    if ($LASTEXITCODE -ne 0 -or -not $dump) { throw "Database backup failed; update aborted." }
-    $encoding = New-Object System.Text.UTF8Encoding($false)
-    [System.IO.File]::WriteAllLines((Join-Path $backupDir "acx-$stamp.sql"), [string[]]$dump, $encoding)
-}
+# Fail closed: an upgrade must not proceed without a verified database backup.
+& (Join-Path $PSScriptRoot "backup.ps1") -OutputDirectory $backupDir -IncludeSecrets
 if (Test-Path (Join-Path $PSScriptRoot ".git")) {
     git pull --ff-only
     if ($LASTEXITCODE -ne 0) { throw "Git update failed; current containers and data were not changed." }

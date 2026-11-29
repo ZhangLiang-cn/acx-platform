@@ -117,6 +117,23 @@ curl -fsS --max-time 10 "$base/api/v1/context/$id/lifecycle" "${auth[@]}" | jq -
 curl -fsS --max-time 10 "$base/api/v1/context/$id/lifecycle" "${auth[@]}" -H 'Content-Type: application/json' -d '{"enabled":false,"expectedRevision":1}' | jq -e '.status == "DISABLED"'
 curl -fsS --max-time 10 "$base/api/v1/context/search" "${auth[@]}" -H 'Content-Type: application/json' -d '{"query":"ACX CI persistence fixture","knowledge":false,"memory":true}' | jq -e 'length == 0'
 curl -fsS --max-time 10 "$base/api/v1/context/$id/lifecycle" "${auth[@]}" -H 'Content-Type: application/json' -d '{"enabled":true,"ttlDays":0,"expectedRevision":2}' | jq -e '.status == "ACTIVE"'
+# Isolated restore rehearsal: restore a verified archive into a NEW database only.
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/storage/overview")" == 401 ]]
+curl -fsS --max-time 10 "$base/api/v1/storage/overview" "${auth[@]}" | jq -e '.databaseBytes>0 and (.groups|length==4)'
+backup_tmp="$(mktemp -d)"
+COMPOSE_FILE="docker-compose.yml:$override" pwsh -NoProfile -File backup.ps1 -OutputDirectory "$backup_tmp"
+archive="$(find "$backup_tmp" -name acx.dump -type f)"
+[[ -f "$archive" ]]
+(cd "$(dirname "$archive")" && sha256sum -c manifest-sha256.txt)
+"${compose[@]}" exec -T postgres createdb -U acx acx_ci_restore
+"${compose[@]}" cp "$archive" postgres:/tmp/acx-ci-restore.dump
+"${compose[@]}" exec -T postgres pg_restore -U acx -d acx_ci_restore --exit-on-error --no-owner --no-privileges /tmp/acx-ci-restore.dump
+restored=$("${compose[@]}" exec -T postgres psql -U acx -d acx_ci_restore -At -v ON_ERROR_STOP=1 -c "SELECT convert_from(content,'UTF8') FROM acx_task_artifacts WHERE task_id='$artifact_task'")
+[[ "$restored" == "CI artifact content" ]]
+"${compose[@]}" exec -T postgres psql -U acx -d acx_ci_restore -At -v ON_ERROR_STOP=1 -c "SELECT revision FROM acx_task_dispatch_policy" | grep -qx 3
+"${compose[@]}" exec -T postgres dropdb -U acx acx_ci_restore
+"${compose[@]}" exec -T postgres rm -f /tmp/acx-ci-restore.dump
+rm -rf "$backup_tmp"
 "${compose[@]}" restart acx
 ready=false
 for i in $(seq 1 60); do
