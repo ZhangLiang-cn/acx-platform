@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {summarizeInference} from '../src/inference-stats.mjs';
 const row=(tokens,latencyMs,content='answer',model='m')=>({request:{model},response:{tokens,latencyMs,content}});
-test('empty history does not report invented measurements',()=>assert.deepEqual(summarizeInference([]),{total:0,output:0,models:0,knownTokens:0,tokens:null,complete:0,knownCalls:0,calls:null,knownLatency:0,medianLatency:null}));
+test('empty history does not report invented measurements',()=>assert.deepEqual(summarizeInference([]),{total:0,output:0,models:0,deterministic:0,knownTokens:0,tokens:null,complete:0,knownCalls:0,calls:null,knownLatency:0,medianLatency:null}));
 test('zero is known, null and invalid measurements are excluded',()=>{
  const s=summarizeInference([row(0,0),row(null,null,''),row(20,100),row(-1,-1),row(NaN,Infinity)]);
  assert.equal(s.tokens,20);assert.equal(s.knownTokens,2);assert.equal(s.knownLatency,2);assert.equal(s.medianLatency,50);assert.equal(s.output,4);
@@ -22,4 +22,10 @@ test('call fallback uses the corresponding request even when response objects ar
  const response={content:'ok',finishReason:'stop'};
  const s=summarizeInference([{request:{model:'m',mode:'direct'},response},{request:{model:'m',mode:'enhanced'},response}]);
  assert.equal(s.knownCalls,1);assert.equal(s.calls,1);
+});
+
+test('local arithmetic is counted separately from models',()=>{
+ const local={request:{model:'acx-auto',mode:'enhanced'},response:{selectedModel:'decimal-calculator',outputBudgetStrategy:'DETERMINISTIC',tokens:0,calls:0,latencyMs:1,content:'3',finishReason:'stop'}};
+ const s=summarizeInference([local,row(20,100)]);
+ assert.equal(s.deterministic,1);assert.equal(s.models,1);assert.equal(s.tokens,20);assert.equal(s.calls,0);
 });
