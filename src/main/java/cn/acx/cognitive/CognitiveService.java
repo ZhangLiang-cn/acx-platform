@@ -68,6 +68,10 @@ public class CognitiveService {
     static boolean validOutput(String output,String finishReason,List<Reference> refs){
         return visibleOutput(output)&&!OutputVerification.hasInvalidEncoding(output)&&"stop".equals(finishReason)&&auditCitations(output,refs).unknown().isEmpty();
     }
+    // Missing evidence labels are an actionable review signal, not proof of falsehood.
+    static boolean needsEvidenceRepair(String output,List<Reference> refs){
+        return !refs.isEmpty()&&auditCitations(output,refs).recognized().isEmpty();
+    }
     static boolean preservesEvidence(String initial,String revised,List<Reference> refs){
         return auditCitations(initial,refs).recognized().isEmpty()||!auditCitations(revised,refs).recognized().isEmpty();
     }
@@ -227,7 +231,9 @@ public class CognitiveService {
         var attempts=new ArrayList<Attempt>();
         attempts.add(new Attempt(selectedModel,promptTokens,completionTokens,tokens,finishReason));
         String escalationStatus=r.allowEscalation()?"NOT_NEEDED":"DISABLED";
-        if(r.allowEscalation()&&(!validOutput(output,finishReason,refs))){
+        if(r.allowEscalation()&&(!validOutput(output,finishReason,refs)||needsEvidenceRepair(output,refs))){
+            boolean evidenceRepair=needsEvidenceRepair(output,refs);
+            if(evidenceRepair)stages.add("证据引用缺失：存在参考资料但初稿未使用有效标签，尝试有限升级；不代表事实错误");
             var upgrade=health.selectUpgrade(selectedModel);
             if(upgrade.isEmpty()){
                 escalationStatus="NO_CANDIDATE";
@@ -241,7 +247,7 @@ public class CognitiveService {
                     tokens=combineUsage(tokens,next.tokens());
                     promptTokens=combineUsage(promptTokens,next.promptTokens());
                     completionTokens=combineUsage(completionTokens,next.completionTokens());
-                    if(validOutput(next.content(),next.finishReason(),refs)&&preservesEvidence(output,next.content(),refs)){
+                    if(validOutput(next.content(),next.finishReason(),refs)&&preservesEvidence(output,next.content(),refs)&&(!evidenceRepair||!needsEvidenceRepair(next.content(),refs))){
                         output=next.content();finishReason=next.finishReason();selectedModel=upgradeId;
                         escalationStatus="COMPLETED";
                         stages.add("已升级至 "+upgrade.get().modelName()+"，通过基本输出与引用标签检查");
@@ -265,6 +271,10 @@ public class CognitiveService {
             String feedback="审查上一条回答是否符合原任务、已有证据和明确约束。修正发现的问题，标明无法核实的内容。直接返回完整最终回答，不编造核验过程。";
             if(!initialAudit.recognized().isEmpty()){
                 feedback+=" 初稿使用了有效来源标签："+String.join("、",initialAudit.recognized())+"。保留仍有证据支持的引用；不要为保留标签而编造事实。";
+            }
+            if(needsEvidenceRepair(output,refs)){
+                feedback+=" 系统发现初稿未引用任何提供的来源。仅在资料确实支持结论时引用有效标签；若资料不相关，明确说明证据不足，不得虚构关联。";
+                stages.add("初稿缺少有效引用，已加入证据审查反馈");
             }
             if(!initialAudit.unknown().isEmpty()){
                 feedback+=" 系统标签检查发现不存在的引用："+String.join("、",initialAudit.unknown())+"。删除无效引用，或仅在真实证据支持时使用已提供的来源标签。";
