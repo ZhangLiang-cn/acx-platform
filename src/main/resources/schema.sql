@@ -244,6 +244,39 @@ CREATE TABLE IF NOT EXISTS acx_inference_archives (
 );
 CREATE INDEX IF NOT EXISTS acx_inference_archives_created_idx ON acx_inference_archives(created_at DESC,id DESC);
 
+-- Redacted cognitive observations: raw prompts, responses, credentials and document content are never stored.
+CREATE TABLE IF NOT EXISTS acx_cognitive_observations (
+ id UUID PRIMARY KEY, mode VARCHAR(12) NOT NULL CHECK(mode IN ('DIRECT','ENHANCED')),
+ model_id TEXT NOT NULL CHECK(char_length(model_id) BETWEEN 1 AND 200),
+ complexity_level VARCHAR(16) NOT NULL DEFAULT 'UNKNOWN',
+ verification_status VARCHAR(12) NOT NULL CHECK(verification_status IN ('PASSED','FAILED','REVIEW')),
+ review_status VARCHAR(20) NOT NULL, escalation_status VARCHAR(20) NOT NULL,
+ calls INTEGER NOT NULL CHECK(calls BETWEEN 0 AND 9), tokens BIGINT CHECK(tokens>=0),
+ latency_ms BIGINT NOT NULL CHECK(latency_ms>=0), skill_ids TEXT NOT NULL DEFAULT '[]',
+ knowledge_enabled BOOLEAN NOT NULL DEFAULT false, memory_enabled BOOLEAN NOT NULL DEFAULT false,
+ reference_count INTEGER NOT NULL DEFAULT 0 CHECK(reference_count>=0), finding_codes TEXT NOT NULL DEFAULT '[]',
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS acx_cognitive_observations_created_idx ON acx_cognitive_observations(created_at DESC,id DESC);
+CREATE TABLE IF NOT EXISTS acx_cognitive_feedback (
+ observation_id UUID PRIMARY KEY REFERENCES acx_cognitive_observations(id) ON DELETE CASCADE,
+ outcome VARCHAR(24) NOT NULL CHECK(outcome IN ('HELPFUL','NEEDS_IMPROVEMENT')),
+ gap_type VARCHAR(24) NOT NULL CHECK(gap_type IN ('NONE','REASONING','KNOWLEDGE','SKILL','TOOL','MEMORY','PLANNING','VERIFICATION','ROUTING','OTHER')),
+ note VARCHAR(500) NOT NULL DEFAULT '', created_at TIMESTAMPTZ NOT NULL DEFAULT now(), updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS acx_evolution_proposals (
+ id UUID PRIMARY KEY, revision INTEGER NOT NULL CHECK(revision>=1),
+ state VARCHAR(12) NOT NULL CHECK(state IN ('DRAFT','APPROVED','REJECTED')),
+ gap_type VARCHAR(24) NOT NULL CHECK(gap_type IN ('REASONING','KNOWLEDGE','SKILL','TOOL','MEMORY','PLANNING','VERIFICATION','ROUTING','OTHER')),
+ title VARCHAR(120) NOT NULL, diagnosis VARCHAR(1200) NOT NULL,
+ change_type VARCHAR(24) NOT NULL CHECK(change_type IN ('SKILL','KNOWLEDGE','MEMORY','WORKFLOW','ROUTING','VERIFICATION')),
+ proposed_change VARCHAR(2400) NOT NULL, evaluation_plan VARCHAR(1600) NOT NULL,
+ source_count INTEGER NOT NULL CHECK(source_count BETWEEN 1 AND 50), model_id TEXT NOT NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(), reviewed_at TIMESTAMPTZ, review_note VARCHAR(300) NOT NULL DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS acx_evolution_proposals_created_idx ON acx_evolution_proposals(created_at DESC,id DESC);
+
+
 -- One current embedding per chunk; model identity includes an operator-controlled revision.
 CREATE TABLE IF NOT EXISTS acx_context_vectors (
  item_id UUID NOT NULL,
