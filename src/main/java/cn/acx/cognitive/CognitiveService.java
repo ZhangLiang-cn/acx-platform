@@ -62,6 +62,12 @@ public class CognitiveService {
     private final HybridRetrievalService hybrid;
     public CognitiveService(ModelGateway gateway,SkillRegistry registry,ContextStore context,ModelHealthService health){this(gateway,registry,context,health,null);}
     @Autowired public CognitiveService(ModelGateway gateway,SkillRegistry registry,ContextStore context,ModelHealthService health,HybridRetrievalService hybrid){this.gateway=gateway;this.registry=registry;this.context=context;this.health=health;this.hybrid=hybrid;}
+    static boolean visibleOutput(String output){
+        return output!=null&&output.codePoints().anyMatch(c->!Character.isWhitespace(c)&&!Character.isSpaceChar(c)&&Character.getType(c)!=Character.FORMAT&&!Character.isISOControl(c));
+    }
+    static boolean validOutput(String output,String finishReason,List<Reference> refs){
+        return visibleOutput(output)&&"stop".equals(finishReason)&&auditCitations(output,refs).unknown().isEmpty();
+    }
     static Long combineUsage(Long a,Long b){
         if(a==null||b==null||a<0||b<0)return null;
         try{return Math.addExact(a,b);}catch(ArithmeticException e){return null;}
@@ -218,7 +224,7 @@ public class CognitiveService {
         var attempts=new ArrayList<Attempt>();
         attempts.add(new Attempt(selectedModel,promptTokens,completionTokens,tokens,finishReason));
         String escalationStatus=r.allowEscalation()?"NOT_NEEDED":"DISABLED";
-        if(r.allowEscalation()&&(output.isBlank()||!"stop".equals(finishReason)||!auditCitations(output,refs).unknown().isEmpty())){
+        if(r.allowEscalation()&&(!validOutput(output,finishReason,refs))){
             var upgrade=health.selectUpgrade(selectedModel);
             if(upgrade.isEmpty()){
                 escalationStatus="NO_CANDIDATE";
@@ -232,7 +238,7 @@ public class CognitiveService {
                     tokens=combineUsage(tokens,next.tokens());
                     promptTokens=combineUsage(promptTokens,next.promptTokens());
                     completionTokens=combineUsage(completionTokens,next.completionTokens());
-                    if(next.content()!=null&&!next.content().isBlank()&&"stop".equals(next.finishReason())&&auditCitations(next.content(),refs).unknown().isEmpty()){
+                    if(validOutput(next.content(),next.finishReason(),refs)){
                         output=next.content();finishReason=next.finishReason();selectedModel=upgradeId;
                         escalationStatus="COMPLETED";
                         stages.add("已升级至 "+upgrade.get().modelName()+"，通过基本输出与引用标签检查");
@@ -273,7 +279,7 @@ public class CognitiveService {
                 tokens=combineUsage(tokens,revised.tokens());
                 promptTokens=combineUsage(promptTokens,revised.promptTokens());
                 completionTokens=combineUsage(completionTokens,revised.completionTokens());
-                if(revised.content()==null||revised.content().isBlank()){
+                if(!visibleOutput(revised.content())){
                     reviewStatus="FAILED";
                     stages.add("审查返回空内容，保留初始回答");
                 }else if(!"stop".equals(revised.finishReason())){
