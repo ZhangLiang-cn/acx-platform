@@ -59,8 +59,8 @@ public class EvaluationService {
             transactions.executeWithoutResult(status -> {
                 jdbc.update("INSERT INTO acx_eval_runs(id,model_id,model_name,question,expected,max_output_tokens) VALUES (?,?,?,?,?,?)",
                     id,request.modelId(),modelName,request.question(),request.expected(),request.budget());
-                for(var row:results) jdbc.update("INSERT INTO acx_eval_results(run_id,mode,output,passed,calls,tokens,latency_ms,error_code) VALUES (?,?,?,?,?,?,?,?)",
-                    id,row.mode(),row.output(),row.passed(),row.calls(),row.tokens(),row.latencyMs(),row.errorCode());
+                for(var row:results) jdbc.update("INSERT INTO acx_eval_results(run_id,mode,output,passed,calls,tokens,latency_ms,error_code,outcome) VALUES (?,?,?,?,?,?,?,?,?)",
+                    id,row.mode(),row.output(),row.passed(),row.calls(),row.tokens(),row.latencyMs(),row.errorCode(),row.outcome());
             });
             return new Run(id,request.modelId(),modelName,results,request.budget());
         } finally { runs.release(); }
@@ -107,7 +107,7 @@ public class EvaluationService {
     public List<Map<String,Object>> history() {
         return jdbc.queryForList("""
             SELECT r.id,r.created_at,r.model_id,r.model_name,r.question,r.expected,r.max_output_tokens,
-              e.mode,e.output,e.passed,e.calls,e.tokens,e.latency_ms,e.error_code
+              e.mode,e.output,e.passed,e.calls,e.tokens,e.latency_ms,e.error_code,e.outcome
             FROM (SELECT * FROM acx_eval_runs ORDER BY created_at DESC LIMIT 50) r
             JOIN acx_eval_results e ON r.id=e.run_id ORDER BY r.created_at DESC,e.mode
             """);
