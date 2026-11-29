@@ -67,6 +67,8 @@ public class TaskService {
         tx.executeWithoutResult(s->{
             var task=require(id,true);
             if(!"FAILED".equals(task.get("state")))throw conflict("仅失败任务可重试");
+            if(Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM acx_task_events WHERE task_id=? AND event_type='INVALID_STATE')",Boolean.class,id)))
+                throw conflict("任务依赖或状态异常，无法安全恢复，请重新创建任务");
             if(((Number)task.get("calls")).intValue()>=((Number)task.get("max_calls")).intValue())throw conflict("调用次数预算已耗尽");
             assertModelAvailable(task);
             int remaining=jdbc.queryForObject("SELECT count(*) FROM acx_task_steps WHERE task_id=? AND state IN ('PENDING','FAILED')",Integer.class,id);
