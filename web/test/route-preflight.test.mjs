@@ -54,3 +54,11 @@ test('malformed health snapshots cannot crash the routing console',()=>{
   assert.deepEqual(routePreflight(models,snapshot,{}, {},'LOCAL_FIRST','CNY',now).candidates,[]);
  }
 });
+
+test('duplicate and malformed model entries do not inflate route candidates',()=>{
+ const input=[null,{}, {id:''},{id:' '},{id:42},models[0],models[0],models[1],models[2]];
+ const result=routePreflight(input,profiles,{}, {},'LOCAL_FIRST','CNY',now);
+ assert.deepEqual(result.candidates.map(m=>m.id),['a','b']);
+ assert.equal(result.excluded.health,1);
+ for(const invalid of [null,undefined,{},'a'])assert.deepEqual(routePreflight(invalid,profiles,{}, {},'LOCAL_FIRST','CNY',now).candidates,[]);
+});
