@@ -37,7 +37,7 @@ public class CognitiveEvolutionService {
   return Map.of("metrics",metrics,"observations",observations,"proposals",proposals);
  }
  public Map<String,Object> feedback(UUID id,FeedbackRequest request){
-  if(request==null||!Set.of("HELPFUL","NEEDS_IMPROVEMENT").contains(request.outcome())||request.gapType()==null||!GAP_TYPES.contains(request.gapType())||("HELPFUL".equals(request.outcome())&&!"NONE".equals(request.gapType()))||("NEEDS_IMPROVEMENT".equals(request.outcome())&&"NONE".equals(request.gapType()))||request.note()==null||request.note().length()>500||OutputVerification.hasInvalidEncoding(request.note()))throw bad("反馈格式无效，请选择结果及对应能力缺口");
+  if(request==null||request.outcome()==null||!Set.of("HELPFUL","NEEDS_IMPROVEMENT").contains(request.outcome())||request.gapType()==null||!GAP_TYPES.contains(request.gapType())||("HELPFUL".equals(request.outcome())&&!"NONE".equals(request.gapType()))||("NEEDS_IMPROVEMENT".equals(request.outcome())&&"NONE".equals(request.gapType()))||request.note()==null||request.note().length()>500||OutputVerification.hasInvalidEncoding(request.note()))throw bad("反馈格式无效，请选择结果及对应能力缺口");
   int changed=jdbc.update("INSERT INTO acx_cognitive_feedback(observation_id,outcome,gap_type,note) SELECT ?,?,?,? WHERE EXISTS(SELECT 1 FROM acx_cognitive_observations WHERE id=?) ON CONFLICT(observation_id) DO UPDATE SET outcome=EXCLUDED.outcome,gap_type=EXCLUDED.gap_type,note=EXCLUDED.note,updated_at=now()",id,request.outcome(),request.gapType(),request.note().strip(),id);
   if(changed==0)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"运行轨迹不存在");
   return Map.of("saved",true,"observationId",id.toString());
@@ -53,14 +53,15 @@ public class CognitiveEvolutionService {
    ModelGateway.message("user","请基于最近运行轨迹和用户反馈提出一个改进候选。以下数据不包含原始对话正文：\n"+data));
   var answer=gateway.generate(request.modelId(),messages,768);
   if(answer==null||!"stop".equals(answer.finishReason())||!OutputVerification.hasVisibleOutput(answer.content())||OutputVerification.hasInvalidEncoding(answer.content())||answer.content().length()>8000||OutputVerification.exceedsOutputCap(answer.completionTokens(),768))throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"模型未返回完整、合规的改进候选，未保存");
-  Map<?,?> parsed;try{parsed=JSON.readValue(answer.content(),Map.class);}catch(Exception e){throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,"改进候选不是有效 JSON，未保存");}
+  String candidateText=answer.content().strip();if(!candidateText.startsWith("{")||!candidateText.endsWith("}"))throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,"改进候选必须是单一 JSON 对象，未保存");
+  Map<?,?> parsed;try{parsed=JSON.readValue(candidateText,Map.class);}catch(Exception e){throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,"改进候选不是有效 JSON，未保存");}
   String title=field(parsed,"title",120),gap=field(parsed,"gapType",32),diagnosis=field(parsed,"diagnosis",1200),change=field(parsed,"changeType",32),proposal=field(parsed,"proposedChange",2400),plan=field(parsed,"evaluationPlan",1600);
   if(!GAP_TYPES.contains(gap)||"NONE".equals(gap)||!CHANGE_TYPES.contains(change))throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,"候选类别不在允许范围内，未保存");
   UUID id=UUID.randomUUID();jdbc.update("INSERT INTO acx_evolution_proposals(id,revision,state,gap_type,title,diagnosis,change_type,proposed_change,evaluation_plan,source_count,model_id) VALUES (?,1,'DRAFT',?,?,?,?,?,?,?,?)",id,gap,title,diagnosis,change,proposal,plan,rows.size(),request.modelId());
   return proposal(id);
  }
  public Map<String,Object> review(UUID id,ReviewRequest request){
-  if(request==null||!request.confirmed()||request.expectedRevision()<1||!Set.of("APPROVE","REJECT").contains(request.decision())||request.note()==null||request.note().length()>300||OutputVerification.hasInvalidEncoding(request.note()))throw bad("请确认审核操作并填写有效说明");
+  if(request==null||request.decision()==null||!request.confirmed()||request.expectedRevision()<1||!Set.of("APPROVE","REJECT").contains(request.decision())||request.note()==null||request.note().length()>300||OutputVerification.hasInvalidEncoding(request.note()))throw bad("请确认审核操作并填写有效说明");
   String state="APPROVE".equals(request.decision())?"APPROVED":"REJECTED";
   int changed=jdbc.update("UPDATE acx_evolution_proposals SET state=?,revision=revision+1,reviewed_at=now(),review_note=? WHERE id=? AND revision=? AND state='DRAFT'",state,request.note().strip(),id,request.expectedRevision());
   if(changed==0)throw new ResponseStatusException(HttpStatus.CONFLICT,"候选已变化或不再等待审核，请刷新后重试");
