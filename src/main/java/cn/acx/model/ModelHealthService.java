@@ -23,6 +23,12 @@ public class ModelHealthService {
         Instant now=Instant.now();
         for(var m:gateway.list()){
             var row=Optional.ofNullable(byId.get(m.id())).filter(p->p.modelName().equals(m.name()));
+            long cooldown=gateway.routingCooldownRemainingMs(m.id());
+            if(cooldown>0){
+                var previous=row.orElse(null);
+                result.add(new Profile(m.id(),m.name(),m.type(),"COOLDOWN",previous==null?null:previous.latencyMs(),previous==null?null:previous.testedAt(),"近期实际供应商调用异常；自动路由暂时避让，约 "+((cooldown+999)/1000)+" 秒后重新读取状态。可主动复测。"));
+                continue;
+            }
             if(row.isEmpty())result.add(new Profile(m.id(),m.name(),m.type(),"UNTESTED",null,null,null));
             else{
                 var p=row.get();
