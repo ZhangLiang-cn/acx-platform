@@ -69,3 +69,9 @@ test('invalid experiment identifiers cannot form matched pairs',()=>{
  }
  assert.equal(pairedStats([row('run-1','ACX',true),row('run-1','RETRY_CONTROL',false)]).total,1);
 });
+
+test('invalid record counts are distinct from excluded experiment groups',()=>{
+ const s=pairedStats([null,{},row('', 'ACX',true),row('valid','ACX',true),row('valid','RETRY_CONTROL',false),row('missing','ACX',true)]);
+ assert.equal(s.invalidRecords,3);assert.equal(s.excluded,1);assert.equal(s.total,1);assert.equal(s.acxOnly,1);
+ assert.equal(pairedStats([]).invalidRecords,0);
+});
