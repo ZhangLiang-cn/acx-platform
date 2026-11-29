@@ -51,10 +51,10 @@ public final class EqualBudgetExperiment {
         long start=System.nanoTime();
         try{
             var answer=gateway.generateForConfiguration(modelId,identity,messages,limit);
-            String outcome=EvaluationService.answerOutcome(answer,expected);
+            String outcome=OutputVerification.hasInvalidEncoding(answer.content())?"INVALID_ENCODING":EvaluationService.answerOutcome(answer,expected);
             if(answer.completionTokens()!=null&&answer.completionTokens()>limit)outcome="OUTPUT_CAP_EXCEEDED";
             String text=OutputVerification.hasInvalidEncoding(answer.content())?"":Objects.toString(answer.content(),"");
-            String error="OUTPUT_CAP_EXCEEDED".equals(outcome)?"供应商报告的输出 Token 超过请求上限":EvaluationService.incompleteReason(answer);
+            String error="OUTPUT_CAP_EXCEEDED".equals(outcome)?"供应商报告的输出 Token 超过请求上限":"INVALID_ENCODING".equals(outcome)?"模型输出包含异常文本编码":EvaluationService.incompleteReason(answer);
             Long tokens=answer.tokens()!=null&&answer.tokens()>=0?answer.tokens():null;
             Long completion=answer.completionTokens()!=null&&answer.completionTokens()>=0?answer.completionTokens():null;
             return new Stage(text,outcome,"PASSED".equals(outcome),tokens,completion,answer.latencyMs(),error);

@@ -352,3 +352,16 @@ CREATE TABLE IF NOT EXISTS acx_budget_policy_events (
  note VARCHAR(500) NOT NULL,
  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS acx_budget_trial_runs (
+ id UUID PRIMARY KEY,
+ policy_id UUID NOT NULL REFERENCES acx_budget_policies(id),
+ model_id TEXT NOT NULL,
+ config_fingerprint VARCHAR(64) NOT NULL,
+ protocol TEXT NOT NULL,
+ question TEXT NOT NULL,
+ expected TEXT NOT NULL,
+ report JSONB NOT NULL CHECK(jsonb_typeof(report)='object'),
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS acx_budget_trial_recent_idx ON acx_budget_trial_runs(policy_id,model_id,config_fingerprint,protocol,created_at DESC,id DESC);

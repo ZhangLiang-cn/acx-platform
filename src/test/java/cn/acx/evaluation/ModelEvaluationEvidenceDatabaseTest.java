@@ -88,4 +88,33 @@ class ModelEvaluationEvidenceDatabaseTest {
         }finally{archive.delete(saved.id());}
         assertThrows(org.springframework.web.server.ResponseStatusException.class,()->archive.get(saved.id()));
     }
+
+    @Test void budgetTrialArchiveScopesEvidenceAndPreservesConflictsAndUnknownUsage(){
+        var ds=new DriverManagerDataSource(System.getenv("ACX_TEST_DB_URL"),System.getenv("ACX_TEST_DB_USER"),System.getenv("ACX_TEST_DB_PASSWORD"));
+        new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(ds);
+        var jdbc=new JdbcTemplate(ds);
+        var policies=new cn.acx.cognitive.BudgetPolicyService(jdbc);
+        var tx=new org.springframework.transaction.support.TransactionTemplate(new org.springframework.jdbc.datasource.DataSourceTransactionManager(ds));
+        var policy=tx.execute(s->policies.create(new cn.acx.cognitive.BudgetPolicyService.Create("archive fixture",64,128,256)));
+        var archive=new BudgetTrialArchive(jdbc);
+        var a=new EqualBudgetExperiment.Stage("a","PASSED",true,20L,5L,10,null);
+        var b=new EqualBudgetExperiment.Stage("a","PASSED",true,10L,5L,8,null);
+        var report=new BudgetPolicyExperiment.Report(BudgetPolicyExperiment.PROTOCOL,"fixture","a".repeat(64),policy,cn.acx.cognitive.TaskComplexity.assess("q",0,0,false),512,64,"BASELINE_FIRST",2,a,b,30L,-10L,"OBSERVED_PAIR");
+        try{
+            var first=archive.save(new BudgetPolicyExperiment.Request(policy.id(),"fixture","q","a",true),report);
+            assertEquals(first,archive.get(first.id()));
+            assertEquals(1,archive.list(policy.id(),0).size());
+            var single=archive.evidence(policy.id(),"fixture","a".repeat(64));
+            assertEquals(1,single.observedPairs());assertEquals(-10.0,single.meanTokenDelta());assertEquals(1,single.distinctQuestions());
+            assertEquals(0,archive.evidence(policy.id(),"fixture","b".repeat(64)).attempts());
+            var conflicting=archive.save(new BudgetPolicyExperiment.Request(policy.id(),"fixture","q","different",true),report);
+            var excluded=archive.evidence(policy.id(),"fixture","a".repeat(64));
+            assertEquals(2,excluded.inconclusive());assertEquals(1,excluded.conflictingQuestions());assertNull(excluded.accuracyDelta());
+            archive.delete(conflicting.id());archive.delete(first.id());
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,()->archive.get(first.id()));
+        }finally{
+            jdbc.update("DELETE FROM acx_budget_trial_runs WHERE policy_id=?",policy.id());
+            jdbc.update("DELETE FROM acx_budget_policies WHERE id=?",policy.id());
+        }
+    }
 }

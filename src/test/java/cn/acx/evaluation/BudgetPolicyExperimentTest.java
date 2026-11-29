@@ -48,4 +48,15 @@ class BudgetPolicyExperimentTest {
         assertThrows(ResponseStatusException.class,()->BudgetPolicyExperiment.validate(new BudgetPolicyExperiment.Request(id,"local","q","a",false)));
         assertThrows(ResponseStatusException.class,()->BudgetPolicyExperiment.validate(new BudgetPolicyExperiment.Request(id,"","q","a",true)));
     }
+
+    @Test void corruptTruncatedOutputIsNotAnObservedPair(){
+        var gateway=mock(ModelGateway.class);
+        var real=new ModelGateway("","","","http://127.0.0.1:11434/v1","fixture","");
+        var identity=real.configurationIdentity("local");
+        when(gateway.configurationIdentity("local")).thenReturn(identity);
+        when(gateway.generateForConfiguration(eq("local"),same(identity),anyList(),eq(512))).thenReturn(new ModelGateway.Answer("a",20L,10L,10L,"stop",1));
+        when(gateway.generateForConfiguration(eq("local"),same(identity),anyList(),eq(64))).thenReturn(new ModelGateway.Answer("a"+(char)0,20L,10L,10L,"length",1));
+        var report=BudgetPolicyExperiment.run(gateway,policy,new BudgetPolicyExperiment.Request(id,"local","q","a",true),false);
+        assertEquals("INCONCLUSIVE",report.status());assertEquals("INVALID_ENCODING",report.candidate().outcome());assertEquals("",report.candidate().output());
+    }
 }

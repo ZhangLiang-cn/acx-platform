@@ -12,5 +12,9 @@ public class BudgetPolicyController {
     @GetMapping("/current") public Object current(){return service.current();}
     @PostMapping("/activate") public Object activate(@RequestBody BudgetPolicyService.Switch request){return service.activate(request);}
     @PostMapping("/trial") public Object trial(@RequestBody cn.acx.evaluation.BudgetPolicyExperiment.Request request){return evaluations.runBudgetTrial(request,service);}
+    @GetMapping("/trials") public Object trials(@RequestParam java.util.UUID policyId,@RequestParam(defaultValue="0") int page){return evaluations.budgetTrialHistory(policyId,page);}
+    @GetMapping("/trials/{id}") public Object trialDetail(@PathVariable java.util.UUID id){return evaluations.budgetTrialDetail(id);}
+    @PostMapping("/trials/{id}/delete") public Object deleteTrial(@PathVariable java.util.UUID id){evaluations.deleteBudgetTrial(id);return java.util.Map.of("deleted",true);}
+    @GetMapping("/trial-evidence") public Object evidence(@RequestParam java.util.UUID policyId,@RequestParam String modelId,@RequestParam String fingerprint){return evaluations.budgetTrialEvidence(policyId,modelId,fingerprint);}
     @GetMapping("/history") public Object history(){return service.history();}
 }

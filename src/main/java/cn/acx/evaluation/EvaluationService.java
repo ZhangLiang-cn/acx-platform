@@ -38,9 +38,10 @@ public class EvaluationService {
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
     private final EqualBudgetArchive equalBudgetArchive;
+    private final BudgetTrialArchive budgetTrialArchive;
     private final java.util.concurrent.Semaphore runs=new java.util.concurrent.Semaphore(1,true);
     public EvaluationService(ModelGateway gateway,JdbcTemplate jdbc,TransactionTemplate transactions) {
-        this.gateway=gateway;this.jdbc=jdbc;this.transactions=transactions;this.equalBudgetArchive=new EqualBudgetArchive(jdbc);
+        this.gateway=gateway;this.jdbc=jdbc;this.transactions=transactions;this.equalBudgetArchive=new EqualBudgetArchive(jdbc);this.budgetTrialArchive=new BudgetTrialArchive(jdbc);
     }
     public static boolean matches(String actual,String expected) {
         return actual!=null && expected!=null && actual.strip().equals(expected.strip());
@@ -59,11 +60,15 @@ public class EvaluationService {
         if(!runs.tryAcquire())throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"已有评测运行中");
         try{var report=EqualBudgetExperiment.run(gateway,request);return equalBudgetArchive.save(request,report);}finally{runs.release();}
     }
-    public BudgetPolicyExperiment.Report runBudgetTrial(BudgetPolicyExperiment.Request request,cn.acx.cognitive.BudgetPolicyService policies){
+    public BudgetTrialArchive.Stored runBudgetTrial(BudgetPolicyExperiment.Request request,cn.acx.cognitive.BudgetPolicyService policies){
         BudgetPolicyExperiment.validate(request);
         if(!runs.tryAcquire())throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"已有评测运行中");
-        try{return BudgetPolicyExperiment.run(gateway,policies.get(request.policyId()),request);}finally{runs.release();}
+        try{var report=BudgetPolicyExperiment.run(gateway,policies.get(request.policyId()),request);return budgetTrialArchive.save(request,report);}finally{runs.release();}
     }
+    public List<BudgetTrialArchive.Summary> budgetTrialHistory(UUID policyId,int page){return budgetTrialArchive.list(policyId,page);}
+    public BudgetTrialArchive.Stored budgetTrialDetail(UUID id){return budgetTrialArchive.get(id);}
+    public BudgetTrialArchive.Evidence budgetTrialEvidence(UUID policyId,String modelId,String fingerprint){return budgetTrialArchive.evidence(policyId,modelId,fingerprint);}
+    public void deleteBudgetTrial(UUID id){budgetTrialArchive.delete(id);}
     public List<EqualBudgetArchive.Summary> equalBudgetHistory(int page){return equalBudgetArchive.list(page);}
     public EqualBudgetArchive.Stored equalBudgetDetail(UUID id){return equalBudgetArchive.get(id);}
     public void deleteEqualBudget(UUID id){equalBudgetArchive.delete(id);}
