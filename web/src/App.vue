@@ -6,7 +6,7 @@ import {routePreflight,healthStates} from './route-preflight.mjs'
 import {summarizeInference,hasVisibleOutput} from './inference-stats.mjs'
 import {responseError,transportError} from './api-errors.mjs'
 import {pairedStats} from './paired-analysis.mjs'
-import {summarizeEvaluation} from './evaluation-stats.mjs'
+import {summarizeEvaluation,compareEvaluationRun} from './evaluation-stats.mjs'
 import {parseDataset,isBatchQueueStale} from './batch-dataset.mjs'
 import {parseSkillMarkdown,exportSkillMarkdown} from './skill-markdown.mjs'
 import {ref,computed,onUnmounted,watch} from 'vue'
@@ -211,7 +211,7 @@ const visibleContext=computed(()=>{const q=contextFilter.value.trim().toLowerCas
 const contextForm=ref({title:'',source:'',content:''}),useKnowledge=ref(false),useMemory=ref(false)
 const modes:Record<string,string>={DIRECT:'原始模型',SKILL:'固定指令',ACX:'验证反馈',RETRY_CONTROL:'盲重试对照'}
 const runSummary=computed(()=>{const rows=run.value?.results??[];const stats=summarizeEvaluation(rows.map(r=>({...r,error_code:r.errorCode,latency_ms:r.latencyMs})));return {...stats,tokens:stats.known===stats.n?stats.tokens:null,failed:stats.valid-stats.passed,latency:stats.knownLatency===stats.n?stats.latency:null}})
-const comparison=computed(()=>{const rows=run.value?.results??[],acx=rows.filter(r=>r.mode==='ACX'),control=rows.filter(r=>r.mode==='RETRY_CONTROL');const a=acx[0],b=control[0];if(acx.length!==1||control.length!==1||a.errorCode||b.errorCode||typeof a.passed!=='boolean'||typeof b.passed!=='boolean')return null;const diff=(x:unknown,y:unknown)=>typeof x==='number'&&typeof y==='number'&&Number.isSafeInteger(x)&&Number.isSafeInteger(y)&&x>=0&&y>=0?x-y:null;return {sameOutcome:a.passed===b.passed,delta:diff(a.tokens,b.tokens),calls:Number.isSafeInteger(a.calls)&&a.calls>=1&&a.calls<=2&&b.calls===2?a.calls-b.calls:null,latency:diff(a.latencyMs,b.latencyMs)}})
+const comparison=computed(()=>compareEvaluationRun(run.value?.results??[]))
 function exportRun(){if(!run.value)return;const url=URL.createObjectURL(new Blob([JSON.stringify(run.value,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='acx-run-'+run.value.id+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)}
 const count=computed(()=>run.value?.results.filter(r=>r.passed).length??0)
 const activeSkills=computed(()=>skills.value.filter(s=>s.enabled))
