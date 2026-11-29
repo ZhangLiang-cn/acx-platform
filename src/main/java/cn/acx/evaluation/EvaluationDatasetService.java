@@ -145,6 +145,25 @@ public class EvaluationDatasetService {
             return new BudgetBatchResult(batch,id,policy.id(),items.size(),items.size()*2,cap);
         });
     }
+    public record BudgetSweepRequest(List<UUID> policyIds,String modelId,int offset,int count){}
+    public record BudgetSweepResult(List<BudgetBatchResult> batches,int maxCallAttempts,long requestedOutputCap){}
+    public BudgetSweepResult createBudgetSweep(UUID id,BudgetSweepRequest request){
+        if(request==null||request.policyIds()==null||request.policyIds().size()<2||request.policyIds().size()>3||
+            request.policyIds().stream().anyMatch(Objects::isNull)||new HashSet<>(request.policyIds()).size()!=request.policyIds().size())
+            throw bad("开发集寻优须选择2至3个不同候选版本");
+        return transactions.execute(status->{
+            var results=new ArrayList<BudgetBatchResult>();
+            String fingerprint=null;
+            int calls=0;long cap=0;
+            for(var policy:request.policyIds()){
+                var result=createBudgetBatch(id,new BudgetBatchRequest(policy,request.modelId(),"DEV",request.offset(),request.count()));
+                String actual=jdbc.queryForObject("SELECT config_fingerprint FROM acx_eval_batches WHERE id=?",String.class,result.batchId());
+                if(actual==null||fingerprint!=null&&!fingerprint.equals(actual))throw new ResponseStatusException(HttpStatus.CONFLICT,"寻优批次配置变化，全部草稿回滚");
+                fingerprint=actual;results.add(result);calls+=result.maxCallAttempts();cap+=result.requestedOutputCap();
+            }
+            return new BudgetSweepResult(List.copyOf(results),calls,cap);
+        });
+    }
     public void delete(UUID id){
         transactions.executeWithoutResult(status->{
             if(jdbc.queryForList("SELECT id FROM acx_eval_datasets WHERE id=? FOR UPDATE",id).isEmpty())

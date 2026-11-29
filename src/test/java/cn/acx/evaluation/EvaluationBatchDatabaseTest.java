@@ -270,6 +270,7 @@ class EvaluationBatchDatabaseTest {
             jdbc.update("UPDATE acx_budget_trial_runs SET config_fingerprint=? WHERE id=?","f".repeat(64),trialId);
             assertEquals(0,evidence.report(d.id(),id).valid());
             assertTrue(evidence.recommend(d.id(),"fixture",claim.configFingerprint(),0,1).candidates().isEmpty());
+            assertThrows(ResponseStatusException.class,()->datasets.createBudgetSweep(d.id(),new EvaluationDatasetService.BudgetSweepRequest(List.of(policy.id(),policy.id()),"fixture",0,1)));
         }finally{
             if(id!=null)jdbc.update("DELETE FROM acx_eval_batches WHERE id=?",id);
             if(trialId!=null)jdbc.update("DELETE FROM acx_budget_trial_runs WHERE id=?",trialId);

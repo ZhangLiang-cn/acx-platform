@@ -47,6 +47,8 @@ curl -fsS --max-time 10 "$base/api/v1/evaluation-datasets" "${auth[@]}" | jq -e 
 curl -fsS --max-time 10 "$base/api/v1/evaluation-datasets/$dataset/groups" "${auth[@]}" | jq -e 'type == "array" and length == 0'
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/evaluation-datasets/$dataset/groups/00000000-0000-0000-0000-000000000000" "${auth[@]}")" == 404 ]]
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/evaluation-datasets/$dataset/budget-batch" "${auth[@]}" -H 'Content-Type: application/json' -d '{"modelId":"local","split":"HOLDOUT","offset":0,"count":1}')" == 400 ]]
+curl -fsS --max-time 10 "$base/api/v1/evaluation-datasets/$dataset/budget-batches" "${auth[@]}" | jq -e 'type == "array" and length == 0'
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/evaluation-datasets/$dataset/budget-sweep" "${auth[@]}" -H 'Content-Type: application/json' -d '{"policyIds":[],"modelId":"local","offset":0,"count":1}')" == 400 ]]
 curl -fsS --max-time 10 "$base/api/v1/evaluation-datasets/$dataset/delete" "${auth[@]}" -H 'Content-Type: application/json' -d '{}' | jq -e '.deleted == true'
 curl -fsS --max-time 10 "$base/api/v1/budget-policies/current" "${auth[@]}" | jq -e '.activeId == null and .revision == 1'
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/budget-policies/activate" "${auth[@]}" -H 'Content-Type: application/json' -d '{"targetId":"00000000-0000-0000-0000-000000000000","expectedRevision":1,"experimentalConsent":false,"note":"CI"}')" == 400 ]]
