@@ -49,7 +49,7 @@ def main():
             expect(refresh).to_be_enabled()
             refresh.click()
             expect(refresh).to_be_enabled()
-            page.get_by_role("button", name="CI artifact fixture", exact=False).click()
+            page.locator(".task-item").filter(has_text="CI artifact fixture").click()
             expect(page.get_by_role("heading", name="最终交付结果")).to_be_visible()
             with page.expect_download() as pending_download:
                 page.get_by_role("button", name="下载已归档 TXT", exact=True).click()
@@ -62,7 +62,7 @@ def main():
             page.get_by_role("textbox", name="搜索交付文件").fill("CI artifact")
             page.get_by_role("button", name="查找文件", exact=True).click()
             library_download = page.get_by_role("button", name="下载文件 CI artifact fixture", exact=True)
-            expect(library_download).to_be_visible()
+            expect(library_download).to_be_enabled()
             with page.expect_download() as library_event:
                 library_download.click()
             assert library_event.value.path().read_bytes() == b"CI artifact content"
