@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {summarizeEvaluation} from '../src/evaluation-stats.mjs'
+import {summarizeEvaluation,compareEvaluationRun} from '../src/evaluation-stats.mjs'
 test('empty history retains unknown resource values',()=>{
  const s=summarizeEvaluation([])
  assert.equal(s.calls,null);assert.equal(s.tokens,null);assert.equal(s.rate,null)
@@ -35,4 +35,14 @@ test('latency coverage excludes invalid measurements and preserves measured zero
 test('overflowing latency totals remain unknown while coverage is retained',()=>{
  const s=summarizeEvaluation([{latency_ms:Number.MAX_SAFE_INTEGER},{latency_ms:1}]);
  assert.equal(s.latency,null);assert.equal(s.knownLatency,2);
+});
+
+test('single run comparison preserves valid signed resource differences',()=>{
+ const a={mode:'ACX',passed:true,calls:1,tokens:40,latencyMs:500},b={mode:'RETRY_CONTROL',passed:true,calls:2,tokens:70,latencyMs:700};
+ assert.deepEqual(compareEvaluationRun([a,b]),{sameOutcome:true,delta:-30,calls:-1,latency:-200});
+ assert.deepEqual(compareEvaluationRun([{...a,tokens:null,calls:0,latencyMs:-1},b]),{sameOutcome:true,delta:null,calls:null,latency:null});
+ assert.equal(compareEvaluationRun([a,a,b]),null);
+ assert.equal(compareEvaluationRun([a]),null);
+ assert.equal(compareEvaluationRun([{...a,errorCode:'timeout'},b]),null);
+ assert.equal(compareEvaluationRun([{...a,passed:'true'},b]),null);
 });
