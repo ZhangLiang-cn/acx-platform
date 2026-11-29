@@ -972,7 +972,7 @@ function traceOperation(op:string){return ({CHAT:'普通对话',CHAT_STREAM:'流
 <div class="shell">
  <a class="skip-workspace" href="#workspace-main">跳转至工作区</a>
  <aside class="sidebar" aria-label="工作空间导航">
-  <div class="brand"><div class="mark"><svg viewBox="0 0 36 36" fill="none"><path d="M5 28 18 5l13 23H5Z" stroke="currentColor" stroke-width="2.8" stroke-linejoin="round"/><path d="m11 19 14 0M18 5v23" stroke="currentColor" stroke-width="2"/></svg></div><div><b>ACX</b><small>COGNITIVE SYSTEMS</small></div></div>
+  <div class="brand"><div class="mark"><svg viewBox="0 0 36 36" fill="none"><path d="M7 7h22v22H7z" stroke="currentColor" stroke-width="2.2"/><path d="M12 13h12M12 18h12M12 23h8" stroke="currentColor" stroke-width="2.2" stroke-linecap="square"/></svg></div><div><b>ACX</b><small>COGNITIVE SYSTEMS</small></div></div>
   <p class="nav-label">工作空间</p>
   <div class="nav-search"><input v-model="navSearch" aria-label="搜索功能模块" placeholder="搜索功能模块" :disabled="!connected" @keydown.esc="navSearch=''"><button v-if="navSearch" type="button" aria-label="清除模块搜索" @click="navSearch=''">×</button></div>
   <p v-if="!visibleNav.length" class="nav-no-match" role="status">未找到匹配模块</p>
@@ -987,7 +987,7 @@ function traceOperation(op:string){return ({CHAT:'普通对话',CHAT_STREAM:'流
   <template v-else>
    <div v-if="refreshIssue" class="partial-refresh" role="status"><div><b>部分模块读取失败</b><p>{{refreshIssue}}。不可用模块的数据已清除或禁用，请重新读取后核实。</p></div><button class="secondary" :disabled="busy" @click="action('重新读取平台数据',refresh)">重新读取</button></div>
    <template v-if="tab==='overview'">
-    <section class="hero"><div><div class="eyebrow">ADAPTIVE COGNITIVE EXTENSION</div><h2>让能力可度量，让增强可验证。</h2><p>连接模型，组合文本技能，比较真实执行结果。每次实验均以实际模型返回为准。</p><button class="primary" @click="navigate(models.length?'lab':'models')">{{models.length?'创建对照实验':'配置第一个模型'}} <span>→</span></button></div><svg class="hero-art" viewBox="0 0 240 170" fill="none"><g stroke="currentColor"><circle cx="120" cy="85" r="65"/><circle cx="120" cy="85" r="47"/><circle cx="120" cy="85" r="25"/><path d="M120 0v170M35 85h170M63 28l114 114M63 142 177 28"/><circle cx="120" cy="85" r="4" fill="currentColor"/><circle cx="167" cy="85" r="4" fill="currentColor"/><circle cx="120" cy="20" r="4" fill="currentColor"/></g></svg></section>
+    <section class="hero"><div><div class="eyebrow">ADAPTIVE COGNITIVE EXTENSION</div><h2>统一模型与任务运行控制台</h2><p>集中管理模型接入、本地推理、任务执行与评测记录。所有运行状态均以服务端实际结果为准。</p><button class="primary" @click="navigate(models.length?'lab':'models')">{{models.length?'创建对照实验':'配置第一个模型'}} <span>→</span></button></div><svg class="hero-art" viewBox="0 0 240 170" fill="none"><g stroke="currentColor"><circle cx="120" cy="85" r="65"/><circle cx="120" cy="85" r="47"/><circle cx="120" cy="85" r="25"/><path d="M120 0v170M35 85h170M63 28l114 114M63 142 177 28"/><circle cx="120" cy="85" r="4" fill="currentColor"/><circle cx="167" cy="85" r="4" fill="currentColor"/><circle cx="120" cy="20" r="4" fill="currentColor"/></g></svg></section>
     <section class="workspace-next-actions" aria-label="常用操作">
       <div class="workspace-next-heading"><div><h2>开始工作</h2><p>根据当前模型配置选择下一步。</p></div><span class="workspace-next-count">{{profileReadError?'健康档案暂不可用':verified+' / '+models.length+' 近期实测响应'}}</span></div>
       <div class="workspace-next-grid">
