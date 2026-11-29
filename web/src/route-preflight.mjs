@@ -8,8 +8,8 @@ export function routePreflight(models, profiles, prices, capabilities, strategy,
  for(const m of models){
   if(health.get(m.id)!=='RESPONDED'){excluded.health++;continue}
   if(strategy==='LOCAL_ONLY'&&m.type!=='LOCAL'){excluded.local++;continue}
-  if(strategy==='LOW_COST'&&(!Object.hasOwn(prices,m.id)||!validPrice(prices[m.id]))){excluded.price++;continue}
-  if(strategy==='CAPABILITY'&&(!Object.hasOwn(capabilities,m.id)||!validCapability(capabilities[m.id]))){excluded.capability++;continue}
+  if(strategy==='LOW_COST'&&(!Object.hasOwn(prices??{},m.id)||!validPrice(prices[m.id]))){excluded.price++;continue}
+  if(strategy==='CAPABILITY'&&(!Object.hasOwn(capabilities??{},m.id)||!validCapability(capabilities[m.id]))){excluded.capability++;continue}
   candidates.push(m);
  }
  return {candidates,excluded};
@@ -18,7 +18,8 @@ export function routePreflight(models, profiles, prices, capabilities, strategy,
 // Shared snapshot semantics for both the routing gate and console indicators.
 export function healthStates(profiles,now=Date.now()){
  const states=new Map();
- for(const p of profiles){
+ for(const p of Array.isArray(profiles)?profiles:[]){
+  if(!p||typeof p.modelId!=='string'||!p.modelId.trim())continue;
   if(states.has(p.modelId)){states.set(p.modelId,'STALE');continue}
   const time=typeof p.testedAt==='string'?Date.parse(p.testedAt):NaN;
   const fresh=Number.isFinite(time)&&time<=now&&now-time<86400000;
