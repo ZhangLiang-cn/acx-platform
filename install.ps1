@@ -86,11 +86,11 @@ Write-Host ""
 Write-Host "Deployment containers:" -ForegroundColor Cyan
 docker compose ps
 $ready = $false
-for ($attempt = 0; $attempt -lt 60; $attempt++) {
+for ($attempt = 0; $attempt -lt 40; $attempt++) {
     try {
-        $response = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 3
+        $response = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 2
         if ($response.StatusCode -eq 200) { $ready = $true; break }
-    } catch { Start-Sleep -Seconds 2 }
+    } catch { Start-Sleep -Seconds 1 }
 }
 if (-not $ready) {
     docker compose logs --tail 120 acx
