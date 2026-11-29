@@ -80,7 +80,7 @@ test('exact McNemar matches exhaustive binomial tails for small samples',()=>{
  const choose=(n,k)=>{let value=1n;for(let i=1;i<=Math.min(k,n-k);i++)value=value*BigInt(n-i+1)/BigInt(i);return value};
  for(let n=1;n<=16;n++)for(let a=0;a<=n;a++){
   const k=Math.min(a,n-a);let tail=0n;for(let i=0;i<=k;i++)tail+=choose(n,i);
-  const expected=Number(2n*tail)/Number(1n<<BigInt(n));
+  const expected=Math.min(1,Number(2n*tail)/Number(1n<<BigInt(n)));
   assert.ok(Math.abs(exactMcNemar(a,n-a)-expected)<1e-14, 'n='+n+', a='+a);
  }
  assert.throws(()=>exactMcNemar(500001,500000),RangeError);
