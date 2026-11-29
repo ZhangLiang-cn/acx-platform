@@ -41,7 +41,7 @@ export function sortRouteDecisions(decisions,profiles,strategy,now=Date.now()){
  return [...decisions].sort((a,b)=>{
   if(a.eligible!==b.eligible)return a.eligible?-1:1;
   if(a.eligible&&strategy==='LOCAL_FIRST'&&(a.modelType==='LOCAL')!==(b.modelType==='LOCAL'))return a.modelType==='LOCAL'?-1:1;
-  if(a.eligible&&strategy==='LOW_LATENCY'){
+  if(a.eligible&&['LOW_LATENCY','LOCAL_FIRST','LOCAL_ONLY'].includes(strategy)){
    const x=latency.get(a.modelId)??Infinity,y=latency.get(b.modelId)??Infinity;
    if(x!==y)return x<y?-1:1;
   }
