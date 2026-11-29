@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS acx_eval_results (
  PRIMARY KEY(run_id,mode)
 );
 CREATE INDEX IF NOT EXISTS acx_eval_runs_created_idx ON acx_eval_runs(created_at DESC);
+CREATE INDEX IF NOT EXISTS acx_eval_runs_model_recent_idx ON acx_eval_runs(model_id,model_name,created_at DESC,id DESC);
 
 CREATE TABLE IF NOT EXISTS acx_skills (
  id VARCHAR(63) PRIMARY KEY,
