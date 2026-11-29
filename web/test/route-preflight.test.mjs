@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {routePreflight,healthStates,sortRouteDecisions,validRoutePrice} from '../src/route-preflight.mjs';
+import {routePreflight,healthStates,sortRouteDecisions,validRoutePrice,estimateRouteCost} from '../src/route-preflight.mjs';
 const models=[{id:'a',type:'LOCAL'},{id:'b',type:'CLOUD'},{id:'c',type:'LOCAL'}];
 const now=Date.parse('2026-11-29T00:00:00Z');
 const profiles=[{modelId:'a',state:'RESPONDED',latencyMs:12,testedAt:'2026-11-28T23:00:00Z'},{modelId:'b',state:'RESPONDED',latencyMs:12,testedAt:'2026-11-28T23:00:00Z'},{modelId:'c',state:'STALE'}];
@@ -129,5 +129,18 @@ test('local strategies sort eligible models in each tier by observed latency',()
  for(const strategy of ['LOCAL_FIRST','LOCAL_ONLY']){
   const result=routePreflight(records,samples,{}, {},strategy,'CNY',now);
   assert.deepEqual(sortRouteDecisions(result.decisions,samples,strategy,now).map(d=>d.modelId),['z-local','a-local','b-cloud']);
+ }
+});
+
+test('scenario costs use separate input and output rates per million tokens',()=>{
+ const price={currency:'CNY',inputRate:2,outputRate:8};
+ assert.equal(estimateRouteCost(price,'CNY',10000,2000),0.036);
+ assert.equal(estimateRouteCost(price,'CNY',0,0),0);
+ assert.equal(estimateRouteCost({...price,inputRate:0,outputRate:0},'CNY',1000000,1000000),0);
+ assert.equal(estimateRouteCost(price,'USD',1000,1000),null);
+ assert.equal(estimateRouteCost(null,'CNY',1000,1000),null);
+ for(const v of ['',null,undefined,NaN,Infinity,-1,0.5,1000001,'1000']){
+  assert.equal(estimateRouteCost(price,'CNY',v,1000),null);
+  assert.equal(estimateRouteCost(price,'CNY',1000,v),null);
  }
 });
