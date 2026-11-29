@@ -137,30 +137,69 @@ public class EvaluationDatasetService {
                 throw new ResponseStatusException(HttpStatus.CONFLICT,"模型配置不可用");
             jdbc.update("UPDATE acx_eval_batches SET dataset_id=?,dataset_fingerprint=?,dataset_split=?,dataset_offset=?,budget_policy_id=? WHERE id=?",
                 id,snapshot.fingerprint(),partition,request.offset(),policy.id(),batch);
-            long cap=0;
-            for(var item:items){
-                String level=cn.acx.cognitive.TaskComplexity.assess(item.question(),0,0,false).level();
-                cap+=cn.acx.cognitive.BudgetPolicyService.baseline(level).tokens()+cn.acx.cognitive.BudgetPolicyService.allocation(policy,level).tokens();
-            }
-            return new BudgetBatchResult(batch,id,policy.id(),items.size(),items.size()*2,cap);
+            return new BudgetBatchResult(batch,id,policy.id(),items.size(),items.size()*2,outputCap(items,policy));
         });
     }
-    public record BudgetSweepRequest(List<UUID> policyIds,String modelId,int offset,int count){}
+    private static long outputCap(List<EvaluationBatchService.Item> items,cn.acx.cognitive.BudgetPolicyService.Policy policy){
+        long cap=0;
+        for(var item:items){
+            String level=cn.acx.cognitive.TaskComplexity.assess(item.question(),0,0,false).level();
+            cap+=cn.acx.cognitive.BudgetPolicyService.baseline(level).tokens()+cn.acx.cognitive.BudgetPolicyService.allocation(policy,level).tokens();
+        }
+        return cap;
+    }
+    public record BudgetSweepRequest(List<UUID> policyIds,String modelId,int offset,int count,Integer repeats){
+        public BudgetSweepRequest(List<UUID> policyIds,String modelId,int offset,int count){this(policyIds,modelId,offset,count,1);}
+    }
+    public record SweepCandidate(UUID policyId,String title,int batches,int maxCallAttempts,long requestedOutputCap){}
+    public record BudgetSweepPreview(int repeats,int batches,int maxCallAttempts,long requestedOutputCap,List<SweepCandidate> candidates){}
     public record BudgetSweepResult(List<BudgetBatchResult> batches,int maxCallAttempts,long requestedOutputCap){}
-    public BudgetSweepResult createBudgetSweep(UUID id,BudgetSweepRequest request){
+    private static int validateSweep(BudgetSweepRequest request){
         if(request==null||request.policyIds()==null||request.policyIds().size()<2||request.policyIds().size()>3||
-            request.policyIds().stream().anyMatch(Objects::isNull)||new HashSet<>(request.policyIds()).size()!=request.policyIds().size())
-            throw bad("开发集寻优须选择2至3个不同候选版本");
+            request.policyIds().stream().anyMatch(Objects::isNull)||new HashSet<>(request.policyIds()).size()!=request.policyIds().size()||
+            request.offset()<0||request.offset()>99||request.count()<1||request.count()>10)
+            throw bad("开发集寻优须选择2至3个不同候选版本，每批1至10题");
+        EvaluationService.validateExactText(request.modelId(),200,"模型 ID");
+        int repeats=request.repeats()==null?1:request.repeats();
+        if(repeats<1||repeats>3)throw bad("每个候选重复次数须为1至3");
+        return repeats;
+    }
+    /** Purely reads the immutable dataset and policies; no provider request or draft creation. */
+    public BudgetSweepPreview previewBudgetSweep(UUID id,BudgetSweepRequest request){
+        int repeats=validateSweep(request);
         return transactions.execute(status->{
+            if(jdbc.queryForList("SELECT id FROM acx_eval_datasets WHERE id=? FOR KEY SHARE",id).isEmpty())
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND,"测试集不存在");
+            var items=jdbc.query("SELECT question,expected FROM acx_eval_dataset_items WHERE dataset_id=? AND split='DEV' ORDER BY item_no LIMIT ? OFFSET ?",
+                (rs,n)->new EvaluationBatchService.Item(rs.getString(1),rs.getString(2)),id,request.count(),request.offset());
+            if(items.size()!=request.count())throw bad("所选范围超过开发集题数");
+            var policies=new cn.acx.cognitive.BudgetPolicyService(jdbc);
+            var candidates=new ArrayList<SweepCandidate>();
+            for(var idPolicy:request.policyIds()){
+                var policy=policies.get(idPolicy);
+                candidates.add(new SweepCandidate(idPolicy,policy.title(),repeats,items.size()*2*repeats,outputCap(items,policy)*repeats));
+            }
+            return new BudgetSweepPreview(repeats,candidates.size()*repeats,
+                candidates.stream().mapToInt(SweepCandidate::maxCallAttempts).sum(),
+                candidates.stream().mapToLong(SweepCandidate::requestedOutputCap).sum(),List.copyOf(candidates));
+        });
+    }
+    public BudgetSweepResult createBudgetSweep(UUID id,BudgetSweepRequest request){
+        return transactions.execute(status->{
+            var preview=previewBudgetSweep(id,request);
             var results=new ArrayList<BudgetBatchResult>();
             String fingerprint=null;
             int calls=0;long cap=0;
-            for(var policy:request.policyIds()){
+            for(var policy:request.policyIds())for(int repeat=1;repeat<=preview.repeats();repeat++){
                 var result=createBudgetBatch(id,new BudgetBatchRequest(policy,request.modelId(),"DEV",request.offset(),request.count()));
                 String actual=jdbc.queryForObject("SELECT config_fingerprint FROM acx_eval_batches WHERE id=?",String.class,result.batchId());
                 if(actual==null||fingerprint!=null&&!fingerprint.equals(actual))throw new ResponseStatusException(HttpStatus.CONFLICT,"寻优批次配置变化，全部草稿回滚");
-                fingerprint=actual;results.add(result);calls+=result.maxCallAttempts();cap+=result.requestedOutputCap();
+                fingerprint=actual;
+                jdbc.update("UPDATE acx_eval_batches SET title=? WHERE id=?","预算寻优 DEV "+(request.offset()+1)+"+"+request.count()+" / "+policy.toString().substring(0,8)+" / R"+repeat,result.batchId());
+                results.add(result);calls+=result.maxCallAttempts();cap+=result.requestedOutputCap();
             }
+            if(calls!=preview.maxCallAttempts()||cap!=preview.requestedOutputCap())
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"实验预算已变化，全部草稿回滚");
             return new BudgetSweepResult(List.copyOf(results),calls,cap);
         });
     }

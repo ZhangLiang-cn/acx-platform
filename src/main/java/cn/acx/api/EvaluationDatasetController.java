@@ -20,6 +20,7 @@ public class EvaluationDatasetController {
     @GetMapping("/{id}/groups/{groupId}/reviews") public Object reviews(@PathVariable UUID id,@PathVariable UUID groupId){return reviews.history(id,groupId);}
     @PostMapping("/{id}/groups/{groupId}/reviews") public Object review(@PathVariable UUID id,@PathVariable UUID groupId,@RequestBody cn.acx.evaluation.EvidenceReviewService.Request request){return reviews.review(id,groupId,request);}
     @PostMapping("/{id}/budget-batch") public Object budgetBatch(@PathVariable UUID id,@RequestBody EvaluationDatasetService.BudgetBatchRequest request){return service.createBudgetBatch(id,request);}
+    @PostMapping("/{id}/budget-sweep/preview") public Object budgetSweepPreview(@PathVariable UUID id,@RequestBody EvaluationDatasetService.BudgetSweepRequest request){return service.previewBudgetSweep(id,request);}
     @PostMapping("/{id}/budget-sweep") public Object budgetSweep(@PathVariable UUID id,@RequestBody EvaluationDatasetService.BudgetSweepRequest request){return service.createBudgetSweep(id,request);}
     @GetMapping("/{id}/budget-batches") public Object budgetBatches(@PathVariable UUID id){return budgetEvidence.reports(id);}
     @GetMapping("/{id}/budget-batches/{batchId}") public Object budgetReport(@PathVariable UUID id,@PathVariable UUID batchId){return budgetEvidence.report(id,batchId);}

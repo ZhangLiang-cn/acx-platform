@@ -227,6 +227,35 @@ class EvaluationBatchDatabaseTest {
         }
     }
 
+    @Test void repeatedBudgetSweepPreviewMatchesDraftsAndRejectsInvalidRepeats(){
+        var gateway=mock(ModelGateway.class);
+        var real=new ModelGateway("","","","http://127.0.0.1:11434/v1","fixture","");
+        when(gateway.modelName("fixture")).thenReturn("test-model");
+        when(gateway.configurationIdentity("fixture")).thenReturn(real.configurationIdentity("local"));
+        var batches=new EvaluationBatchService(jdbc,gateway,tx);
+        var datasets=new EvaluationDatasetService(jdbc,tx,batches);
+        var policies=new cn.acx.cognitive.BudgetPolicyService(jdbc);
+        var p=tx.execute(s->policies.create(new cn.acx.cognitive.BudgetPolicyService.Create("sweep A",64,128,256)));
+        var q=tx.execute(s->policies.create(new cn.acx.cognitive.BudgetPolicyService.Create("sweep B",128,256,512)));
+        var d=datasets.create(new EvaluationDatasetService.Create("sweep fixture",List.of(new EvaluationDatasetService.Item("DEV","q","a"))));
+        try{
+            var request=new EvaluationDatasetService.BudgetSweepRequest(List.of(p.id(),q.id()),"fixture",0,1,2);
+            var preview=datasets.previewBudgetSweep(d.id(),request);
+            assertEquals(4,preview.batches());assertEquals(8,preview.maxCallAttempts());assertEquals(2432,preview.requestedOutputCap());
+            assertEquals(0L,jdbc.queryForObject("SELECT count(*) FROM acx_eval_batches WHERE dataset_id=?",Long.class,d.id()));
+            assertThrows(ResponseStatusException.class,()->datasets.createBudgetSweep(d.id(),new EvaluationDatasetService.BudgetSweepRequest(List.of(p.id(),q.id()),"fixture",0,1,4)));
+            var result=datasets.createBudgetSweep(d.id(),request);
+            assertEquals(preview.batches(),result.batches().size());
+            assertEquals(preview.requestedOutputCap(),result.requestedOutputCap());
+            assertEquals(4L,jdbc.queryForObject("SELECT count(*) FROM acx_eval_batches WHERE dataset_id=? AND state='DRAFT'",Long.class,d.id()));
+            assertEquals(1L,jdbc.queryForObject("SELECT count(DISTINCT config_fingerprint) FROM acx_eval_batches WHERE dataset_id=?",Long.class,d.id()));
+            assertNull(batches.claim());
+        }finally{
+            jdbc.update("DELETE FROM acx_eval_batches WHERE dataset_id=?",d.id());
+            datasets.delete(d.id());
+            jdbc.update("DELETE FROM acx_budget_policies WHERE id IN (?,?)",p.id(),q.id());
+        }
+    }
     @Test void budgetBatchSharesQueueAndPreservesTrialProvenance(){
         var gateway=mock(ModelGateway.class);
         var real=new ModelGateway("","","","http://127.0.0.1:11434/v1","fixture","");

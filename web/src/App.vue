@@ -27,7 +27,7 @@ import EqualBudgetPanel from "./components/EqualBudgetPanel.vue"
 import BudgetPolicyPanel from "./components/BudgetPolicyPanel.vue"
 import type {BudgetPolicy,BudgetCreate,BudgetSelection,BudgetSwitch,BudgetEvent,BudgetTrialRequest,BudgetTrialStored,BudgetTrialAccess,BudgetTrialSummary,BudgetTrialEvidence,BudgetPilotState,BudgetPilotEvent,BudgetPilotAccess} from "./budget-policy"
 import EvaluationDatasetPanel from "./components/EvaluationDatasetPanel.vue"
-import type {DatasetItem,DatasetSummary,DatasetBatchRequest,DatasetBatchResult,DatasetGroup,DatasetRepeatReport,EvidenceGate,EvidenceReview,EvidenceReviewRequest,BudgetDatasetBatchRequest,BudgetDatasetBatchResult,BudgetDatasetAccess,BudgetBatchEvidence,BudgetRecommendations,BudgetSweepResult} from "./evaluation-dataset"
+import type {DatasetItem,DatasetSummary,DatasetBatchRequest,DatasetBatchResult,DatasetGroup,DatasetRepeatReport,EvidenceGate,EvidenceReview,EvidenceReviewRequest,BudgetDatasetBatchRequest,BudgetDatasetBatchResult,BudgetDatasetAccess,BudgetBatchEvidence,BudgetRecommendations,BudgetSweepResult,BudgetSweepPreview} from "./evaluation-dataset"
 import type {EqualBudgetRequest,EqualBudgetStored,EqualBudgetSummary} from "./equal-budget"
 import type {EvidenceProfile} from "./model-evidence"
 import {preflightMcp} from './mcp-preflight.mjs'
@@ -900,6 +900,7 @@ function createEvaluationDataset(input:{title:string,items:DatasetItem[]}){retur
 const budgetDatasetAccess:BudgetDatasetAccess={
  reports:id=>api<BudgetBatchEvidence[]>('/api/v1/evaluation-datasets/'+encodeURIComponent(id)+'/budget-batches'),
  recommend:(id,model,fp,offset,count)=>api<BudgetRecommendations>('/api/v1/evaluation-datasets/'+encodeURIComponent(id)+'/budget-recommendations?modelId='+encodeURIComponent(model)+'&fingerprint='+encodeURIComponent(fp)+'&offset='+offset+'&count='+count),
+ preview:(id,input)=>api<BudgetSweepPreview>('/api/v1/evaluation-datasets/'+encodeURIComponent(id)+'/budget-sweep/preview',input),
  sweep:(id,input)=>api<BudgetSweepResult>('/api/v1/evaluation-datasets/'+encodeURIComponent(id)+'/budget-sweep',input)
 }
 function createBudgetDatasetBatch(id:string,input:BudgetDatasetBatchRequest){return api<BudgetDatasetBatchResult>('/api/v1/evaluation-datasets/'+encodeURIComponent(id)+'/budget-batch',input)}

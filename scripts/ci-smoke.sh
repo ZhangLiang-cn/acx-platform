@@ -74,6 +74,7 @@ curl -fsS --max-time 10 "$base/api/v1/evaluation-datasets/$dataset/groups" "${au
 curl -fsS --max-time 10 "$base/api/v1/evaluation-datasets/$dataset/budget-batches" "${auth[@]}" | jq -e 'type == "array" and length == 0'
 curl -fsS --max-time 10 "$base/api/v1/evaluation-datasets/$dataset/budget-recommendations?modelId=fixture&fingerprint=$(printf '%064d' 0)&offset=0&count=1" "${auth[@]}" | jq -e '.repeatSummaries==[] and .repeatPareto==[] and .truncated==false'
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/evaluation-datasets/$dataset/budget-sweep" "${auth[@]}" -H 'Content-Type: application/json' -d '{"policyIds":[],"modelId":"local","offset":0,"count":1}')" == 400 ]]
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/evaluation-datasets/$dataset/budget-sweep/preview" "${auth[@]}" -H 'Content-Type: application/json' -d '{"policyIds":[],"modelId":"local","offset":0,"count":1}')" == 400 ]]
 curl -fsS --max-time 10 "$base/api/v1/evaluation-datasets/$dataset/delete" "${auth[@]}" -H 'Content-Type: application/json' -d '{}' | jq -e '.deleted == true'
 curl -fsS --max-time 10 "$base/api/v1/budget-policies/current" "${auth[@]}" | jq -e '.activeId == null and .revision == 1'
 curl -fsS --max-time 10 "$base/api/v1/budget-policies/pilot?modelId=local" "${auth[@]}" | jq -e '.policyId == null and .revision == 1'
