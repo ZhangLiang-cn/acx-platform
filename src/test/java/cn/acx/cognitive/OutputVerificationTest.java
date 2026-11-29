@@ -41,4 +41,14 @@ class OutputVerificationTest {
         org.junit.jupiter.api.Assertions.assertFalse(CognitiveService.validOutput("回答","length",java.util.List.of()));
         org.junit.jupiter.api.Assertions.assertFalse(CognitiveService.validOutput("回答 [S99]","stop",java.util.List.of()));
     }
+    @Test void malformedTextCannotPassEnhancementGate(){
+        for(String value:new String[]{"text"+(char)0,"text"+(char)0xD800,"text"+(char)0xDC00}){
+            assertTrue(OutputVerification.hasInvalidEncoding(value));
+            assertFalse(CognitiveService.validOutput(value,"stop",java.util.List.of()));
+            var report=OutputVerification.inspect(value,"stop",0,0,0);
+            assertEquals("FAILED",report.status());
+            assertTrue(report.findings().stream().anyMatch(f->f.code().equals("INVALID_TEXT_ENCODING")));
+        }
+        assertFalse(OutputVerification.hasInvalidEncoding("中文😀\t\n"));
+    }
 }
