@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {summarizeInference} from '../src/inference-stats.mjs';
 const row=(tokens,latencyMs,content='answer',model='m')=>({request:{model},response:{tokens,latencyMs,content}});
-test('empty history does not report invented measurements',()=>assert.deepEqual(summarizeInference([]),{total:0,output:0,models:0,deterministic:0,cacheHits:0,coalesced:0,knownTokens:0,tokens:null,complete:0,reportedCallCount:0,reportedCalls:null,estimatedCallCount:0,knownCalls:0,calls:null,knownLatency:0,medianLatency:null}));
+test('empty history does not report invented measurements',()=>assert.deepEqual(summarizeInference([]),{total:0,output:0,models:0,deterministic:0,cacheHits:0,coalesced:0,knownTokens:0,tokens:null,freshRecordCount:0,freshKnownTokens:0,freshTokens:null,reuseRecordCount:0,reuseKnownTokens:0,reuseTokens:null,complete:0,reportedCallCount:0,reportedCalls:null,estimatedCallCount:0,knownCalls:0,calls:null,knownLatency:0,medianLatency:null}));
 test('zero is known, null and invalid measurements are excluded',()=>{
  const s=summarizeInference([row(0,0),row(null,null,''),row(20,100),row(-1,-1),row(NaN,Infinity)]);
  assert.equal(s.tokens,20);assert.equal(s.knownTokens,2);assert.equal(s.knownLatency,2);assert.equal(s.medianLatency,50);assert.equal(s.output,4);
@@ -44,4 +44,12 @@ test('unresolved routing placeholders and missing model IDs are not real models'
 test('reported and inferred call counts remain distinguishable',()=>{
  const stats=summarizeInference([{request:{model:'m',mode:'direct'},response:{calls:2}},{request:{model:'m',mode:'direct'},response:{}},{request:{model:'m',mode:'enhanced'},response:{cacheHit:true}},{request:{model:'m',mode:'enhanced'},response:{}},{request:{model:'m',mode:'direct'},response:{calls:-1}}]);
  assert.equal(stats.reportedCallCount,1);assert.equal(stats.reportedCalls,2);assert.equal(stats.estimatedCallCount,2);assert.equal(stats.knownCalls,3);assert.equal(stats.calls,3);
+});
+
+test('token measurements separate fresh and reused records without inventing savings',()=>{
+ const make=(response)=>({request:{model:'m',mode:'direct'},response});
+ const stats=summarizeInference([make({tokens:20}),make({tokens:null}),make({cacheHit:true,tokens:0}),make({coalesced:true,tokens:20}),make({cacheHit:true,coalesced:true,tokens:null})]);
+ assert.equal(stats.freshRecordCount,2);assert.equal(stats.freshKnownTokens,1);assert.equal(stats.freshTokens,20);
+ assert.equal(stats.reuseRecordCount,3);assert.equal(stats.reuseKnownTokens,2);assert.equal(stats.reuseTokens,20);
+ assert.equal(stats.tokens,40);
 });
