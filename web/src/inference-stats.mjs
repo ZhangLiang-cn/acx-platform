@@ -13,12 +13,14 @@ export function summarizeInference(rows){
  const times=responses.map(r=>r.latencyMs).filter(v=>Number.isFinite(v)&&v>=0).sort((a,b)=>a-b);
  const mid=Math.floor(times.length/2);
  const calls=rows.map(({request,response})=>response.calls??(response.cacheHit===true||response.coalesced===true||response.outputBudgetStrategy==='DETERMINISTIC'?0:request.mode==='direct'?1:null)).filter(v=>Number.isSafeInteger(v)&&v>=0);
+ const reportedCalls=responses.map(r=>r.calls).filter(v=>Number.isSafeInteger(v)&&v>=0);
+ const reportedCallSum=reportedCalls.reduce((a,b)=>a+b,0);
  const callSum=calls.reduce((a,b)=>a+b,0);
  const complete=responses.filter(r=>hasVisibleOutput(r.content)&&r.finishReason==='stop').length;
  return {total:rows.length,output:responses.filter(r=>hasVisibleOutput(r.content)).length,
  models:new Set(rows.filter(r=>r.response.outputBudgetStrategy!=='DETERMINISTIC').map(r=>r.response.selectedModel||r.request.model).filter(id=>typeof id==='string'&&id.trim()&&id!=='acx-auto')).size,
  deterministic,cacheHits,coalesced,
  knownTokens:tokens.length,tokens:tokens.length&&Number.isSafeInteger(sum)?sum:null,
- complete,knownCalls:calls.length,calls:calls.length&&Number.isSafeInteger(callSum)?callSum:null,
+ complete,reportedCallCount:reportedCalls.length,reportedCalls:reportedCalls.length&&Number.isSafeInteger(reportedCallSum)?reportedCallSum:null,estimatedCallCount:calls.length-reportedCalls.length,knownCalls:calls.length,calls:calls.length&&Number.isSafeInteger(callSum)?callSum:null,
  knownLatency:times.length,medianLatency:times.length?(times.length%2?times[mid]:times[mid-1]/2+times[mid]/2):null};
 }
