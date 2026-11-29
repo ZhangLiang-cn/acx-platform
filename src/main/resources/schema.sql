@@ -227,3 +227,14 @@ CREATE TABLE IF NOT EXISTS acx_inference_claims (
     claimed_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     PRIMARY KEY(client_request_id,operation)
 );
+
+-- Local tool execution metadata only; no arguments, inputs or outputs.
+CREATE TABLE IF NOT EXISTS acx_tool_runs (
+    id UUID PRIMARY KEY,
+    tool_id VARCHAR(64) NOT NULL,
+    state VARCHAR(16) NOT NULL CHECK(state IN ('COMPLETED','FAILED')),
+    http_status INTEGER NOT NULL CHECK(http_status BETWEEN 100 AND 599),
+    elapsed_ms BIGINT NOT NULL CHECK(elapsed_ms >= 0),
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS acx_tool_runs_recent_idx ON acx_tool_runs(created_at DESC,id DESC);
