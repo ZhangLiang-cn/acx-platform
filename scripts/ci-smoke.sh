@@ -39,6 +39,9 @@ curl -fsS --max-time 10 "$base/" | grep -q 'ACX'
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/models")" == 401 ]]
 curl -fsS --max-time 10 "$base/api/v1/model-evaluation-evidence" "${auth[@]}" | jq -e 'type == "array" and length == 0'
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/evaluations/equal-budget" "${auth[@]}" -H 'Content-Type: application/json' -d '{"modelId":"missing","question":"q","expected":"a","totalOutputBudget":128,"consent":false}')" == 400 ]]
+curl -fsS --max-time 10 "$base/api/v1/evaluations/equal-budget" "${auth[@]}" | jq -e 'type == "array" and length == 0'
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/evaluations/equal-budget")" == 401 ]]
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/evaluations/equal-budget/00000000-0000-0000-0000-000000000000" "${auth[@]}")" == 404 ]]
 memory='{"kind":"MEMORY","title":"CI fixture","source":"CI only","content":"ACX CI persistence fixture"}'
 id=$(curl -fsS --max-time 10 "$base/api/v1/context" "${auth[@]}" -H 'Content-Type: application/json' -d "$memory" | jq -er '.id')
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/context" "${auth[@]}" -H 'Content-Type: application/json' -d "$memory")" == 409 ]]
