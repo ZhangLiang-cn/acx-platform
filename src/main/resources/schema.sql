@@ -120,6 +120,9 @@ CREATE INDEX IF NOT EXISTS acx_task_events_idx ON acx_task_events(task_id,event_
 
 -- Preserve experimental configuration; older runs remain explicitly unknown.
 ALTER TABLE acx_eval_runs ADD COLUMN IF NOT EXISTS max_output_tokens INTEGER CHECK (max_output_tokens BETWEEN 32 AND 512);
+ALTER TABLE acx_eval_runs ADD COLUMN IF NOT EXISTS config_fingerprint VARCHAR(64);
+ALTER TABLE acx_eval_runs ADD COLUMN IF NOT EXISTS protocol_version VARCHAR(40);
+CREATE INDEX IF NOT EXISTS acx_eval_runs_provenance_idx ON acx_eval_runs(model_id,config_fingerprint,protocol_version,max_output_tokens,created_at DESC,id DESC) WHERE config_fingerprint IS NOT NULL;
 
 -- Durable evaluation batch drafts, independent of the browser queue.
 CREATE TABLE IF NOT EXISTS acx_eval_batches (
