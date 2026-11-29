@@ -12,6 +12,8 @@ public final class OutputVerification {
         var findings=new ArrayList<Finding>();
         if(output==null||output.isBlank())findings.add(new Finding("EMPTY_OUTPUT","ERROR","模型未返回有效文本"));
         if(!"stop".equals(finishReason))findings.add(new Finding("INCOMPLETE_OUTPUT","ERROR","模型未明确正常结束"));
+        if(recognized<0||unknown<0||available<0||recognized>available)
+            findings.add(new Finding("INVALID_AUDIT","ERROR","引用统计数据不一致，无法确认验证结果"));
         if(unknown>0)findings.add(new Finding("UNKNOWN_CITATIONS","ERROR","存在 "+unknown+" 个未知引用标签"));
         if(available>0&&recognized==0) findings.add(new Finding("NO_REFERENCE_LABELS","NOTICE","已提供参考资料，但回答未引用来源标签"));
         String status=findings.stream().anyMatch(f->"ERROR".equals(f.severity()))?"FAILED":findings.isEmpty()?"PASSED":"REVIEW";
