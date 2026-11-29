@@ -17,3 +17,11 @@ export function summarizeEvaluation(rows){
   knownCalls:callRows.length,tokens,known:known.length,latency,knownLatency:latencyRows.length,
   perSuccess:rows.length&&known.length===rows.length&&passed&&tokens!==null?Math.round(tokens/passed):null}
 }
+
+export function compareEvaluationRun(rows){
+ const acx=rows.filter(r=>r?.mode==='ACX'),control=rows.filter(r=>r?.mode==='RETRY_CONTROL');
+ const a=acx[0],b=control[0];
+ if(acx.length!==1||control.length!==1||a.errorCode||b.errorCode||typeof a.passed!=='boolean'||typeof b.passed!=='boolean')return null;
+ const diff=(x,y)=>Number.isSafeInteger(x)&&Number.isSafeInteger(y)&&x>=0&&y>=0?x-y:null;
+ return {sameOutcome:a.passed===b.passed,delta:diff(a.tokens,b.tokens),calls:Number.isSafeInteger(a.calls)&&a.calls>=1&&a.calls<=2&&b.calls===2?a.calls-b.calls:null,latency:diff(a.latencyMs,b.latencyMs)};
+}
