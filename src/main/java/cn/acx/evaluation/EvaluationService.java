@@ -9,6 +9,7 @@ import org.springframework.web.server.ResponseStatusException;
 
 @Service
 public class EvaluationService {
+    public static final String PROTOCOL_VERSION="exact-feedback-v1";
     public record Request(String modelId,String question,String expected,Integer maxOutputTokens) {
         public Request(String modelId,String question,String expected){this(modelId,question,expected,512);}
         public int budget(){return maxOutputTokens==null?512:maxOutputTokens;}
@@ -52,13 +53,14 @@ public class EvaluationService {
         if(request.budget()<32 || request.budget()>512) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"单次输出预算须为 32 至 512 Token");
         Object identity; String modelName;
         synchronized(gateway){modelName=gateway.modelName(request.modelId());identity=gateway.configurationIdentity(request.modelId());}
+        String fingerprint=ModelGateway.evaluationFingerprint(identity);
         if(!runs.tryAcquire()) throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"已有评测运行中");
         try {
             UUID id=UUID.randomUUID();
             var results=List.of(execute(request,"DIRECT",identity),execute(request,"SKILL",identity),execute(request,"ACX",identity),execute(request,"RETRY_CONTROL",identity));
             transactions.executeWithoutResult(status -> {
-                jdbc.update("INSERT INTO acx_eval_runs(id,model_id,model_name,question,expected,max_output_tokens) VALUES (?,?,?,?,?,?)",
-                    id,request.modelId(),modelName,request.question(),request.expected(),request.budget());
+                jdbc.update("INSERT INTO acx_eval_runs(id,model_id,model_name,question,expected,max_output_tokens,config_fingerprint,protocol_version) VALUES (?,?,?,?,?,?,?,?)",
+                    id,request.modelId(),modelName,request.question(),request.expected(),request.budget(),fingerprint,PROTOCOL_VERSION);
                 for(var row:results) jdbc.update("INSERT INTO acx_eval_results(run_id,mode,output,passed,calls,tokens,latency_ms,error_code,outcome) VALUES (?,?,?,?,?,?,?,?,?)",
                     id,row.mode(),row.output(),row.passed(),row.calls(),row.tokens(),row.latencyMs(),row.errorCode(),row.outcome());
             });
@@ -106,7 +108,7 @@ public class EvaluationService {
     }
     public List<Map<String,Object>> history() {
         return jdbc.queryForList("""
-            SELECT r.id,r.created_at,r.model_id,r.model_name,r.question,r.expected,r.max_output_tokens,
+            SELECT r.id,r.created_at,r.model_id,r.model_name,r.question,r.expected,r.max_output_tokens,r.config_fingerprint,r.protocol_version,
               e.mode,e.output,e.passed,e.calls,e.tokens,e.latency_ms,e.error_code,e.outcome
             FROM (SELECT * FROM acx_eval_runs ORDER BY created_at DESC LIMIT 50) r
             JOIN acx_eval_results e ON r.id=e.run_id ORDER BY r.created_at DESC,e.mode
