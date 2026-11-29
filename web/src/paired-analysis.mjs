@@ -4,17 +4,23 @@ import {isValidEvaluation} from './evaluation-stats.mjs'
 export function exactMcNemar(acxOnly,controlOnly){
  if(![acxOnly,controlOnly].every(v=>Number.isSafeInteger(v)&&v>=0)||!Number.isSafeInteger(acxOnly+controlOnly))throw new RangeError('Invalid discordant counts')
  const n=acxOnly+controlOnly;if(!n)return 1
+ if(n>1000000)throw new RangeError('Exact McNemar sample exceeds the supported limit')
  const k=Math.min(acxOnly,controlOnly),mode=Math.floor(n/2)
  if(k===mode)return 1
- let weight=1,half=1,tail=0
+ let weight=1,half=1,tail=0,halfCorrection=0,tailCorrection=0
  for(let i=mode;i>0;i--){
   weight*=i/(n-i+1)
-  half+=weight
-  if(i-1<=k)tail+=weight
+  const halfTerm=weight-halfCorrection,halfNext=half+halfTerm
+  halfCorrection=(halfNext-half)-halfTerm;half=halfNext
+  if(i-1<=k){
+   const tailTerm=weight-tailCorrection,tailNext=tail+tailTerm
+   tailCorrection=(tailNext-tail)-tailTerm;tail=tailNext
+  }
   if(weight===0)break
  }
  const total=2*half-(n%2===0?1:0)
- return Math.min(1,2*tail/total)
+ const probability=Math.min(1,Math.max(0,2*tail/total))
+ return Number(probability.toPrecision(15))
 }
 export function pairedStats(records){
  const groups=new Map()
