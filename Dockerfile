@@ -4,6 +4,7 @@ COPY web/package.json ./
 RUN npm install --no-audit --no-fund
 COPY web/ ./
 RUN npm run build
+RUN npm test
 
 FROM maven:3.9-eclipse-temurin-25 AS build
 WORKDIR /app
