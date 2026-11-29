@@ -1079,3 +1079,11 @@ pre,code{overflow-wrap:anywhere}
 .tool-history-scroll{max-height:560px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
 .tool-history-table th{position:sticky;top:0;z-index:1}
 @media(max-width:640px){.tool-audit-actions{width:100%}.tool-audit-actions button{flex:1 1 120px}}
+
+/* Deterministic execution diagnostics: separate from generative quality scores. */
+.deterministic-diagnostics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:16px 0;padding:18px;border:1px solid #dbe5ef;border-radius:12px;background:#f7f9fc}
+.deterministic-diagnostics>div{min-width:0;padding:10px 12px;border-left:2px solid #b4c6dd}
+.deterministic-diagnostics small{display:block;font-size:12px;color:#526781;line-height:1.6}
+.deterministic-diagnostics strong{display:block;margin-top:6px;color:#243b56;font-size:18px;font-weight:650;line-height:1.4;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.deterministic-diagnostics p{grid-column:1/-1;margin:0;padding-top:12px;border-top:1px solid #dce5ef;font-size:12px;line-height:1.7;color:#526781}
+@media(max-width:600px){.deterministic-diagnostics{padding:12px;gap:8px;grid-template-columns:1fr}.deterministic-diagnostics strong{font-size:16px}.deterministic-diagnostics>div{padding:6px 10px}}
