@@ -44,6 +44,9 @@ curl -fsS --max-time 10 "$base/api/v1/security/access-overview" "${auth[@]}" | j
 curl -fsS --max-time 10 "$base/api/v1/tasks/queue-summary" "${mon[@]}" | jq -e '.total==0'
 curl -fsS --max-time 10 "$base/api/v1/model-runtime" "${mon[@]}" | jq -e '.concurrencyLimit>0'
 curl -fsS --max-time 10 "$base/api/v1/model-runtime/local" "${mon[@]}" | jq -e '.concurrencyLimit>0 and .activeRequests==0 and .inferenceSlots==0 and .maintenanceSlots==0 and .maintenanceActive==false'
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/model-runtime/performance")" == 401 ]]
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/model-runtime/performance" "${mon[@]}")" == 403 ]]
+curl -fsS --max-time 10 "$base/api/v1/model-runtime/performance" "${auth[@]}" | jq -e '.capacityPerGroup==128 and (.groups|length)==4 and all(.groups[];.count==0 and .p95Ms==null)'
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/ollama/residency")" == 401 ]]
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/ollama/pulls/active")" == 401 ]]
 curl -fsS --max-time 10 "$base/api/v1/ollama/pulls/active" "${auth[@]}" | jq -e 'has("job") and .job==null'

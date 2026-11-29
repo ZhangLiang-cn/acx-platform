@@ -58,6 +58,8 @@ public class ModelGateway {
     private final Map<FlightKey,java.util.concurrent.CompletableFuture<Answer>> cacheFlights=new HashMap<>();
     private final RestClient client;
     private final Semaphore slots, localSlots;
+    private final GatewayPerformance performance=new GatewayPerformance();
+    public GatewayPerformance.Snapshot performance(){return performance.snapshot();}
     private final int localConcurrencyLimit;
     private final java.util.concurrent.atomic.LongAdder accepted=new java.util.concurrent.atomic.LongAdder(), rejected=new java.util.concurrent.atomic.LongAdder(), succeeded=new java.util.concurrent.atomic.LongAdder(), failed=new java.util.concurrent.atomic.LongAdder();
     private final java.util.concurrent.atomic.LongAdder knownUsageRequests=new java.util.concurrent.atomic.LongAdder(), unknownUsageRequests=new java.util.concurrent.atomic.LongAdder();
@@ -275,7 +277,7 @@ public class ModelGateway {
         } catch(RestClientException e) {
             recordRouteOutcome(m,60);
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"供应商连接、超时或响应解析异常");
-        } finally { if(completed)succeeded.increment();else failed.increment();slots.release();if(local)releaseLocalInference(); }
+        } finally { if(completed)succeeded.increment();else failed.increment();slots.release();if(local)releaseLocalInference();performance.record(local,false,completed,System.nanoTime()-start); }
     }
 
     private ResponseStatusException providerFailure(Model m,int status){
@@ -326,7 +328,7 @@ public class ModelGateway {
             completed=true;recordRouteOutcome(m,0);return result;
         }catch(RestClientResponseException e){throw providerFailure(m,e.getStatusCode().value());}
         catch(RestClientException e){recordRouteOutcome(m,60);throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"供应商流式连接、读取或协议解析异常");}
-        finally{if(completed)succeeded.increment();else failed.increment();slots.release();if(local)releaseLocalInference();}
+        finally{if(completed)succeeded.increment();else failed.increment();slots.release();if(local)releaseLocalInference();performance.record(local,true,completed,System.nanoTime()-started);}
     }
     static Long number(Object o) {
         if(!(o instanceof Number n)) return null;

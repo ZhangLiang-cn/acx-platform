@@ -19,6 +19,7 @@ public class AcxController {
     }
     @GetMapping("/api/v1/model-runtime/cache") public Object cache(){return gateway.cacheStatus();}
     @PostMapping("/api/v1/model-runtime/cache/clear") public Object clearCache(){gateway.clearCache();return gateway.cacheStatus();}
+    @GetMapping("/api/v1/model-runtime/performance") public Object performance(){return gateway.performance();}
     @GetMapping("/api/v1/model-runtime/local") public Object localRuntime(){return gateway.localRuntime();}
     @GetMapping("/api/v1/model-runtime/counters") public Object counters(){return gateway.runtimeCounters();}
     @GetMapping("/api/v1/model-runtime") public Object runtime(){return gateway.runtimeLimits();}

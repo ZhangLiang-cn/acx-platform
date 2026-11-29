@@ -78,6 +78,8 @@ class ModelGatewayTest {
         assertEquals("stop",answer.finishReason());
         assertTrue(received.get().contains("fixture-model"));
         assertTrue(received.get().contains("17*23"));
+        var metric=gateway.performance().groups().getFirst();
+        assertEquals(1,metric.count());assertEquals(1,metric.succeeded());assertNotNull(metric.p95Ms());
     }
     @Test void missingUsageRemainsUnknown(){
         response="{\"choices\":[{\"message\":{\"content\":\"OK\"}}]}";
@@ -108,6 +110,7 @@ class ModelGatewayTest {
         status=402;response="{\"error\":\"private supplier details\"}";
         var e=assertThrows(ResponseStatusException.class,()->gateway.generate("local",List.of(ModelGateway.message("user","test")),32));
         assertEquals(502,e.getStatusCode().value());
+        assertEquals(1,gateway.performance().groups().getFirst().failed());
         assertTrue(e.getReason().contains("402"));
         assertFalse(e.getReason().contains("private supplier details"));
     }
