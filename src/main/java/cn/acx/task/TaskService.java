@@ -183,5 +183,13 @@ public class TaskService {
     private void state(UUID id,String state){jdbc.update("UPDATE acx_tasks SET state=?,updated_at=now() WHERE id=?",state,id);}
     private void event(UUID id,String type,String detail){jdbc.update("INSERT INTO acx_task_events(task_id,event_type,detail) VALUES (?,?,?)",id,type,detail);}
     private static ResponseStatusException conflict(String msg){return new ResponseStatusException(HttpStatus.CONFLICT,msg);}
-    private static String bounded(String s,int limit){return s==null?"":s.length()<=limit?s:s.substring(0,limit)+"\n[已截断]";}
+    static String bounded(String s,int limit){
+        if(s==null)return "";
+        if(s.length()<=limit)return s;
+        String marker="\n[已截断]";
+        if(limit<marker.length())throw new IllegalArgumentException("截断上限过小");
+        int end=limit-marker.length();
+        if(end>0&&Character.isHighSurrogate(s.charAt(end-1)))end--;
+        return s.substring(0,end)+marker;
+    }
 }
