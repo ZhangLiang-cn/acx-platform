@@ -16,7 +16,7 @@ export function summarizeInference(rows){
  const callSum=calls.reduce((a,b)=>a+b,0);
  const complete=responses.filter(r=>hasVisibleOutput(r.content)&&r.finishReason==='stop').length;
  return {total:rows.length,output:responses.filter(r=>hasVisibleOutput(r.content)).length,
- models:new Set(rows.filter(r=>r.response.outputBudgetStrategy!=='DETERMINISTIC').map(r=>r.response.selectedModel||r.request.model)).size,
+ models:new Set(rows.filter(r=>r.response.outputBudgetStrategy!=='DETERMINISTIC').map(r=>r.response.selectedModel||r.request.model).filter(id=>typeof id==='string'&&id.trim()&&id!=='acx-auto')).size,
  deterministic,cacheHits,coalesced,
  knownTokens:tokens.length,tokens:tokens.length&&Number.isSafeInteger(sum)?sum:null,
  complete,knownCalls:calls.length,calls:calls.length&&Number.isSafeInteger(callSum)?callSum:null,
