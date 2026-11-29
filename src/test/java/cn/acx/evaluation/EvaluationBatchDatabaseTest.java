@@ -130,4 +130,24 @@ class EvaluationBatchDatabaseTest {
             assertEquals(0,((Number)summary.get("pending_count")).intValue());
         }finally{jdbc.update("DELETE FROM acx_eval_batches WHERE id=?",id);}
     }
+
+    @Test void recoveryMetadataChangesOnlyForAcceptedRecovery(){
+        var s=service();var id=create(s);
+        try{
+            assertEquals(0,jdbc.queryForObject("SELECT recovery_count FROM acx_eval_batches WHERE id=?",Integer.class,id));
+            assertNull(jdbc.queryForObject("SELECT last_recovered_at FROM acx_eval_batches WHERE id=?",java.time.OffsetDateTime.class,id));
+            assertThrows(ResponseStatusException.class,()->s.resumeRemaining(id));
+            s.start(id);var first=s.claim();
+            assertNotNull(first);assertEquals(id,first.batchId());
+            s.finish(first,null,"provider failure");
+            s.resumeRemaining(id);
+            assertEquals(1,jdbc.queryForObject("SELECT recovery_count FROM acx_eval_batches WHERE id=?",Integer.class,id));
+            var recovered=jdbc.queryForObject("SELECT last_recovered_at FROM acx_eval_batches WHERE id=?",java.time.OffsetDateTime.class,id);
+            assertNotNull(recovered);
+            assertThrows(ResponseStatusException.class,()->s.resumeRemaining(id));
+            assertEquals(1,jdbc.queryForObject("SELECT recovery_count FROM acx_eval_batches WHERE id=?",Integer.class,id));
+            assertEquals(recovered,jdbc.queryForObject("SELECT last_recovered_at FROM acx_eval_batches WHERE id=?",java.time.OffsetDateTime.class,id));
+            assertEquals(1,((Number)((java.util.Map<?,?>)s.detail(id).get("batch")).get("recovery_count")).intValue());
+        }finally{jdbc.update("DELETE FROM acx_eval_batches WHERE id=?",id);}
+    }
 }
