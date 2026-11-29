@@ -17,3 +17,10 @@ test('model center includes the built-in local runtime workflow',()=>{
  assert.match(source,/registerOllamaModel/)
  assert.match(source,/startOllamaPull/)
 })
+
+
+test('download recovery gates new pulls until server state has been checked',()=>{
+ assert.match(source,/api\/v1\/ollama\/pulls\/active/)
+ assert.match(source,/!ollamaRecoveryChecked\.value/)
+ assert.match(source,/ollamaPullJob\.value=result\.job;resumeOllamaPolling\(\)/)
+})

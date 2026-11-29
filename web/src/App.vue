@@ -228,6 +228,8 @@ const ollamaRuntime=ref<OllamaRuntime|null>(null)
 const ollamaPullName=ref('qwen3:4b')
 const ollamaPullJob=ref<OllamaPull|null>(null)
 const ollamaReadIssue=ref('')
+const ollamaRecoveryIssue=ref(''),ollamaRecoveryChecked=ref(false)
+let ollamaRecoveryGeneration=0
 let ollamaPollTimer:number|undefined
 const ollamaPollGate=createPollGate()
 let ollamaSessionGeneration=0
@@ -235,12 +237,26 @@ const ollamaPollIssue=ref('')
 const ollamaPullPercent=computed(()=>{const j=ollamaPullJob.value;return j&&j.total>0?Math.min(100,Math.round(j.completed/j.total*100)):0})
 function formatModelSize(bytes:number){if(!Number.isFinite(bytes)||bytes<0)return '未知';if(bytes<1024**3)return (bytes/1024**2).toFixed(0)+' MB';return (bytes/1024**3).toFixed(2)+' GB'}
 function stopOllamaPolling(){ollamaPollGate.invalidate();if(ollamaPollTimer!==undefined){window.clearInterval(ollamaPollTimer);ollamaPollTimer=undefined}}
-function resetOllamaSession(){ollamaSessionGeneration++;stopOllamaPolling();ollamaPullJob.value=null;ollamaRuntime.value=null;ollamaReadIssue.value='';ollamaPollIssue.value='';ollamaPullName.value='qwen3:4b'}
+function resetOllamaSession(){ollamaSessionGeneration++;ollamaRecoveryGeneration++;ollamaRecoveryChecked.value=false;ollamaRecoveryIssue.value='';stopOllamaPolling();ollamaPullJob.value=null;ollamaRuntime.value=null;ollamaReadIssue.value='';ollamaPollIssue.value='';ollamaPullName.value='qwen3:4b'}
 function readOllamaResidency(){return api<OllamaResidency>('/api/v1/ollama/residency')}
+async function recoverOllamaDownload(){
+ if(!connected.value||isActivePull(ollamaPullJob.value?.state))return
+ const session=ollamaSessionGeneration,ticket=++ollamaRecoveryGeneration
+ ollamaRecoveryChecked.value=false;ollamaRecoveryIssue.value=''
+ const current=()=>connected.value&&session===ollamaSessionGeneration&&ticket===ollamaRecoveryGeneration
+ try{
+  const result=await api<{job:OllamaPull|null}>('/api/v1/ollama/pulls/active')
+  if(!current())return
+  if(!result||typeof result!=='object'||!('job' in result)||result.job!==null&&(!result.job||typeof result.job.id!=='string'||!result.job.id||!isActivePull(result.job.state)))throw Error('下载任务恢复响应异常')
+  if(result.job&&!isActivePull(ollamaPullJob.value?.state)){ollamaPullJob.value=result.job;resumeOllamaPolling()}
+  ollamaRecoveryChecked.value=true
+ }catch(e){if(current())ollamaRecoveryIssue.value=e instanceof Error?e.message:'下载任务恢复失败'}
+}
 async function loadOllamaRuntime(){
  const session=ollamaSessionGeneration
  try{const data=await api<OllamaRuntime>('/api/v1/ollama');if(session!==ollamaSessionGeneration)return;ollamaRuntime.value=data;ollamaReadIssue.value=''}
  catch(e){if(session!==ollamaSessionGeneration)return;ollamaRuntime.value={available:false,version:null,models:[],message:'本地模型引擎状态读取失败'};ollamaReadIssue.value=e instanceof Error?e.message:'读取失败'}
+ if(session===ollamaSessionGeneration)await recoverOllamaDownload()
 }
 async function pollOllamaPull(id:string){
  if(!connected.value||ollamaPullJob.value?.id!==id||!isActivePull(ollamaPullJob.value.state))return
@@ -265,11 +281,14 @@ function resumeOllamaPolling(){
 }
 function startOllamaPull(){
  const name=ollamaPullName.value.trim()
- if(busy.value||!name||!ollamaRuntime.value?.available||isActivePull(ollamaPullJob.value?.state))return
+ if(busy.value||!name||!ollamaRuntime.value?.available||!ollamaRecoveryChecked.value||isActivePull(ollamaPullJob.value?.state))return
  if(!window.confirm('将通过内置 Ollama 下载模型 '+name+'。模型文件会占用本机磁盘空间，大小取决于模型版本。继续？'))return
  return action('创建本地模型下载任务',async()=>{
   stopOllamaPolling();ollamaPollIssue.value=''
-  const job=await api<OllamaPull>('/api/v1/ollama/pulls',{model:name})
+  ollamaRecoveryGeneration++
+  let job:OllamaPull
+  try{job=await api<OllamaPull>('/api/v1/ollama/pulls',{model:name})}
+  catch(e){await recoverOllamaDownload();throw e}
   ollamaPullJob.value=job;notice.value='本地模型下载任务已创建。'
   if(isActivePull(job.state))resumeOllamaPolling();else await loadOllamaRuntime()
  })
@@ -537,7 +556,7 @@ async function refresh(){
  ])
  refreshIssue.value=failures.join('、')
 }
-function connect(){return action('连接平台',async()=>{await refresh();connected.value=true;tab.value='overview'})}
+function connect(){return action('连接平台',async()=>{await refresh();connected.value=true;tab.value='overview';await recoverOllamaDownload()})}
 function refreshConsole(){const current=tab.value;return action('刷新当前页面',async()=>{if(current==='traces')await loadTraces();else if(current==='tools')await refreshToolWorkspace();else if(current==='tasks')await loadTasks();else if(current==='context'){clearContextSearch();await loadContext();const id=contextDetail.value?.id;if(id)contextDetail.value=contextItems.value.some(i=>i.id===id)?await api<ContextDetail>('/api/v1/context/'+encodeURIComponent(id)):null;}else if(current==='lab'){await refresh();await loadSavedBatches()}else if(current==='history')history.value=await api<Record<string,any>[]>('/api/v1/evaluations/history');else await refresh();lastManualRefresh.value={...lastManualRefresh.value,[current]:new Date().toLocaleTimeString('zh-CN',{hour12:false})};if(current==='tools'&&toolRefreshIssue.value){notice.value='';return}notice.value=(['overview','models','skills','chat','lab'].includes(current)&&refreshIssue.value)?'刷新结束，部分模块仍不可用。':'当前页面已刷新。'})}
 function navigate(id:string){if(busy.value||!connected.value)return;if(tab.value==='context'&&id!=='context')cancelContextRead();tab.value=id;if(id!=='models'){restoreRouteModelFilters();routeReturnModel.value=null}if(id==='traces')void refreshTraces();if(id==='tools')void action('读取工具中心',refreshToolWorkspace);navSearch.value='';window.scrollTo({top:0,behavior:'instant'});if(connected.value&&id==='lab')void action('读取服务端批次',loadSavedBatches);if(connected.value&&id==='tasks')void action('加载任务中心',loadTasks);if(connected.value&&id==='context')void action('加载知识与记忆',loadContext);if(connected.value&&id==='history')void action('读取实验历史',async()=>{history.value=await api<Record<string,any>[]>('/api/v1/evaluations/history')})}
 const modelProbeProgress=ref('')
@@ -1199,10 +1218,11 @@ function traceOperation(op:string){return ({CHAT:'普通对话',CHAT_STREAM:'流
    </template>
    <template v-if="tab==='models'">
     <section class="panel ollama-manager">
-      <div class="section-head"><div><div class="eyebrow">LOCAL INFERENCE RUNTIME</div><h2>内置本地模型引擎</h2><p>Ollama 已随 ACX 一起部署；模型文件保存在独立持久化数据卷中，不需要另行安装运行时。</p></div><div class="actions"><span class="state-chip" :class="ollamaRuntime?.available?'state-completed':'state-failed'">{{ollamaRuntime?.available?'引擎可用':'引擎不可用'}}</span><button type="button" class="secondary" :disabled="busy" @click="action('刷新本地模型',loadOllamaRuntime)">刷新</button></div></div>
+      <div class="section-head"><div><div class="eyebrow">LOCAL INFERENCE RUNTIME</div><h2>内置本地模型引擎</h2><p>Ollama 已随 ACX 一起部署；模型文件保存在独立持久化数据卷中，不需要另行安装运行时。</p></div><div class="actions"><span class="state-chip" :class="ollamaRuntime?ollamaRuntime.available?'state-completed':'state-failed':''">{{!ollamaRuntime?'尚未检测':ollamaRuntime.available?'引擎可用':'引擎不可用'}}</span><button type="button" class="secondary" :disabled="busy" @click="action('刷新本地模型',loadOllamaRuntime)">刷新</button></div></div>
       <div class="ollama-runtime-meta"><div><small>运行时</small><strong>Ollama</strong></div><div><small>版本</small><strong>{{ollamaRuntime?.version||'—'}}</strong></div><div><small>已下载模型</small><strong>{{ollamaRuntime?.models.length??'—'}}</strong></div><div><small>部署方式</small><strong>容器内运行 · CPU 默认</strong></div></div>
       <p v-if="!ollamaRuntime?.available" class="info" role="status">{{ollamaRuntime?.message||'正在检查本地模型引擎。'}} {{ollamaReadIssue}}</p>
-      <form v-else class="ollama-pull-form" @submit.prevent="startOllamaPull"><label>模型名称 / 标签<input v-model="ollamaPullName" list="ollama-model-suggestions" maxlength="120" :disabled="busy" placeholder="例如 qwen3:4b、deepseek-r1:8b" required><datalist id="ollama-model-suggestions"><option value="qwen3:4b"/><option value="qwen3:8b"/><option value="qwen2.5:7b"/><option value="deepseek-r1:8b"/><option value="llama3.2:3b"/></datalist></label><button class="primary" :disabled="busy||!ollamaPullName.trim()||ollamaPullJob?.state==='QUEUED'||ollamaPullJob?.state==='PULLING'">下载模型</button></form>
+      <form v-else class="ollama-pull-form" @submit.prevent="startOllamaPull"><label>模型名称 / 标签<input v-model="ollamaPullName" list="ollama-model-suggestions" maxlength="120" :disabled="busy" placeholder="例如 qwen3:4b、deepseek-r1:8b" required><datalist id="ollama-model-suggestions"><option value="qwen3:4b"/><option value="qwen3:8b"/><option value="qwen2.5:7b"/><option value="deepseek-r1:8b"/><option value="llama3.2:3b"/></datalist></label><button class="primary" :disabled="busy||!ollamaRecoveryChecked||!ollamaPullName.trim()||ollamaPullJob?.state==='QUEUED'||ollamaPullJob?.state==='PULLING'">下载模型</button></form>
+      <div v-if="ollamaRuntime?.available&&!ollamaRecoveryChecked" class="info" role="status"><strong>{{ollamaRecoveryIssue?'下载任务状态待核实':'正在同步下载任务…'}}</strong><p>{{ollamaRecoveryIssue||'检查服务端是否有未完成的下载，避免重复创建。'}}</p><button v-if="ollamaRecoveryIssue" type="button" class="secondary" :disabled="busy" @click="action('恢复下载任务',recoverOllamaDownload)">重新检查</button></div>
       <div v-if="ollamaPullJob" class="ollama-download-job" role="status"><div class="ollama-job-head"><div><strong>{{ollamaPullJob.model}}</strong><small>{{ollamaPullJob.stage||ollamaPullJob.state}} · {{ollamaPullJob.state==='SUCCEEDED'?'下载完成':ollamaPullJob.state==='FAILED'?'下载失败':ollamaPollIssue?'状态待核实':'正在下载'}}</small></div><b v-if="ollamaPullJob.total">{{ollamaPullPercent}}%</b><span v-else class="state-chip">{{ollamaPullJob.state}}</span></div><progress v-if="ollamaPullJob.total" :value="ollamaPullJob.completed" :max="ollamaPullJob.total" aria-label="本地模型下载进度"></progress><small v-if="ollamaPullJob.total">{{formatModelSize(ollamaPullJob.completed)}} / {{formatModelSize(ollamaPullJob.total)}}</small><p v-if="ollamaPullJob.error" class="error">{{ollamaPullJob.error}}</p><div v-if="ollamaPollIssue" class="info"><p>下载状态暂不可读取，服务端可能仍在下载。{{ollamaPollIssue}}</p><button type="button" class="secondary" :disabled="busy" @click="resumeOllamaPolling">恢复状态查询</button></div></div>
       <div v-if="ollamaRuntime?.models.length" class="ollama-model-list"><div class="ollama-model-list-head"><strong>本地模型库</strong><small>{{ollamaRuntime.models.length}} 个已安装模型</small></div><article v-for="m in ollamaRuntime.models" :key="m.name" class="ollama-model-row"><div><strong>{{m.name}}</strong><small>{{m.family||'模型'}} · {{m.parameterSize||'参数规模未知'}} · {{m.quantizationLevel||'量化信息未知'}} · {{formatModelSize(m.size)}}</small><small>更新于 {{m.modifiedAt?formatDate(m.modifiedAt):'未知'}}</small></div><div class="actions"><span v-if="models.some(x=>x.name===m.name&&x.type==='LOCAL')" class="state-chip state-completed">已接入 ACX</span><button v-else class="secondary" :disabled="busy||!config.enabled" @click="registerOllamaModel(m.name)">接入模型</button><button v-if="models.some(x=>x.name===m.name&&x.type==='LOCAL')" class="secondary" :disabled="busy" @click="unregisterOllamaModel(m.name)">移除注册</button><button class="text-danger" :disabled="busy" @click="deleteOllamaModel(m.name)">删除文件</button></div></article></div>
       <div v-else-if="ollamaRuntime?.available" class="empty">本地尚未下载模型。输入模型标签即可开始下载。</div>

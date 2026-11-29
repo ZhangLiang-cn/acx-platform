@@ -105,7 +105,16 @@ public class OllamaService {
         if(!value.isIntegralNumber()||!value.canConvertToLong()||value.asLong()<0)throw new IllegalArgumentException("Invalid "+field);
         return value.asLong();
     }
-    public PullView startPull(String model) {
+    public record ActivePull(PullView job) {}
+    /** Recover the current process-owned download without creating another. */
+    public synchronized ActivePull activeDownload(){
+        String id=activePull.get();
+        PullJob job=id==null?null:jobs.get(id);
+        PullView view=job==null?null:job.view();
+        return new ActivePull(view!=null&&("QUEUED".equals(view.state())||"PULLING".equals(view.state()))?view:null);
+    }
+
+    public synchronized PullView startPull(String model) {
         String name=validateModelName(model);
         String id=UUID.randomUUID().toString();
         if(!activePull.compareAndSet(null,id))
