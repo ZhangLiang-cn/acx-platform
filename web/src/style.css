@@ -1057,3 +1057,16 @@ pre,code{overflow-wrap:anywhere}
 .mcp-execution pre{white-space:pre-wrap;overflow-wrap:anywhere}
 .mcp-execution textarea:focus-visible,.mcp-run-actions button:focus-visible{outline:2px solid #6289c5;outline-offset:2px}
 @media(max-width:620px){.mcp-run-actions button{flex:1 1 120px}.mcp-run-actions button:first-child{flex-basis:100%}.mcp-run-actions button:last-child{margin-left:0}}
+
+/* Tool audit workspace: restrained metric strip and responsive query controls. */
+.tool-audit-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:18px 0}
+.tool-audit-summary>div{min-width:0;padding:16px 18px;border:1px solid #dce5ef;border-radius:10px;background:#f7f9fc}
+.tool-audit-summary small{display:block;color:#526781;font-size:12px;line-height:1.5}
+.tool-audit-summary strong{display:block;margin-top:7px;color:#243b56;font-size:26px;font-weight:650;font-variant-numeric:tabular-nums}
+.tool-audit-filters{display:grid;grid-template-columns:minmax(0,2fr) minmax(130px,1fr) auto;align-items:end;gap:12px;margin:18px 0 8px}
+.tool-audit-filters label{min-width:0;display:flex;flex-direction:column;gap:6px;color:#526781;font-size:13px}
+.tool-audit-filters input,.tool-audit-filters select{width:100%;min-width:0;box-sizing:border-box;min-height:40px}
+.tool-audit-filters button{min-height:40px}
+.tool-audit-filters :focus-visible{outline:2px solid #6289c5;outline-offset:2px}
+@media(max-width:640px){.tool-audit-filters{grid-template-columns:1fr 1fr}.tool-audit-filters label:first-child{grid-column:1/-1}.tool-audit-summary{gap:6px}.tool-audit-summary>div{padding:12px 9px}.tool-audit-summary strong{font-size:21px}}
+@media(max-width:360px){.tool-audit-filters{grid-template-columns:1fr}.tool-audit-filters label:first-child{grid-column:auto}}
