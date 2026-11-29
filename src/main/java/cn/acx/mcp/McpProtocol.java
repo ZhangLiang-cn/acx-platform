@@ -31,4 +31,26 @@ public final class McpProtocol {
         if(result==null||!VERSION.equals(result.get("protocolVersion"))||!(result.get("capabilities") instanceof Map<?,?>)||!(result.get("serverInfo") instanceof Map<?,?>))
             throw new IllegalArgumentException("MCP 初始化响应或协议版本不兼容");
     }
+
+    public record Tool(String name,String description,Map<?,?> inputSchema){}
+    public record ToolPage(List<Tool> tools,String nextCursor){}
+    public static ToolPage parseTools(Map<?,?> result){
+        if(result==null||!(result.get("tools") instanceof List<?> rows)||rows.size()>256)
+            throw new IllegalArgumentException("MCP 工具目录无效或超过单页限制");
+        var names=new HashSet<String>();
+        var tools=new ArrayList<Tool>();
+        for(Object row:rows){
+            if(!(row instanceof Map<?,?> item)||!(item.get("name") instanceof String name)||name.isBlank()||name.length()>256||!names.add(name)
+                ||!(item.get("inputSchema") instanceof Map<?,?> schema)||!"object".equals(schema.get("type")))
+                throw new IllegalArgumentException("MCP 工具名称或参数定义无效");
+            Object raw=item.get("description");
+            if(raw!=null&&(!(raw instanceof String description)||description.length()>16000))
+                throw new IllegalArgumentException("MCP 工具描述无效");
+            tools.add(new Tool(name,raw==null?"":(String)raw,Collections.unmodifiableMap(new LinkedHashMap<>(schema))));
+        }
+        Object cursor=result.get("nextCursor");
+        if(cursor!=null&&(!(cursor instanceof String value)||value.isBlank()||value.length()>4096))
+            throw new IllegalArgumentException("MCP 分页游标无效");
+        return new ToolPage(List.copyOf(tools),(String)cursor);
+    }
 }
