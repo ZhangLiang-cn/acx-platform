@@ -164,13 +164,13 @@ class ModelGatewayTest {
         assertThrows(IllegalArgumentException.class,()->new ModelGateway("","","","","","",2,8,40,3));
         assertThrows(IllegalArgumentException.class,()->new ModelGateway("","","","","","",2,8,40,0));
         var custom=new ModelGateway("","","","","","",4,8,40,2);
-        assertEquals(new ModelGateway.LocalRuntime(2,0),custom.localRuntime());
+        assertEquals(new ModelGateway.LocalRuntime(2,0,0,0,false),custom.localRuntime());
     }
     @Test void localSlotsAndCountersRecoverAfterProviderFailure(){
         var messages=List.of(ModelGateway.message("user","test"));
         status=503;
         assertThrows(ResponseStatusException.class,()->gateway.generate("local",messages,32));
-        assertEquals(new ModelGateway.LocalRuntime(1,0),gateway.localRuntime());
+        assertEquals(new ModelGateway.LocalRuntime(1,0,0,0,false),gateway.localRuntime());
         assertEquals(new ModelGateway.RuntimeCounters(1,0,0,1),gateway.runtimeCounters());
         status=200;
         assertEquals("391",gateway.generate("local",messages,32).content());
