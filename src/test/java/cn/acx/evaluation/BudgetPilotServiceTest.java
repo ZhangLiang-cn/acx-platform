@@ -6,7 +6,7 @@ import static org.mockito.Mockito.*;
 import cn.acx.cognitive.BudgetPolicyService;
 class BudgetPilotServiceTest {
     private BudgetBatchEvidence.Report report(UUID batch,UUID policy,String model,String fp,boolean ready){
-        return new BudgetBatchEvidence.Report(batch,policy,model,fp,"HOLDOUT",0,"COMPLETED",10,10,10,10,10,0,100.0,80.0,-1.0,true,ready);
+        return new BudgetBatchEvidence.Report(batch,policy,model,fp,"HOLDOUT",0,"COMPLETED",10,10,10,10,10,0,100.0,80.0,-1.0,true,ready,null);
     }
     @Test void requiresTwoDifferentPassingBatchesWithSameScope(){
         UUID p=UUID.randomUUID(),a=UUID.randomUUID(),b=UUID.randomUUID();

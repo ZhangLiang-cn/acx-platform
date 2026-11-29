@@ -17,6 +17,27 @@ class BudgetBatchEvidenceTest {
         assertFalse(sample("HOLDOUT",10,false,true,90).holdoutReady());
         assertFalse(sample("HOLDOUT",10,false,false,99).holdoutReady());
     }
+    @Test void diagnosesFailuresAndUsesExactIntegerSavingsBoundary(){
+        var rejected=sample("HOLDOUT",10,true,true,90);
+        var checks=rejected.diagnostics().checks();
+        assertFalse(checks.stream().filter(c->c.code().equals("KNOWN_USAGE")).findFirst().orElseThrow().passed());
+        assertFalse(checks.stream().filter(c->c.code().equals("NO_REGRESSION")).findFirst().orElseThrow().passed());
+        assertNull(rejected.diagnostics().tokenSavingsPercent());
+        assertEquals(1,rejected.diagnostics().regressions());
+        var rows=new ArrayList<BudgetBatchEvidence.Row>();
+        UUID id=UUID.randomUUID(),policy=UUID.randomUUID();
+        long baseline=9_000_000_000_000_000_000L,candidate=8_550_000_000_000_000_001L;
+        for(int i=0;i<10;i++)rows.add(new BudgetBatchEvidence.Row(id,policy,"m","fp","HOLDOUT",0,"COMPLETED",true,true,true,baseline,candidate,20L,10L));
+        assertFalse(BudgetBatchEvidence.aggregate(rows).holdoutReady(),"One token above exact 95% cap must fail even when double rounds it away");
+        assertTrue(sample("HOLDOUT",10,false,false,95).holdoutReady());
+        assertEquals(5.0,sample("HOLDOUT",10,false,false,95).diagnostics().tokenSavingsPercent());
+    }
+    @Test void pairedTestIsExactAndTwoSided(){
+        assertEquals(1.0,BudgetBatchEvidence.exactPairedP(0,0));
+        assertEquals(1.0,BudgetBatchEvidence.exactPairedP(2,2));
+        assertEquals(0.001953125,BudgetBatchEvidence.exactPairedP(10,0));
+        assertEquals(BudgetBatchEvidence.exactPairedP(1,7),BudgetBatchEvidence.exactPairedP(7,1));
+    }
     @Test void paretoDropsStrictlyDominatedCandidate(){
         var a=sample("DEV",10,false,false,80);
         var b=sample("DEV",10,false,false,90);

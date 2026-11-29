@@ -11,9 +11,11 @@ import org.springframework.web.server.ResponseStatusException;
 public class BudgetBatchEvidence {
     private final JdbcTemplate jdbc;
     public BudgetBatchEvidence(JdbcTemplate jdbc){this.jdbc=jdbc;}
+    public record GateCheck(String code,boolean passed){}
+    public record Diagnostics(int improvements,int regressions,Double tokenSavingsPercent,Double exactPairedP,List<GateCheck> checks){}
     public record Report(UUID batchId,UUID policyId,String modelId,String fingerprint,String split,int offset,String state,
         int planned,int valid,int knownTokens,int baselinePass,int candidatePass,int regressions,
-        Double meanBaselineTokens,Double meanCandidateTokens,Double meanLatencyDelta,boolean complete,boolean holdoutReady){}
+        Double meanBaselineTokens,Double meanCandidateTokens,Double meanLatencyDelta,boolean complete,boolean holdoutReady,Diagnostics diagnostics){}
     record Row(UUID batchId,UUID policyId,String modelId,String fingerprint,String split,int offset,String state,
         boolean valid,boolean baselinePass,boolean candidatePass,Long baselineTokens,Long candidateTokens,Long baselineLatency,Long candidateLatency){}
     private static final String QUERY="""
@@ -55,22 +57,46 @@ public class BudgetBatchEvidence {
     }
     static Report aggregate(List<Row> rows){
         Row first=rows.getFirst();
-        int valid=0,known=0,a=0,b=0,regressions=0,latencies=0;
-        double ta=0,tb=0,lat=0;
+        int valid=0,known=0,a=0,b=0,regressions=0,improvements=0,latencies=0;
+        java.math.BigInteger ta=java.math.BigInteger.ZERO,tb=java.math.BigInteger.ZERO;
+        double lat=0;
         for(var r:rows){
             if(!r.valid())continue;
             valid++;if(r.baselinePass())a++;if(r.candidatePass())b++;
             if(r.baselinePass()&&!r.candidatePass())regressions++;
+            if(!r.baselinePass()&&r.candidatePass())improvements++;
             if(r.baselineTokens()!=null&&r.candidateTokens()!=null&&r.baselineTokens()>=0&&r.candidateTokens()>=0){
-                known++;ta+=r.baselineTokens();tb+=r.candidateTokens();
+                known++;ta=ta.add(java.math.BigInteger.valueOf(r.baselineTokens()));tb=tb.add(java.math.BigInteger.valueOf(r.candidateTokens()));
             }
-            if(r.baselineLatency()!=null&&r.candidateLatency()!=null){latencies++;lat+=(double)r.candidateLatency()-r.baselineLatency();}
+            if(r.baselineLatency()!=null&&r.candidateLatency()!=null&&r.baselineLatency()>=0&&r.candidateLatency()>=0){latencies++;lat+=(double)r.candidateLatency()-r.baselineLatency();}
         }
         boolean complete="COMPLETED".equals(first.state())&&valid==rows.size();
         // Conservative descriptive gate, not statistical significance or global production activation.
-        boolean ready="HOLDOUT".equals(first.split())&&complete&&rows.size()>=10&&known==valid&&regressions==0&&a>0&&b>=a&&ta>0&&tb<=ta*0.95;
+        boolean savings=ta.signum()>0&&tb.multiply(java.math.BigInteger.valueOf(100)).compareTo(ta.multiply(java.math.BigInteger.valueOf(95)))<=0;
+        var checks=List.of(
+            new GateCheck("HOLDOUT", "HOLDOUT".equals(first.split())),
+            new GateCheck("MIN_QUESTIONS",rows.size()==10),
+            new GateCheck("COMPLETE",complete),
+            new GateCheck("KNOWN_USAGE",known==rows.size()),
+            new GateCheck("BASELINE_PASS",a>0),
+            new GateCheck("NO_REGRESSION",regressions==0&&b>=a),
+            new GateCheck("TOKEN_SAVINGS",known==rows.size()&&savings));
+        boolean ready=checks.stream().allMatch(GateCheck::passed);
+        Double percent=known==rows.size()&&ta.signum()>0?new java.math.BigDecimal(ta.subtract(tb)).multiply(java.math.BigDecimal.valueOf(100))
+            .divide(new java.math.BigDecimal(ta),java.math.MathContext.DECIMAL64).doubleValue():null;
+        var diagnostics=new Diagnostics(improvements,regressions,percent,valid==rows.size()&&rows.size()<=10?exactPairedP(improvements,regressions):null,checks);
         return new Report(first.batchId(),first.policyId(),first.modelId(),first.fingerprint(),first.split(),first.offset(),first.state(),
-            rows.size(),valid,known,a,b,regressions,known==0?null:ta/known,known==0?null:tb/known,latencies==0?null:lat/latencies,complete,ready);
+            rows.size(),valid,known,a,b,regressions,known==0?null:ta.doubleValue()/known,known==0?null:tb.doubleValue()/known,latencies==0?null:lat/latencies,complete,ready,diagnostics);
+    }
+    // Two-sided conditional exact McNemar test; descriptive only and not a promotion criterion.
+    static double exactPairedP(int wins,int losses){
+        int n=wins+losses;
+        if(wins<0||losses<0||n>10)throw new IllegalArgumentException("Invalid paired counts");
+        if(n==0)return 1;
+        int tail=Math.min(wins,losses);
+        long sum=1,choose=1;
+        for(int k=1;k<=tail;k++){choose=choose*(n-k+1)/k;sum+=choose;}
+        return Math.min(1,2.0*sum/(1L<<n));
     }
     public record Recommendation(List<Report> candidates,List<Report> pareto,boolean truncated){}
     public Recommendation recommend(UUID dataset,String model,String fingerprint,int offset,int count){

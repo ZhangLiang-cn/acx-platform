@@ -14,7 +14,7 @@ export type EvidenceReviewRequest={decision:'ACCEPT_EVIDENCE'|'REJECT_EVIDENCE',
 export type BudgetDatasetBatchRequest={policyId:string,modelId:string,split:'DEV'|'HOLDOUT',offset:number,count:number}
 export type BudgetDatasetBatchResult={batchId:string,datasetId:string,policyId:string,count:number,maxCallAttempts:number,requestedOutputCap:number}
 
-export type BudgetBatchEvidence={batchId:string,policyId:string,modelId:string,fingerprint:string,split:string,offset:number,state:string,planned:number,valid:number,knownTokens:number,baselinePass:number,candidatePass:number,regressions:number,meanBaselineTokens:number|null,meanCandidateTokens:number|null,meanLatencyDelta:number|null,complete:boolean,holdoutReady:boolean}
+export type BudgetBatchEvidence={batchId:string,policyId:string,modelId:string,fingerprint:string,split:string,offset:number,state:string,planned:number,valid:number,knownTokens:number,baselinePass:number,candidatePass:number,regressions:number,meanBaselineTokens:number|null,meanCandidateTokens:number|null,meanLatencyDelta:number|null,complete:boolean,holdoutReady:boolean,diagnostics:{improvements:number,regressions:number,tokenSavingsPercent:number|null,exactPairedP:number|null,checks:{code:string,passed:boolean}[]}}
 export type BudgetRecommendations={candidates:BudgetBatchEvidence[],pareto:BudgetBatchEvidence[],truncated:boolean}
 export type BudgetSweepRequest={policyIds:string[],modelId:string,offset:number,count:number}
 export type BudgetSweepResult={batches:BudgetDatasetBatchResult[],maxCallAttempts:number,requestedOutputCap:number}
