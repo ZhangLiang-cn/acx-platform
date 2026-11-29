@@ -71,6 +71,8 @@ curl -fsS --max-time 10 "$base/api/v1/budget-policies/pilot?modelId=local" "${au
 curl -fsS --max-time 10 "$base/api/v1/budget-policies/trials?policyId=00000000-0000-0000-0000-000000000000" "${auth[@]}" | jq -e 'type == "array" and length == 0'
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/budget-policies/trials/00000000-0000-0000-0000-000000000000" "${auth[@]}")" == 404 ]]
 # Seed a finished legacy task in the disposable fixture only; no provider call or claimed model output.
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/tasks/queue-summary")" == 401 ]]
+curl -fsS --max-time 10 "$base/api/v1/tasks/queue-summary" "${auth[@]}" | jq -e '.total==0 and .activeNodes==0 and .expiredNodes==0'
 artifact_task=00000000-0000-0000-0000-000000000042
 "${compose[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U acx -d acx <<'SQL'
 INSERT INTO acx_tasks(id,title,goal,model_id,model_name,state,expected,calls,tokens)
@@ -79,6 +81,7 @@ INSERT INTO acx_task_steps(task_id,step_no,instruction,dependencies,state,output
 VALUES ('00000000-0000-0000-0000-000000000042',1,'fixture','','DONE','analysis'),
        ('00000000-0000-0000-0000-000000000042',2,'fixture','1','DONE','CI artifact content');
 SQL
+curl -fsS --max-time 10 "$base/api/v1/tasks/queue-summary" "${auth[@]}" | jq -e '.total==1 and .completed==1 and .activeNodes==0 and .expiredNodes==0'
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/tasks/$artifact_task/artifact/download")" == 401 ]]
 artifact_sha=$(printf 'CI artifact content' | sha256sum | cut -d' ' -f1)
 curl -fsS --max-time 10 "$base/api/v1/tasks/$artifact_task/artifact" "${auth[@]}" -H 'Content-Type: application/json' -d '{}' | jq -e --arg sha "$artifact_sha" '.sha256 == $sha and .bytes == 19'

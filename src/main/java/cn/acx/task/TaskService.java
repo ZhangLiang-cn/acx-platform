@@ -21,7 +21,27 @@ public class TaskService {
     private final java.util.concurrent.Semaphore planners=new java.util.concurrent.Semaphore(1);
     public TaskService(JdbcTemplate jdbc,TransactionTemplate tx,ModelGateway gateway){this.jdbc=jdbc;this.tx=tx;this.gateway=gateway;}
     public List<Map<String,Object>> list(){
-        return jdbc.queryForList("SELECT id,title,model_id,model_name,state,calls,max_calls,tokens,created_at,updated_at FROM acx_tasks ORDER BY created_at DESC LIMIT 100");
+        return jdbc.queryForList("SELECT id,title,model_id,model_name,state,calls,max_calls,tokens,created_at,updated_at FROM acx_tasks ORDER BY created_at DESC,id DESC LIMIT 100");
+    }
+    public record QueueSummary(long total,long draft,long ready,long running,long completed,long failed,long cancelled,long activeNodes,long expiredNodes,String asOf){}
+    public QueueSummary queueSummary(){
+        return jdbc.queryForObject("""
+            WITH tasks AS (
+                SELECT count(*) AS total,
+                    count(*) FILTER (WHERE state='DRAFT') AS draft,
+                    count(*) FILTER (WHERE state='READY') AS ready,
+                    count(*) FILTER (WHERE state='RUNNING') AS running,
+                    count(*) FILTER (WHERE state='COMPLETED') AS completed,
+                    count(*) FILTER (WHERE state='FAILED') AS failed,
+                    count(*) FILTER (WHERE state='CANCELLED') AS cancelled
+                FROM acx_tasks
+            ), nodes AS (
+                SELECT count(*) FILTER (WHERE n.lease_until>now() AND n.lease_id IS NOT NULL AND t.state='RUNNING') AS active_nodes,
+                    count(*) FILTER (WHERE n.lease_until IS NULL OR n.lease_until<=now() OR n.lease_id IS NULL OR t.state<>'RUNNING') AS expired_nodes
+                FROM acx_task_steps n JOIN acx_tasks t ON t.id=n.task_id WHERE n.state='RUNNING'
+            )
+            SELECT tasks.*,nodes.*,now()::text FROM tasks CROSS JOIN nodes
+            """,(rs,n)->new QueueSummary(rs.getLong(1),rs.getLong(2),rs.getLong(3),rs.getLong(4),rs.getLong(5),rs.getLong(6),rs.getLong(7),rs.getLong(8),rs.getLong(9),rs.getString(10)));
     }
     public Map<String,Object> detail(UUID id){
         // Serialize the snapshot with task mutations so state, steps and events agree.
