@@ -25,7 +25,7 @@ class ModelEvaluationEvidenceTest {
     @Test void wilsonLowerPenalizesSmallSamples(){
         assertEquals(0,ModelEvaluationEvidence.wilsonLower(0,20));
         assertTrue(ModelEvaluationEvidence.wilsonLower(20,20)>ModelEvaluationEvidence.wilsonLower(1,1));
-        assertEquals(0.2993,ModelEvaluationEvidence.wilsonLower(6,10),0.001);
+        assertEquals(0.3126737697,ModelEvaluationEvidence.wilsonLower(6,10),1e-9);
         assertThrows(IllegalArgumentException.class,()->ModelEvaluationEvidence.wilsonLower(2,1));
     }
 }
