@@ -108,4 +108,26 @@ class EvaluationBatchDatabaseTest {
             assertThrows(ResponseStatusException.class,()->s.resumeRemaining(id));
         }finally{jdbc.update("DELETE FROM acx_eval_batches WHERE id=?",id);}
     }
+
+    @Test void batchSummarySeparatesProcessedAndPendingItems(){
+        var s=service();var id=create(s);
+        try{
+            s.start(id);var first=s.claim();
+            assertNotNull(first);assertEquals(id,first.batchId());
+            s.finish(first,null,"provider failure");
+            var summary=s.list().stream().filter(b->id.equals(b.get("id"))).findFirst().orElseThrow();
+            assertEquals(2,((Number)summary.get("item_count")).intValue());
+            assertEquals(0,((Number)summary.get("completed_count")).intValue());
+            assertEquals(1,((Number)summary.get("failed_count")).intValue());
+            assertEquals(1,((Number)summary.get("pending_count")).intValue());
+            assertEquals(0,((Number)summary.get("running_count")).intValue());
+            s.resumeRemaining(id);
+            var next=s.claim();assertNotNull(next);assertEquals(id,next.batchId());
+            s.finish(next,null,null);
+            summary=s.list().stream().filter(b->id.equals(b.get("id"))).findFirst().orElseThrow();
+            assertEquals(1,((Number)summary.get("completed_count")).intValue());
+            assertEquals(1,((Number)summary.get("failed_count")).intValue());
+            assertEquals(0,((Number)summary.get("pending_count")).intValue());
+        }finally{jdbc.update("DELETE FROM acx_eval_batches WHERE id=?",id);}
+    }
 }
