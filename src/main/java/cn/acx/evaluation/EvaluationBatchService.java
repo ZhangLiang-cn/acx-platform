@@ -52,7 +52,8 @@ public class EvaluationBatchService {
             """);
     }
     public Map<String,Object> detail(UUID id){
-        var rows=jdbc.queryForList("SELECT * FROM acx_eval_batches WHERE id=?",id);
+        return transactions.execute(status->{
+        var rows=jdbc.queryForList("SELECT * FROM acx_eval_batches WHERE id=? FOR UPDATE",id);
         if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"评测批次不存在");
         var items=jdbc.queryForList("SELECT * FROM acx_eval_batch_items WHERE batch_id=? ORDER BY item_no",id);
         var results=jdbc.queryForList("""
@@ -64,6 +65,7 @@ public class EvaluationBatchService {
         for(var result:results)grouped.computeIfAbsent(result.get("item_no"),k->new java.util.ArrayList<>()).add(result);
         for(var item:items)item.put("results",grouped.getOrDefault(item.get("item_no"),java.util.List.of()));
         return Map.of("batch",rows.getFirst(),"items",items,"recoveries",jdbc.queryForList("SELECT recovery_no,pending_count,failed_count,recovered_at FROM acx_eval_batch_recoveries WHERE batch_id=? ORDER BY recovery_no DESC",id));
+        });
     }
     public void start(UUID id){
         if(jdbc.update("UPDATE acx_eval_batches SET state='READY',updated_at=now() WHERE id=? AND state IN ('DRAFT','PAUSED') AND EXISTS (SELECT 1 FROM acx_eval_batch_items WHERE batch_id=? AND state='PENDING')",id,id)==0)
@@ -134,7 +136,7 @@ public class EvaluationBatchService {
             var i=jdbc.queryForList("SELECT * FROM acx_eval_batch_items WHERE batch_id=? AND state='PENDING' ORDER BY item_no LIMIT 1",id).getFirst();
             int no=((Number)i.get("item_no")).intValue();
             jdbc.update("UPDATE acx_eval_batches SET state='RUNNING',updated_at=now() WHERE id=?",id);
-            jdbc.update("UPDATE acx_eval_batch_items SET state='RUNNING',lease_until=now()+interval '10 minutes' WHERE batch_id=? AND item_no=?",id,no);
+            jdbc.update("UPDATE acx_eval_batch_items SET state='RUNNING',lease_until=now()+interval '35 minutes' WHERE batch_id=? AND item_no=?",id,no);
             return new Claim(id,no,(String)b.get("model_id"),(String)b.get("model_name"),((Number)b.get("max_output_tokens")).intValue(),(String)i.get("question"),(String)i.get("expected"));
         });
     }
