@@ -48,21 +48,41 @@ public class OllamaService {
         try {
             JsonNode tags=get("/api/tags",Duration.ofSeconds(5));
             String version=null;
-            try { version=get("/api/version",Duration.ofSeconds(3)).path("version").asText(null); } catch(Exception ignored) {}
-            var models=new ArrayList<InstalledModel>();
-            JsonNode list=tags.path("models");
-            if(list.isArray())for(JsonNode item:list){
-                JsonNode details=item.path("details");
-                String name=item.path("name").asText("");
-                if(!name.isBlank())models.add(new InstalledModel(name,Math.max(0,item.path("size").asLong(0)),
-                    item.path("modified_at").asText(null),details.path("family").asText(null),
-                    details.path("parameter_size").asText(null),details.path("quantization_level").asText(null)));
-            }
-            models.sort(Comparator.comparing(InstalledModel::name));
-            return new RuntimeStatus(true,version,List.copyOf(models),null);
+            try { version=get("/api/version",Duration.ofSeconds(3)).path("version").asText(null); } catch(InterruptedException e){throw e;} catch(Exception ignored) {}
+            return new RuntimeStatus(true,version,parseInstalledModels(tags),null);
+        } catch(InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return new RuntimeStatus(false,null,List.of(),"本地模型列表查询已中断。");
         } catch(Exception e) {
-            return new RuntimeStatus(false,null,List.of(),"内置 Ollama 服务暂不可用。请检查容器状态与本机资源。");
+            return new RuntimeStatus(false,null,List.of(),"内置 Ollama 服务不可用或模型列表响应异常，请检查容器状态。");
         }
+    }
+
+    static List<InstalledModel> parseInstalledModels(JsonNode root){
+        JsonNode list=root.path("models");
+        if(!list.isArray()||list.size()>2048)throw new IllegalArgumentException("Invalid installed model list");
+        var models=new ArrayList<InstalledModel>();
+        var names=new HashSet<String>();
+        for(JsonNode item:list){
+            var field=item.path("name");
+            if(!field.isString())throw new IllegalArgumentException("Invalid model name");
+            String name=field.asText();
+            if(!name.equals(validateModelName(name))||!names.add(name))throw new IllegalArgumentException("Invalid or duplicate model name");
+            long size=nonnegative(item,"size",true);
+            if(size>9007199254740991L)throw new IllegalArgumentException("Model size exceeds safe JSON range");
+            JsonNode details=item.path("details");
+            String modified=optionalText(item,"modified_at",80);
+            if(modified!=null)java.time.OffsetDateTime.parse(modified);
+            models.add(new InstalledModel(name,size,modified,optionalText(details,"family",120),optionalText(details,"parameter_size",120),optionalText(details,"quantization_level",120)));
+        }
+        models.sort(Comparator.comparing(InstalledModel::name));
+        return List.copyOf(models);
+    }
+    private static String optionalText(JsonNode root,String field,int max){
+        var value=root.path(field);
+        if(value.isMissingNode()||value.isNull())return null;
+        if(!value.isString()||value.asText().length()>max)throw new IllegalArgumentException("Invalid "+field);
+        return value.asText();
     }
 
     /** Read the local runtime's actual loaded models; no inference or lifecycle mutation. */

@@ -25,6 +25,17 @@ class OllamaServiceTest {
         try{assertNull(service.activeDownload().job());}
         finally{service.close();}
     }
+    @Test void installedListRejectsMissingAndMalformedCapacity(){
+        assertTrue(OllamaService.parseInstalledModels(json.readTree("{\"models\":[]}")).isEmpty());
+        var models=OllamaService.parseInstalledModels(json.readTree("""
+            {"models":[{"name":"z:latest","size":0},{"name":"a:4b","size":4294967296,"details":{"family":"qwen"}}]}
+            """));
+        assertEquals("a:4b",models.getFirst().name());
+        assertEquals(4294967296L,models.getFirst().size());
+        assertEquals(0L,models.getLast().size());
+        for(String raw:java.util.List.of("{}","{\"models\":[{\"name\":\"m\"}]}","{\"models\":[{\"name\":\"m\",\"size\":-1}]}","{\"models\":[{\"name\":\"m\",\"size\":\"3\"}]}","{\"models\":[{\"name\":\"m\",\"size\":9007199254740992}]}","{\"models\":[{\"name\":\"m\",\"size\":1},{\"name\":\"m\",\"size\":2}]}"))
+            assertThrows(IllegalArgumentException.class,()->OllamaService.parseInstalledModels(json.readTree(raw)));
+    }
     @Test void acceptsNormalOllamaTags() {
         assertEquals("qwen3:4b",OllamaService.validateModelName(" qwen3:4b "));
         assertEquals("deepseek-r1:8b",OllamaService.validateModelName("deepseek-r1:8b"));

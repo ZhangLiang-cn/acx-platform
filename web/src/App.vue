@@ -45,6 +45,7 @@ import {parseDataset,isBatchQueueStale} from './batch-dataset.mjs'
 import {parseSkillMarkdown,exportSkillMarkdown} from './skill-markdown.mjs'
 import {ref,computed,onUnmounted,watch} from 'vue'
 import {createPollGate, isActivePull} from './ollama-poll.mjs'
+import {filterInstalledModels,validInstalledRuntime} from './ollama-library.mjs'
 type TaskRow={id:string,title:string,model_id:string,model_name:string,state:string,calls:number,max_calls:number,tokens:number|null,created_at:string,updated_at:string,goal?:string,expected?:string}
 type TaskStep={step_no:number,instruction:string,dependencies:string,state:string,attempt:number,output?:string,error?:string,tokens?:number,latency_ms?:number}
 type TaskDetail={structurallyInvalid?:boolean,task:TaskRow,steps:TaskStep[],events:{event_id:number,event_type:string,detail:string,created_at:string}[]}
@@ -225,6 +226,12 @@ type OllamaInstalledModel={name:string,size:number,modifiedAt:string,family?:str
 type OllamaRuntime={available:boolean,version:string|null,models:OllamaInstalledModel[],message?:string}
 type OllamaPull={id:string,model:string,state:'QUEUED'|'PULLING'|'SUCCEEDED'|'FAILED',stage:string,completed:number,total:number,error?:string,updatedAt:string}
 const ollamaRuntime=ref<OllamaRuntime|null>(null)
+const ollamaLibraryQuery=ref(''),ollamaLibrarySort=ref('NAME'),ollamaLibraryPage=ref(0)
+const ollamaLibraryRows=computed(()=>filterInstalledModels(ollamaRuntime.value?.models??[],ollamaLibraryQuery.value,ollamaLibrarySort.value))
+const ollamaLibraryPageCount=computed(()=>Math.max(1,Math.ceil(ollamaLibraryRows.value.length/12)))
+const ollamaLibraryVisible=computed(()=>ollamaLibraryRows.value.slice(ollamaLibraryPage.value*12,(ollamaLibraryPage.value+1)*12))
+watch([ollamaLibraryQuery,ollamaLibrarySort],()=>ollamaLibraryPage.value=0)
+watch(ollamaLibraryPageCount,n=>{ollamaLibraryPage.value=Math.min(ollamaLibraryPage.value,n-1)})
 const ollamaPullName=ref('qwen3:4b')
 const ollamaPullJob=ref<OllamaPull|null>(null)
 const ollamaReadIssue=ref('')
@@ -235,9 +242,9 @@ const ollamaPollGate=createPollGate()
 let ollamaSessionGeneration=0
 const ollamaPollIssue=ref('')
 const ollamaPullPercent=computed(()=>{const j=ollamaPullJob.value;return j&&j.total>0?Math.min(100,Math.round(j.completed/j.total*100)):0})
-function formatModelSize(bytes:number){if(!Number.isFinite(bytes)||bytes<0)return '未知';if(bytes<1024**3)return (bytes/1024**2).toFixed(0)+' MB';return (bytes/1024**3).toFixed(2)+' GB'}
+function formatModelSize(bytes:number){if(!Number.isSafeInteger(bytes)||bytes<0)return '未知';if(bytes<1024**2)return bytes.toLocaleString()+' B';if(bytes<1024**3)return (bytes/1024**2).toFixed(1)+' MiB';return (bytes/1024**3).toFixed(2)+' GiB'}
 function stopOllamaPolling(){ollamaPollGate.invalidate();if(ollamaPollTimer!==undefined){window.clearInterval(ollamaPollTimer);ollamaPollTimer=undefined}}
-function resetOllamaSession(){ollamaSessionGeneration++;ollamaRecoveryGeneration++;ollamaRecoveryChecked.value=false;ollamaRecoveryIssue.value='';stopOllamaPolling();ollamaPullJob.value=null;ollamaRuntime.value=null;ollamaReadIssue.value='';ollamaPollIssue.value='';ollamaPullName.value='qwen3:4b'}
+function resetOllamaSession(){ollamaSessionGeneration++;ollamaRecoveryGeneration++;ollamaRecoveryChecked.value=false;ollamaRecoveryIssue.value='';stopOllamaPolling();ollamaPullJob.value=null;ollamaRuntime.value=null;ollamaLibraryQuery.value='';ollamaLibrarySort.value='NAME';ollamaLibraryPage.value=0;ollamaReadIssue.value='';ollamaPollIssue.value='';ollamaPullName.value='qwen3:4b'}
 function readOllamaResidency(){return api<OllamaResidency>('/api/v1/ollama/residency')}
 function releaseOllamaResidency(model:string){return api<ReleaseResult>('/api/v1/ollama/residency/release',{model,confirmed:true})}
 async function recoverOllamaDownload(){
@@ -255,7 +262,7 @@ async function recoverOllamaDownload(){
 }
 async function loadOllamaRuntime(){
  const session=ollamaSessionGeneration
- try{const data=await api<OllamaRuntime>('/api/v1/ollama');if(session!==ollamaSessionGeneration)return;ollamaRuntime.value=data;ollamaReadIssue.value=''}
+ try{const data=await api<OllamaRuntime>('/api/v1/ollama');if(session!==ollamaSessionGeneration)return;if(!validInstalledRuntime(data))throw Error('本地模型列表响应异常');ollamaRuntime.value=data;ollamaReadIssue.value=''}
  catch(e){if(session!==ollamaSessionGeneration)return;ollamaRuntime.value={available:false,version:null,models:[],message:'本地模型引擎状态读取失败'};ollamaReadIssue.value=e instanceof Error?e.message:'读取失败'}
  if(session===ollamaSessionGeneration)await recoverOllamaDownload()
 }
@@ -1220,12 +1227,12 @@ function traceOperation(op:string){return ({CHAT:'普通对话',CHAT_STREAM:'流
    <template v-if="tab==='models'">
     <section class="panel ollama-manager">
       <div class="section-head"><div><div class="eyebrow">LOCAL INFERENCE RUNTIME</div><h2>内置本地模型引擎</h2><p>Ollama 已随 ACX 一起部署；模型文件保存在独立持久化数据卷中，不需要另行安装运行时。</p></div><div class="actions"><span class="state-chip" :class="ollamaRuntime?ollamaRuntime.available?'state-completed':'state-failed':''">{{!ollamaRuntime?'尚未检测':ollamaRuntime.available?'引擎可用':'引擎不可用'}}</span><button type="button" class="secondary" :disabled="busy" @click="action('刷新本地模型',loadOllamaRuntime)">刷新</button></div></div>
-      <div class="ollama-runtime-meta"><div><small>运行时</small><strong>Ollama</strong></div><div><small>版本</small><strong>{{ollamaRuntime?.version||'—'}}</strong></div><div><small>已下载模型</small><strong>{{ollamaRuntime?.models.length??'—'}}</strong></div><div><small>部署方式</small><strong>容器内运行 · CPU 默认</strong></div></div>
+      <div class="ollama-runtime-meta"><div><small>运行时</small><strong>Ollama</strong></div><div><small>版本</small><strong>{{ollamaRuntime?.version||'—'}}</strong></div><div><small>已下载模型</small><strong>{{ollamaRuntime?.available?ollamaRuntime.models.length:'—'}}</strong></div><div><small>部署方式</small><strong>容器内运行 · 设备待实测</strong></div></div>
       <p v-if="!ollamaRuntime?.available" class="info" role="status">{{ollamaRuntime?.message||'正在检查本地模型引擎。'}} {{ollamaReadIssue}}</p>
       <form v-else class="ollama-pull-form" @submit.prevent="startOllamaPull"><label>模型名称 / 标签<input v-model="ollamaPullName" list="ollama-model-suggestions" maxlength="120" :disabled="busy" placeholder="例如 qwen3:4b、deepseek-r1:8b" required><datalist id="ollama-model-suggestions"><option value="qwen3:4b"/><option value="qwen3:8b"/><option value="qwen2.5:7b"/><option value="deepseek-r1:8b"/><option value="llama3.2:3b"/></datalist></label><button class="primary" :disabled="busy||!ollamaRecoveryChecked||!ollamaPullName.trim()||ollamaPullJob?.state==='QUEUED'||ollamaPullJob?.state==='PULLING'">下载模型</button></form>
       <div v-if="ollamaRuntime?.available&&!ollamaRecoveryChecked" class="info" role="status"><strong>{{ollamaRecoveryIssue?'下载任务状态待核实':'正在同步下载任务…'}}</strong><p>{{ollamaRecoveryIssue||'检查服务端是否有未完成的下载，避免重复创建。'}}</p><button v-if="ollamaRecoveryIssue" type="button" class="secondary" :disabled="busy" @click="action('恢复下载任务',recoverOllamaDownload)">重新检查</button></div>
       <div v-if="ollamaPullJob" class="ollama-download-job" role="status"><div class="ollama-job-head"><div><strong>{{ollamaPullJob.model}}</strong><small>{{ollamaPullJob.stage||ollamaPullJob.state}} · {{ollamaPullJob.state==='SUCCEEDED'?'下载完成':ollamaPullJob.state==='FAILED'?'下载失败':ollamaPollIssue?'状态待核实':'正在下载'}}</small></div><b v-if="ollamaPullJob.total">{{ollamaPullPercent}}%</b><span v-else class="state-chip">{{ollamaPullJob.state}}</span></div><progress v-if="ollamaPullJob.total" :value="ollamaPullJob.completed" :max="ollamaPullJob.total" aria-label="本地模型下载进度"></progress><small v-if="ollamaPullJob.total">{{formatModelSize(ollamaPullJob.completed)}} / {{formatModelSize(ollamaPullJob.total)}}</small><p v-if="ollamaPullJob.error" class="error">{{ollamaPullJob.error}}</p><div v-if="ollamaPollIssue" class="info"><p>下载状态暂不可读取，服务端可能仍在下载。{{ollamaPollIssue}}</p><button type="button" class="secondary" :disabled="busy" @click="resumeOllamaPolling">恢复状态查询</button></div></div>
-      <div v-if="ollamaRuntime?.models.length" class="ollama-model-list"><div class="ollama-model-list-head"><strong>本地模型库</strong><small>{{ollamaRuntime.models.length}} 个已安装模型</small></div><article v-for="m in ollamaRuntime.models" :key="m.name" class="ollama-model-row"><div><strong>{{m.name}}</strong><small>{{m.family||'模型'}} · {{m.parameterSize||'参数规模未知'}} · {{m.quantizationLevel||'量化信息未知'}} · {{formatModelSize(m.size)}}</small><small>更新于 {{m.modifiedAt?formatDate(m.modifiedAt):'未知'}}</small></div><div class="actions"><span v-if="models.some(x=>x.name===m.name&&x.type==='LOCAL')" class="state-chip state-completed">已接入 ACX</span><button v-else class="secondary" :disabled="busy||!config.enabled" @click="registerOllamaModel(m.name)">接入模型</button><button v-if="models.some(x=>x.name===m.name&&x.type==='LOCAL')" class="secondary" :disabled="busy" @click="unregisterOllamaModel(m.name)">移除注册</button><button class="text-danger" :disabled="busy" @click="deleteOllamaModel(m.name)">删除文件</button></div></article></div>
+      <div v-if="ollamaRuntime?.available&&ollamaRuntime.models.length" class="ollama-model-list"><div class="ollama-model-list-head"><strong>本地模型库</strong><small>匹配 {{ollamaLibraryRows.length}} / {{ollamaRuntime.models.length}} 个</small></div><div class="ollama-library-toolbar"><label>搜索模型<input v-model="ollamaLibraryQuery" maxlength="120" placeholder="名称、模型系列或量化类型"></label><label>排序方式<select v-model="ollamaLibrarySort"><option value="NAME">名称顺序</option><option value="SIZE_DESC">容量从大到小</option><option value="SIZE_ASC">容量从小到大</option></select></label><button type="button" class="secondary" @click="ollamaLibraryQuery='';ollamaLibrarySort='NAME';ollamaLibraryPage=0">重置</button></div><p v-if="!ollamaLibraryRows.length" class="empty">未找到匹配模型，请调整搜索条件。</p><article v-for="m in ollamaLibraryVisible" :key="m.name" class="ollama-model-row"><div><strong>{{m.name}}</strong><small>{{m.family||'模型'}} · {{m.parameterSize||'参数规模未知'}} · {{m.quantizationLevel||'量化信息未知'}} · {{formatModelSize(m.size)}}</small><small>更新于 {{m.modifiedAt?formatDate(m.modifiedAt):'未知'}}</small></div><div class="actions"><span v-if="models.some(x=>x.name===m.name&&x.type==='LOCAL')" class="state-chip state-completed">已接入 ACX</span><button v-else class="secondary" :disabled="busy||!config.enabled" @click="registerOllamaModel(m.name)">接入模型</button><button v-if="models.some(x=>x.name===m.name&&x.type==='LOCAL')" class="secondary" :disabled="busy" @click="unregisterOllamaModel(m.name)">移除注册</button><button class="text-danger" :disabled="busy" @click="deleteOllamaModel(m.name)">删除文件</button></div></article><div v-if="ollamaLibraryPageCount>1" class="ollama-library-pager"><button type="button" class="secondary" :disabled="ollamaLibraryPage===0" @click="ollamaLibraryPage--">上一页</button><small>{{ollamaLibraryPage+1}} / {{ollamaLibraryPageCount}} 页</small><button type="button" class="secondary" :disabled="ollamaLibraryPage+1>=ollamaLibraryPageCount" @click="ollamaLibraryPage++">下一页</button></div></div>
       <div v-else-if="ollamaRuntime?.available" class="empty">本地尚未下载模型。输入模型标签即可开始下载。</div>
       <p class="gateway-note">本地模型下载需要网络与磁盘空间。默认使用 CPU；是否启用 GPU 取决于宿主机驱动和 Docker GPU 配置。删除模型前需先从 ACX 注册表移除。模型文件与 PostgreSQL 数据分别持久化。</p>
     </section>
