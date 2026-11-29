@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import {ref,computed,onUnmounted,watch} from 'vue'
 import DatasetRepeatPanel from './DatasetRepeatPanel.vue'
-import type {DatasetItem,DatasetSummary,DatasetBatchRequest,DatasetBatchResult,DatasetGroup,DatasetRepeatReport,EvidenceGate,EvidenceReview,EvidenceReviewRequest} from '../evaluation-dataset'
-const props=defineProps<{models:{id:string,name:string}[],busy:boolean,list:()=>Promise<DatasetSummary[]>,create:(input:{title:string,items:DatasetItem[]})=>Promise<DatasetSummary>,makeBatches:(id:string,input:DatasetBatchRequest)=>Promise<DatasetBatchResult>,remove:(id:string)=>Promise<unknown>,groups:(id:string)=>Promise<DatasetGroup[]>,report:(id:string,groupId:string)=>Promise<DatasetRepeatReport>,gate:(id:string,groupId:string)=>Promise<EvidenceGate>,reviewHistory:(id:string,groupId:string)=>Promise<EvidenceReview[]>,review:(id:string,groupId:string,input:EvidenceReviewRequest)=>Promise<EvidenceReview>}>()
+import type {BudgetPolicy} from '../budget-policy'
+import type {DatasetItem,DatasetSummary,DatasetBatchRequest,DatasetBatchResult,DatasetGroup,DatasetRepeatReport,EvidenceGate,EvidenceReview,EvidenceReviewRequest,BudgetDatasetBatchRequest,BudgetDatasetBatchResult} from '../evaluation-dataset'
+const props=defineProps<{models:{id:string,name:string}[],busy:boolean,list:()=>Promise<DatasetSummary[]>,create:(input:{title:string,items:DatasetItem[]})=>Promise<DatasetSummary>,makeBatches:(id:string,input:DatasetBatchRequest)=>Promise<DatasetBatchResult>,remove:(id:string)=>Promise<unknown>,budgetPolicies:()=>Promise<BudgetPolicy[]>,budgetBatch:(id:string,input:BudgetDatasetBatchRequest)=>Promise<BudgetDatasetBatchResult>,groups:(id:string)=>Promise<DatasetGroup[]>,report:(id:string,groupId:string)=>Promise<DatasetRepeatReport>,gate:(id:string,groupId:string)=>Promise<EvidenceGate>,reviewHistory:(id:string,groupId:string)=>Promise<EvidenceReview[]>,review:(id:string,groupId:string,input:EvidenceReviewRequest)=>Promise<EvidenceReview>}>()
 const emit=defineEmits<{batches:[]}>()
 const title=ref(''),source=ref(''),rows=ref<DatasetSummary[]|null>(null),selected=ref(''),model=ref(''),partition=ref<'DEV'|'HOLDOUT'>('HOLDOUT'),offset=ref(0),count=ref(1),repeats=ref(1),budget=ref(128),working=ref(false),error=ref(''),result=ref<DatasetBatchResult|null>(null)
-watch([selected,model,partition,offset,count,repeats,budget],()=>{result.value=null})
+const policies=ref<BudgetPolicy[]|null>(null),policyId=ref(''),budgetResult=ref<BudgetDatasetBatchResult|null>(null)
+watch([selected,model,partition,offset,count,repeats,budget,policyId],()=>{result.value=null;budgetResult.value=null})
 let generation=0
 onUnmounted(()=>generation++)
 const dataset=computed(()=>rows.value?.find(r=>r.id===selected.value))
@@ -33,6 +35,11 @@ function generate(){
  if(!valid.value||!window.confirm('创建重复实验草稿？本操作不会调用模型，启动批次后才可能产生费用。'))return
  return work(async ticket=>{const data=await props.makeBatches(selected.value,{modelId:model.value,maxOutputTokens:budget.value,split:partition.value,offset:offset.value,count:count.value,repeats:repeats.value});if(ticket===generation){result.value=data;emit('batches')}})
 }
+function loadPolicies(){return work(async ticket=>{const data=await props.budgetPolicies();if(ticket===generation){policies.value=data;if(!data.some(p=>p.id===policyId.value))policyId.value=''}})}
+function generateBudget(){
+ if(!valid.value||!policies.value?.some(p=>p.id===policyId.value)||!window.confirm('创建预算专项批次草稿？启动后每题最多两次可能计费的模型调用。'))return
+ return work(async ticket=>{const saved=await props.budgetBatch(selected.value,{policyId:policyId.value,modelId:model.value,split:partition.value,offset:offset.value,count:count.value});if(ticket===generation){budgetResult.value=saved;emit('batches')}})
+}
 function remove(){
  if(!dataset.value||!window.confirm('永久删除未关联实验的测试集？'))return
  return work(async ticket=>{const id=selected.value;await props.remove(id);if(ticket===generation){rows.value=rows.value?.filter(r=>r.id!==id)??[];selected.value='';result.value=null}})
@@ -56,6 +63,13 @@ function remove(){
  <p>所选分区 {{available}} 题 · 最多 {{count*repeats*6}} 次模型调用 · 请求输出上限 {{count*repeats*6*budget}} Token（不含输入）。</p>
  <button type="button" class="primary" :disabled="busy||working||!valid" @click="generate">生成重复实验草稿</button>
  <div v-if="result" class="info"><strong>已创建 {{result.batchIds.length}} 个草稿</strong><p>实验组 {{result.groupId}}</p><p>请在评测批次中分别启动。来源指纹与分区已保存。</p><small v-for="id in result.batchIds" :key="id" class="batch-id">{{id}}</small></div>
+ <details><summary>预算策略专项批次</summary><p>复用上方模型、分区与题目范围。每题最多两次调用，不启用候选策略。常规实验的固定预算和重复次数不适用于此处。</p>
+ <button type="button" class="secondary" :disabled="busy||working" @click="loadPolicies">读取候选预算版本</button>
+ <label v-if="policies!==null">候选策略<select v-model="policyId" :disabled="busy||working"><option value="">请选择</option><option v-for="p in policies" :key="p.id" :value="p.id">{{p.title}} · {{p.low}} / {{p.medium}} / {{p.high}}</option></select></label>
+ <p v-if="policies?.length===0">请先创建实验预算版本。</p>
+ <button type="button" class="primary" :disabled="busy||working||!valid||!policyId" @click="generateBudget">生成专项批次草稿（最多 {{count*2}} 次调用）</button>
+ <div v-if="budgetResult" class="info"><strong>专项草稿已创建</strong><p>{{budgetResult.count}} 题 · 最多 {{budgetResult.maxCallAttempts}} 次调用 · 请求输出上限 {{budgetResult.requestedOutputCap}} Token（不含输入）。请在服务端批次列表启动。</p><small class="batch-id">{{budgetResult.batchId}}</small></div>
+ </details>
  <DatasetRepeatPanel :key="dataset.id" :dataset-id="dataset.id" :busy="busy||working" :list="groups" :read="report" :gate="gate" :review-history="reviewHistory" :review="review"/>
  </template></template>
 </section>

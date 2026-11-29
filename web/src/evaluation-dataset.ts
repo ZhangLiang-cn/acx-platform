@@ -10,3 +10,6 @@ export type DatasetRepeatReport={groupId:string,datasetFingerprint:string,repeat
 export type EvidenceGate={policy:string,eligible:boolean,checks:{code:string,passed:boolean}[],evidence:DatasetRepeatReport}
 export type EvidenceReview={id:string,createdAt:string,decision:string,note:string,snapshot:EvidenceGate}
 export type EvidenceReviewRequest={decision:'ACCEPT_EVIDENCE'|'REJECT_EVIDENCE',note:string}
+
+export type BudgetDatasetBatchRequest={policyId:string,modelId:string,split:'DEV'|'HOLDOUT',offset:number,count:number}
+export type BudgetDatasetBatchResult={batchId:string,datasetId:string,policyId:string,count:number,maxCallAttempts:number,requestedOutputCap:number}
