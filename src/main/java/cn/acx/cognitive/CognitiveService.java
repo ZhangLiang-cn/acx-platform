@@ -68,6 +68,9 @@ public class CognitiveService {
     static boolean validOutput(String output,String finishReason,List<Reference> refs){
         return visibleOutput(output)&&"stop".equals(finishReason)&&auditCitations(output,refs).unknown().isEmpty();
     }
+    static boolean preservesEvidence(String initial,String revised,List<Reference> refs){
+        return auditCitations(initial,refs).recognized().isEmpty()||!auditCitations(revised,refs).recognized().isEmpty();
+    }
     static Long combineUsage(Long a,Long b){
         if(a==null||b==null||a<0||b<0)return null;
         try{return Math.addExact(a,b);}catch(ArithmeticException e){return null;}
@@ -238,13 +241,13 @@ public class CognitiveService {
                     tokens=combineUsage(tokens,next.tokens());
                     promptTokens=combineUsage(promptTokens,next.promptTokens());
                     completionTokens=combineUsage(completionTokens,next.completionTokens());
-                    if(validOutput(next.content(),next.finishReason(),refs)){
+                    if(validOutput(next.content(),next.finishReason(),refs)&&preservesEvidence(output,next.content(),refs)){
                         output=next.content();finishReason=next.finishReason();selectedModel=upgradeId;
                         escalationStatus="COMPLETED";
                         stages.add("已升级至 "+upgrade.get().modelName()+"，通过基本输出与引用标签检查");
                     }else{
                         escalationStatus="REJECTED";
-                        stages.add(firstCallFailed?"升级结果未通过基本检查，无可用回答":"升级结果未通过基本检查，保留初稿");
+                        stages.add(firstCallFailed?"升级结果未通过基本检查，无可用回答":"升级结果未通过输出或引用保留检查，保留初稿");
                     }
                 }catch(org.springframework.web.server.ResponseStatusException e){
                     attempts.add(new Attempt(upgradeId,null,null,null,"ERROR"));
@@ -288,7 +291,7 @@ public class CognitiveService {
                 }else if(!auditCitations(revised.content(),refs).unknown().isEmpty()){
                     reviewStatus="FAILED";
                     stages.add("审查稿仍包含未知引用，未通过标签校验，保留初始回答");
-                }else if(!initialAudit.recognized().isEmpty()&&auditCitations(revised.content(),refs).recognized().isEmpty()){
+                }else if(!preservesEvidence(output,revised.content(),refs)){
                     reviewStatus="FAILED";
                     stages.add("审查稿移除了全部有效来源标签，保留初稿供人工核对（不代表初稿事实正确）");
                 }else{
