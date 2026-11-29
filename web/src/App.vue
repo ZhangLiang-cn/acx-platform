@@ -358,7 +358,7 @@ async function refresh(){
 }
 function connect(){return action('连接平台',async()=>{await refresh();connected.value=true;tab.value='overview'})}
 function refreshConsole(){const current=tab.value;return action('刷新当前页面',async()=>{if(current==='tasks')await loadTasks();else if(current==='context'){clearContextSearch();await loadContext();const id=contextDetail.value?.id;if(id)contextDetail.value=contextItems.value.some(i=>i.id===id)?await api<ContextDetail>('/api/v1/context/'+encodeURIComponent(id)):null;}else if(current==='lab'){await refresh();await loadSavedBatches()}else if(current==='history')history.value=await api<Record<string,any>[]>('/api/v1/evaluations/history');else await refresh();lastManualRefresh.value={...lastManualRefresh.value,[current]:new Date().toLocaleTimeString('zh-CN',{hour12:false})};notice.value=refreshIssue.value?'刷新结束，部分模块仍不可用。':'当前页面已刷新。'})}
-function navigate(id:string){if(busy.value||!connected.value)return;if(tab.value==='context'&&id!=='context')cancelContextRead();tab.value=id;if(id!=='models')routeReturnModel.value=null;if(id==='traces')void refreshTraces();if(id==='tools')void action('读取工具中心',refreshToolWorkspace);navSearch.value='';window.scrollTo({top:0,behavior:'instant'});if(connected.value&&id==='lab')void action('读取服务端批次',loadSavedBatches);if(connected.value&&id==='tasks')void action('加载任务中心',loadTasks);if(connected.value&&id==='context')void action('加载知识与记忆',loadContext);if(connected.value&&id==='history')void action('读取实验历史',async()=>{history.value=await api<Record<string,any>[]>('/api/v1/evaluations/history')})}
+function navigate(id:string){if(busy.value||!connected.value)return;if(tab.value==='context'&&id!=='context')cancelContextRead();tab.value=id;if(id!=='models'){restoreRouteModelFilters();routeReturnModel.value=null}if(id==='traces')void refreshTraces();if(id==='tools')void action('读取工具中心',refreshToolWorkspace);navSearch.value='';window.scrollTo({top:0,behavior:'instant'});if(connected.value&&id==='lab')void action('读取服务端批次',loadSavedBatches);if(connected.value&&id==='tasks')void action('加载任务中心',loadTasks);if(connected.value&&id==='context')void action('加载知识与记忆',loadContext);if(connected.value&&id==='history')void action('读取实验历史',async()=>{history.value=await api<Record<string,any>[]>('/api/v1/evaluations/history')})}
 const modelProbeProgress=ref('')
 const probeBatch=ref<{total:number,done:number,ok:number,failed:number,stopped:boolean,running:boolean}|null>(null)
 const stopModelProbe=ref(false)
@@ -420,6 +420,8 @@ const pricingDraft=ref<{currency:string,inputRate:string|number,outputRate:strin
 const configuredPriceCount=computed(()=>models.value.filter(m=>!!costRates.value[m.id]).length)
 const validPricingDraft=computed(()=>{const p=pricingDraft.value;return ['CNY','USD'].includes(p.currency)&&[p.inputRate,p.outputRate].every(v=>String(v).trim()!==''&&Number.isFinite(Number(v))&&Number(v)>=0&&Number(v)<=1000000)})
 const routeReturnModel=ref<string|null>(null)
+const routeModelFilters=ref<{kind:string,health:string,query:string}|null>(null)
+function restoreRouteModelFilters(){const saved=routeModelFilters.value;if(!saved)return;modelKind.value=saved.kind;modelHealthFilter.value=saved.health;modelFilter.value=saved.query;routeModelFilters.value=null}
 const routeReturnDecision=computed(()=>routeEligibility.value.decisions.find(d=>d.modelId===routeReturnModel.value))
 function routeDecisionLabel(d:{modelId:string,eligible:boolean,reason:string|null,priceIssue?:string}|undefined){
  if(!d)return '当前无有效预检记录'
@@ -434,7 +436,7 @@ const routeReturnStatus=computed(()=>routeDecisionLabel(routeReturnDecision.valu
 function returnToRoute(){
  if(busy.value||!connected.value)return
  if((pricingModel.value||capabilityModel.value)&&!window.confirm('当前编辑窗口仍有未提交的配置，返回将关闭编辑窗口。确认返回？'))return
- pricingModel.value=null;capabilityModel.value=null;routeReturnModel.value=null
+ pricingModel.value=null;capabilityModel.value=null;restoreRouteModelFilters();routeReturnModel.value=null
  navigate('chat')
 }
 function openRouteConfiguration(id:string,kind:'price'|'capability'|'health'){
@@ -442,6 +444,7 @@ function openRouteConfiguration(id:string,kind:'price'|'capability'|'health'){
  const m=models.value.find(item=>item.id===id)
  if(!m){notice.value='模型已不存在，请刷新模型列表。';return}
  navigate('models')
+ if(!routeModelFilters.value)routeModelFilters.value={kind:modelKind.value,health:modelHealthFilter.value,query:modelFilter.value}
  routeReturnModel.value=m.id
  if(kind==='price')openPricing(m)
  else if(kind==='capability')openCapability(m)
