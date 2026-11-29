@@ -69,6 +69,9 @@ public class TaskService {
             if(!"FAILED".equals(task.get("state")))throw conflict("仅失败任务可重试");
             if(((Number)task.get("calls")).intValue()>=((Number)task.get("max_calls")).intValue())throw conflict("调用次数预算已耗尽");
             assertModelAvailable(task);
+            int remaining=jdbc.queryForObject("SELECT count(*) FROM acx_task_steps WHERE task_id=? AND state IN ('PENDING','FAILED')",Integer.class,id);
+            int available=((Number)task.get("max_calls")).intValue()-((Number)task.get("calls")).intValue();
+            if(remaining>available)throw conflict("剩余调用预算不足以完成待执行节点");
             if(jdbc.update("UPDATE acx_task_steps SET state='PENDING',error=NULL,output=NULL,tokens=NULL,latency_ms=NULL,lease_id=NULL,lease_until=NULL WHERE task_id=? AND state='FAILED'",id)==0)
                 throw conflict("没有可重试节点");
             state(id,"READY");event(id,"RETRY_APPROVED","管理员批准从失败节点重试，保留已完成节点");
