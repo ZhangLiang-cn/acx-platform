@@ -203,6 +203,58 @@ public class EvaluationDatasetService {
             return new BudgetSweepResult(List.copyOf(results),calls,cap);
         });
     }
+    public record SweepStart(List<UUID> batchIds,int expectedCalls,long expectedOutputCap,boolean confirmed){}
+    public record SweepStarted(List<UUID> batchIds,int queued,int maxCallAttempts,long requestedOutputCap){}
+    /** Atomically enqueue only pristine DEV budget drafts with an explicitly confirmed aggregate budget. */
+    public SweepStarted startBudgetSweep(UUID datasetId,SweepStart request){
+        if(request==null||!request.confirmed()||request.batchIds()==null||request.batchIds().size()<2||request.batchIds().size()>9||
+            request.batchIds().stream().anyMatch(Objects::isNull)||new HashSet<>(request.batchIds()).size()!=request.batchIds().size()||
+            request.expectedCalls()<4||request.expectedCalls()>180||request.expectedOutputCap()<1||request.expectedOutputCap()>368640)
+            throw bad("请选择2至9个不同草稿并确认调用与输出预算");
+        return transactions.execute(status->{
+            var dataset=jdbc.queryForList("SELECT fingerprint FROM acx_eval_datasets WHERE id=? FOR KEY SHARE",datasetId);
+            if(dataset.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"测试集不存在");
+            String datasetFingerprint=(String)dataset.getFirst().get("fingerprint");
+            var ids=request.batchIds().stream().sorted().toList();
+            String model=null,fingerprint=null;
+            Integer offset=null,count=null;
+            int calls=0;long cap=0;
+            var policyCounts=new HashMap<UUID,Integer>();
+            var policies=new cn.acx.cognitive.BudgetPolicyService(jdbc);
+            for(UUID id:ids){
+                var matches=jdbc.queryForList("SELECT * FROM acx_eval_batches WHERE id=? AND dataset_id=? FOR UPDATE",id,datasetId);
+                if(matches.isEmpty())throw conflictSweep();
+                var row=matches.getFirst();
+                UUID policyId=(UUID)row.get("budget_policy_id");
+                String actualModel=(String)row.get("model_id"),actualFingerprint=(String)row.get("config_fingerprint");
+                Integer actualOffset=(Integer)row.get("dataset_offset");
+                if(!"DRAFT".equals(row.get("state"))||!"DEV".equals(row.get("dataset_split"))||policyId==null||
+                    actualModel==null||actualFingerprint==null||!actualFingerprint.matches("[0-9a-f]{64}")||
+                    actualOffset==null||actualOffset<0||actualOffset>99||!datasetFingerprint.equals(row.get("dataset_fingerprint")))throw conflictSweep();
+                if(model!=null&&(!model.equals(actualModel)||!fingerprint.equals(actualFingerprint)||!offset.equals(actualOffset)))throw conflictSweep();
+                model=actualModel;fingerprint=actualFingerprint;offset=actualOffset;
+                var stored=jdbc.queryForList("SELECT question,expected,state,run_id,budget_trial_id FROM acx_eval_batch_items WHERE batch_id=? ORDER BY item_no",id);
+                if(stored.isEmpty()||stored.size()>10||count!=null&&count!=stored.size()||
+                    stored.stream().anyMatch(r->!"PENDING".equals(r.get("state"))||r.get("run_id")!=null||r.get("budget_trial_id")!=null))throw conflictSweep();
+                count=stored.size();
+                var original=jdbc.query("SELECT question,expected FROM acx_eval_dataset_items WHERE dataset_id=? AND split='DEV' ORDER BY item_no LIMIT ? OFFSET ?",
+                    (rs,n)->new EvaluationBatchService.Item(rs.getString(1),rs.getString(2)),datasetId,count,offset);
+                var items=stored.stream().map(r->new EvaluationBatchService.Item((String)r.get("question"),(String)r.get("expected"))).toList();
+                if(!items.equals(original))throw conflictSweep();
+                calls+=count*2;cap+=outputCap(items,policies.get(policyId));
+                policyCounts.merge(policyId,1,Integer::sum);
+            }
+            if(policyCounts.size()<2||policyCounts.size()>3||new HashSet<>(policyCounts.values()).size()!=1||
+                policyCounts.values().stream().anyMatch(n->n<1||n>3)||calls!=request.expectedCalls()||cap!=request.expectedOutputCap())
+                throw conflictSweep();
+            batches.requireCurrentConfiguration(model,fingerprint);
+            for(UUID id:ids)batches.start(id);
+            return new SweepStarted(List.copyOf(request.batchIds()),ids.size(),calls,cap);
+        });
+    }
+    private static ResponseStatusException conflictSweep(){
+        return new ResponseStatusException(HttpStatus.CONFLICT,"草稿状态、实验范围或预算不一致，整批未启动，请刷新核对");
+    }
     public void delete(UUID id){
         transactions.executeWithoutResult(status->{
             if(jdbc.queryForList("SELECT id FROM acx_eval_datasets WHERE id=? FOR UPDATE",id).isEmpty())

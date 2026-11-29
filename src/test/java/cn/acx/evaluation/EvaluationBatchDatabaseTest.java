@@ -250,6 +250,15 @@ class EvaluationBatchDatabaseTest {
             assertEquals(4L,jdbc.queryForObject("SELECT count(*) FROM acx_eval_batches WHERE dataset_id=? AND state='DRAFT'",Long.class,d.id()));
             assertEquals(1L,jdbc.queryForObject("SELECT count(DISTINCT config_fingerprint) FROM acx_eval_batches WHERE dataset_id=?",Long.class,d.id()));
             assertNull(batches.claim());
+            var ids=result.batches().stream().map(EvaluationDatasetService.BudgetBatchResult::batchId).toList();
+            assertThrows(ResponseStatusException.class,()->datasets.startBudgetSweep(d.id(),new EvaluationDatasetService.SweepStart(ids,8,2432,false)));
+            assertThrows(ResponseStatusException.class,()->datasets.startBudgetSweep(d.id(),new EvaluationDatasetService.SweepStart(ids,8,2431,true)));
+            assertThrows(ResponseStatusException.class,()->datasets.startBudgetSweep(d.id(),new EvaluationDatasetService.SweepStart(ids.subList(0,3),6,2432,true)));
+            assertEquals(4L,jdbc.queryForObject("SELECT count(*) FROM acx_eval_batches WHERE dataset_id=? AND state='DRAFT'",Long.class,d.id()));
+            var started=datasets.startBudgetSweep(d.id(),new EvaluationDatasetService.SweepStart(ids,8,2432,true));
+            assertEquals(4,started.queued());
+            assertEquals(4L,jdbc.queryForObject("SELECT count(*) FROM acx_eval_batches WHERE dataset_id=? AND state='READY'",Long.class,d.id()));
+            assertThrows(ResponseStatusException.class,()->datasets.startBudgetSweep(d.id(),new EvaluationDatasetService.SweepStart(ids,8,2432,true)));
         }finally{
             jdbc.update("DELETE FROM acx_eval_batches WHERE dataset_id=?",d.id());
             datasets.delete(d.id());

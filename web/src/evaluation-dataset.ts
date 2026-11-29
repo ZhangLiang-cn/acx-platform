@@ -20,4 +20,6 @@ export type BudgetRecommendations={candidates:BudgetBatchEvidence[],pareto:Budge
 export type BudgetSweepRequest={policyIds:string[],modelId:string,offset:number,count:number,repeats:number}
 export type BudgetSweepPreview={repeats:number,batches:number,maxCallAttempts:number,requestedOutputCap:number,candidates:{policyId:string,title:string,batches:number,maxCallAttempts:number,requestedOutputCap:number}[]}
 export type BudgetSweepResult={batches:BudgetDatasetBatchResult[],maxCallAttempts:number,requestedOutputCap:number}
-export type BudgetDatasetAccess={reports:(id:string)=>Promise<BudgetBatchEvidence[]>,recommend:(id:string,model:string,fp:string,offset:number,count:number)=>Promise<BudgetRecommendations>,preview:(id:string,input:BudgetSweepRequest)=>Promise<BudgetSweepPreview>,sweep:(id:string,input:BudgetSweepRequest)=>Promise<BudgetSweepResult>}
+export type BudgetSweepStart={batchIds:string[],expectedCalls:number,expectedOutputCap:number,confirmed:boolean}
+export type BudgetSweepStarted={batchIds:string[],queued:number,maxCallAttempts:number,requestedOutputCap:number}
+export type BudgetDatasetAccess={start:(id:string,input:BudgetSweepStart)=>Promise<BudgetSweepStarted>,reports:(id:string)=>Promise<BudgetBatchEvidence[]>,recommend:(id:string,model:string,fp:string,offset:number,count:number)=>Promise<BudgetRecommendations>,preview:(id:string,input:BudgetSweepRequest)=>Promise<BudgetSweepPreview>,sweep:(id:string,input:BudgetSweepRequest)=>Promise<BudgetSweepResult>}

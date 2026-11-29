@@ -78,6 +78,11 @@ public class EvaluationBatchService {
         return Map.of("batch",rows.getFirst(),"items",items,"recoveries",jdbc.queryForList("SELECT recovery_no,pending_count,failed_count,recovered_at FROM acx_eval_batch_recoveries WHERE batch_id=? ORDER BY recovery_no DESC",id));
         });
     }
+    void requireCurrentConfiguration(String modelId,String expectedFingerprint){
+        String actual=ModelGateway.evaluationFingerprint(gateway.configurationIdentity(modelId));
+        if(actual==null||!actual.equals(expectedFingerprint))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"模型配置已改变，请重新创建实验草稿");
+    }
     public void start(UUID id){
         if(jdbc.update("UPDATE acx_eval_batches SET state='READY',updated_at=now() WHERE id=? AND state IN ('DRAFT','PAUSED') AND EXISTS (SELECT 1 FROM acx_eval_batch_items WHERE batch_id=? AND state='PENDING')",id,id)==0)
             throw new ResponseStatusException(HttpStatus.CONFLICT,"批次不存在或当前不可启动");
