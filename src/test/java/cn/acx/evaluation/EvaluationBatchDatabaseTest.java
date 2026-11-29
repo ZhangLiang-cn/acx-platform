@@ -267,6 +267,11 @@ class EvaluationBatchDatabaseTest {
             assertEquals(1,evidence.reports(d.id()).size());
             var summary=evidence.report(d.id(),id);
             assertTrue(summary.complete());assertEquals(1,summary.valid());assertFalse(summary.holdoutReady());
+            var pilots=new BudgetPilotService(jdbc,evidence,policies,gateway);
+            assertNull(pilots.current("fixture").policyId());
+            UUID source=id;
+            assertThrows(ResponseStatusException.class,()->tx.execute(s->pilots.change(new BudgetPilotService.Change("fixture",1,d.id(),source,source,true,"invalid"))));
+            assertTrue(pilots.history("fixture").isEmpty());
             jdbc.update("UPDATE acx_budget_trial_runs SET config_fingerprint=? WHERE id=?","f".repeat(64),trialId);
             assertEquals(0,evidence.report(d.id(),id).valid());
             assertTrue(evidence.recommend(d.id(),"fixture",claim.configFingerprint(),0,1).candidates().isEmpty());

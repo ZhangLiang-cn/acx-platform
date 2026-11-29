@@ -370,3 +370,22 @@ CREATE INDEX IF NOT EXISTS acx_budget_trial_recent_idx ON acx_budget_trial_runs(
 ALTER TABLE acx_eval_batches ADD COLUMN IF NOT EXISTS budget_policy_id UUID REFERENCES acx_budget_policies(id);
 ALTER TABLE acx_eval_batch_items ADD COLUMN IF NOT EXISTS budget_trial_id UUID REFERENCES acx_budget_trial_runs(id);
 CREATE UNIQUE INDEX IF NOT EXISTS acx_eval_batch_items_trial_idx ON acx_eval_batch_items(budget_trial_id) WHERE budget_trial_id IS NOT NULL;
+
+-- Model/configuration-scoped supervised budget pilot; never a global promotion.
+CREATE TABLE IF NOT EXISTS acx_budget_pilots (
+ model_id TEXT PRIMARY KEY,
+ policy_id UUID REFERENCES acx_budget_policies(id),
+ fingerprint VARCHAR(64),
+ revision INTEGER NOT NULL DEFAULT 1 CHECK(revision>=1),
+ CHECK((policy_id IS NULL)=(fingerprint IS NULL))
+);
+CREATE TABLE IF NOT EXISTS acx_budget_pilot_events (
+ model_id TEXT NOT NULL REFERENCES acx_budget_pilots(model_id),
+ revision INTEGER NOT NULL,
+ policy_id UUID REFERENCES acx_budget_policies(id),
+ fingerprint VARCHAR(64),
+ note VARCHAR(500) NOT NULL,
+ evidence JSONB NOT NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ PRIMARY KEY(model_id,revision)
+);

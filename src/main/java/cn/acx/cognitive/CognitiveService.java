@@ -61,9 +61,11 @@ public class CognitiveService {
     private final ModelHealthService health;
     private final HybridRetrievalService hybrid;
     private final BudgetPolicyService budgets;
+    private final cn.acx.evaluation.BudgetPilotService pilots;
     public CognitiveService(ModelGateway gateway,SkillRegistry registry,ContextStore context,ModelHealthService health){this(gateway,registry,context,health,null);}
     public CognitiveService(ModelGateway gateway,SkillRegistry registry,ContextStore context,ModelHealthService health,HybridRetrievalService hybrid){this(gateway,registry,context,health,hybrid,null);}
-    @Autowired public CognitiveService(ModelGateway gateway,SkillRegistry registry,ContextStore context,ModelHealthService health,HybridRetrievalService hybrid,BudgetPolicyService budgets){this.gateway=gateway;this.registry=registry;this.context=context;this.health=health;this.hybrid=hybrid;this.budgets=budgets;}
+    public CognitiveService(ModelGateway gateway,SkillRegistry registry,ContextStore context,ModelHealthService health,HybridRetrievalService hybrid,BudgetPolicyService budgets){this(gateway,registry,context,health,hybrid,budgets,null);}
+    @Autowired public CognitiveService(ModelGateway gateway,SkillRegistry registry,ContextStore context,ModelHealthService health,HybridRetrievalService hybrid,BudgetPolicyService budgets,cn.acx.evaluation.BudgetPilotService pilots){this.gateway=gateway;this.registry=registry;this.context=context;this.health=health;this.hybrid=hybrid;this.budgets=budgets;this.pilots=pilots;}
     static boolean visibleOutput(String output){
         return OutputVerification.hasVisibleOutput(output);
     }
@@ -194,8 +196,19 @@ public class CognitiveService {
         messages.add(ModelGateway.message("user",user));
         var complexity=TaskComplexity.assess(r.message(),used.size(),refs.size(),r.review());
         String budgetStrategy="FIXED";
+        Object pilotIdentity=null;
+        boolean pinnedPilot=false;
         if(adaptiveBudget){
-            var allocation=budgets==null?BudgetPolicyService.baseline(complexity.level()):budgets.allocate(complexity.level());
+            BudgetPolicyService.Allocation allocation=null;
+            if(pilots!=null&&!"acx-auto".equals(r.modelId())&&!r.useKnowledge()&&!r.useMemory()&&!r.review()&&!r.allowEscalation()&&used.isEmpty()&&(r.skillIds()==null||r.skillIds().isEmpty())){
+                var pilot=pilots.current(r.modelId());
+                if(pilot.policyId()!=null){
+                    pilotIdentity=gateway.configurationIdentity(r.modelId());
+                    allocation=pilots.allocation(pilot,ModelGateway.evaluationFingerprint(pilotIdentity),complexity.level());
+                    pinnedPilot=allocation.strategy().startsWith("SCOPED_PILOT:");
+                }
+            }
+            if(allocation==null)allocation=budgets==null?BudgetPolicyService.baseline(complexity.level()):budgets.allocate(complexity.level());
             outputLimit=allocation.tokens();budgetStrategy=allocation.strategy();
         }
         boolean automatic="acx-auto".equals(r.modelId());
@@ -207,7 +220,7 @@ public class CognitiveService {
         ModelGateway.Answer answer;
         boolean firstCallFailed=false;
         try{
-            answer=gateway.generate(selectedModel,messages,outputLimit);
+            answer=pinnedPilot?gateway.generateForConfiguration(selectedModel,pilotIdentity,messages,outputLimit):gateway.generate(selectedModel,messages,outputLimit);
         }catch(org.springframework.web.server.ResponseStatusException e){
             if(!r.allowEscalation()||e.getStatusCode().value()!=502)throw e;
             firstCallFailed=true;

@@ -154,6 +154,7 @@ public class TaskService {
             jdbc.update("UPDATE acx_tasks SET tokens=NULL WHERE id=?",id);
     }
     public void execute(Claim claim){
+        if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM acx_task_steps n JOIN acx_tasks t ON t.id=n.task_id WHERE n.task_id=? AND n.step_no=? AND n.lease_id=? AND n.state='RUNNING' AND n.lease_until>now() AND t.state='RUNNING')",Boolean.class,claim.taskId(),claim.number(),claim.lease())))return;
         ModelGateway.Answer answer=null;
         String error=null;
         try{
