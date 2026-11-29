@@ -147,7 +147,8 @@ test('scenario costs use separate input and output rates per million tokens',()=
 
 test('local-first does not silently degrade into latency-first without deployment type metadata',()=>{
  const decisions=[{modelId:'b',eligible:true},{modelId:'a',eligible:true},{modelId:'c',eligible:false}];
- const result=sortRouteDecisions(decisions,profiles,'LOCAL_FIRST',now);
+ const samples=[{...profiles[0],latencyMs:50},{...profiles[1],latencyMs:10}];
+ const result=sortRouteDecisions(decisions,samples,'LOCAL_FIRST',now);
  assert.deepEqual(result.map(d=>d.modelId),['a','b','c']);
- assert.deepEqual(sortRouteDecisions(decisions,profiles,'LOW_LATENCY',now).map(d=>d.modelId),['b','a','c']);
+ assert.deepEqual(sortRouteDecisions(decisions,samples,'LOW_LATENCY',now).map(d=>d.modelId),['b','a','c']);
 });
