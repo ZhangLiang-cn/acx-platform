@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+set -euo pipefail
+# CI-only ephemeral project. Never run this cleanup against an existing deployment.
+export COMPOSE_PROJECT_NAME="acx-ci-smoke"
+override="$(mktemp)"
+cat > "$override" <<'YAML'
+services:
+  acx:
+    image: acx-platform:ci
+YAML
+compose=(docker compose -f docker-compose.yml -f "$override")
+cleanup(){
+  "${compose[@]}" logs --no-color > container-runtime.log 2>&1 || true
+  "${compose[@]}" down -v --remove-orphans || true
+  rm -f "$override"
+}
+trap cleanup EXIT
+"${compose[@]}" up -d --wait --wait-timeout 90 postgres
+# Exercise the real application and database without downloading a model or requiring a provider key.
+"${compose[@]}" up -d --no-deps --no-build acx
+base=http://127.0.0.1:18790
+admin=$(sed -n 's/^ACX_ADMIN_KEY=//p' .env)
+[[ -n "$admin" ]]
+auth=(-H "X-ACX-Key: $admin")
+ready=false
+for i in $(seq 1 60); do
+  if curl -fsS --max-time 3 "$base/api/v1/models" "${auth[@]}" > /tmp/acx-ci-models.json; then
+    ready=true; break
+  fi
+  sleep 2
+done
+[[ "$ready" == true ]]
+jq -e 'type == "array" and length == 0' /tmp/acx-ci-models.json
+curl -fsS --max-time 10 "$base/" | grep -q 'ACX'
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/models")" == 401 ]]
+curl -fsS --max-time 10 "$base/api/v1/model-evaluation-evidence" "${auth[@]}" | jq -e 'type == "array" and length == 0'
+memory='{"kind":"MEMORY","title":"CI fixture","source":"CI only","content":"ACX CI persistence fixture"}'
+id=$(curl -fsS --max-time 10 "$base/api/v1/context" "${auth[@]}" -H 'Content-Type: application/json' -d "$memory" | jq -er '.id')
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/context" "${auth[@]}" -H 'Content-Type: application/json' -d "$memory")" == 409 ]]
+"${compose[@]}" restart acx
+ready=false
+for i in $(seq 1 60); do
+  if curl -fsS --max-time 3 "$base/api/v1/context/$id" "${auth[@]}" | jq -e '.revision == 1 and .content == "ACX CI persistence fixture"' >/dev/null; then
+    ready=true; break
+  fi
+  sleep 2
+done
+[[ "$ready" == true ]]
+echo "ACX container runtime smoke test passed: authenticated startup, no-key configuration, memory duplicate guard and restart persistence."
