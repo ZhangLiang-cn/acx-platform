@@ -21,6 +21,7 @@ public class ContextController {
     @GetMapping public Object list(@RequestParam String kind){return store.list(kind);}
     @GetMapping("/{id}") public Object detail(@PathVariable UUID id){return store.get(id);}
     @PostMapping public Object create(@RequestBody ContextStore.Create input){return store.create(input);}
+    @PostMapping("/{id}/update") public Object update(@PathVariable UUID id,@RequestBody ContextStore.Update input){return store.update(id,input);}
     @PostMapping("/{id}/delete") public Object delete(@PathVariable UUID id){store.delete(id);return Map.of("deleted",true);}
     public record Search(String query,boolean knowledge,boolean memory){}
     @PostMapping("/search/diagnostics") public Object diagnostics(@RequestBody Search input){
