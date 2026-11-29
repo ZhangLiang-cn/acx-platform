@@ -17,6 +17,13 @@ class ModelEvaluationEvidenceTest {
         assertEquals(4,s.excluded());assertEquals(1,s.knownTokens());assertEquals(0.5,s.passRate());
         assertEquals(10.0,s.meanTokens());assertEquals("LIMITED",s.evidenceLevel());
     }
+    @Test void modeSpecificCallCountsCannotPolluteEvidence(){
+        var rows=List.of(sample("PASSED",true,1,null,10L),sample("PASSED",true,2,null,20L));
+        assertEquals(1,ModelEvaluationEvidence.summarize(rows,"DIRECT").valid());
+        assertEquals(10.0,ModelEvaluationEvidence.summarize(rows,"DIRECT").meanTokens());
+        assertEquals(1,ModelEvaluationEvidence.summarize(rows,"RETRY_CONTROL").valid());
+        assertEquals(20.0,ModelEvaluationEvidence.summarize(rows,"RETRY_CONTROL").meanTokens());
+    }
     @Test void absentEvidenceIsNotZeroAccuracy(){
         var s=ModelEvaluationEvidence.summarize(List.of());
         assertNull(s.passRate());assertNull(s.wilsonLower95());assertNull(s.meanTokens());

@@ -64,6 +64,7 @@ public class AcxController {
         }
     }
     @PostMapping("/api/v1/evaluations/run") public Object run(@RequestBody EvaluationService.Request request){return evaluations.run(request);}
+    @PostMapping("/api/v1/evaluations/equal-budget") public Object equalBudget(@RequestBody cn.acx.evaluation.EqualBudgetExperiment.Request request){return evaluations.runEqualBudget(request);}
     @GetMapping("/api/v1/evaluations/history") public Object history(){return evaluations.history();}
     @GetMapping("/v1/models") public Object compatibleModels(){
         return Map.of("object","list","data",gateway.list().stream().map(m->Map.of("id",m.id(),"object","model","owned_by","acx")).toList());

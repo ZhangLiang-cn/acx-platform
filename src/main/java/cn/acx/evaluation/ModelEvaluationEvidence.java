@@ -54,18 +54,19 @@ public class ModelEvaluationEvidence {
         var result=new ArrayList<Profile>();
         for(var m:models){
             var groups=byModel.getOrDefault(m.id(),Map.of());
-            result.add(new Profile(m.id(),m.name(),summarize(groups.getOrDefault("DIRECT",List.of())),
-                summarize(groups.getOrDefault("ACX",List.of())),summarize(groups.getOrDefault("RETRY_CONTROL",List.of())),
+            result.add(new Profile(m.id(),m.name(),summarize(groups.getOrDefault("DIRECT",List.of()),"DIRECT"),
+                summarize(groups.getOrDefault("ACX",List.of()),"ACX"),summarize(groups.getOrDefault("RETRY_CONTROL",List.of()),"RETRY_CONTROL"),
                 PairedEvaluationEvidence.summarize(pairs.getOrDefault(m.id(),Map.of()).values())));
         }
         return List.copyOf(result);
     }
-    static Summary summarize(List<Sample> samples){
+    static Summary summarize(List<Sample> samples){return summarize(samples,"ACX");}
+    static Summary summarize(List<Sample> samples,String mode){
         int valid=0,passed=0,known=0,knownLatency=0;
         double tokens=0,latency=0;
         for(var row:samples){
             // Exclude legacy/unknown outcomes and inconsistent records, not just provider failures.
-            if(!valid(row))continue;
+            if(!valid(row)||("DIRECT".equals(mode)&&row.calls()!=1)||("RETRY_CONTROL".equals(mode)&&row.calls()!=2))continue;
             valid++;if(row.passed())passed++;
             if(row.tokens()!=null&&row.tokens()>=0){known++;tokens+=row.tokens();}
             if(row.latencyMs()>=0){knownLatency++;latency+=row.latencyMs();}

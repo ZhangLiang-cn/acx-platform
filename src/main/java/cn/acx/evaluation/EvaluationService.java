@@ -48,6 +48,11 @@ public class EvaluationService {
         if(value==null || value.isBlank() || value.length()>max)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,label+"长度不合法");
     }
+    public EqualBudgetExperiment.Report runEqualBudget(EqualBudgetExperiment.Request request){
+        EqualBudgetExperiment.validate(request);
+        if(!runs.tryAcquire())throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"已有评测运行中");
+        try{return EqualBudgetExperiment.run(gateway,request);}finally{runs.release();}
+    }
     public Run run(Request request) {return runForFingerprint(request,null);}
     public Run runForFingerprint(Request request,String expectedFingerprint) {
         validate(request.question(),8000,"题目");validate(request.expected(),2000,"标准答案");
