@@ -104,6 +104,14 @@ def main():
             performance = page.get_by_role("region", name="推理性能采样")
             expect(performance.get_by_text("本地 · 同步", exact=True)).to_be_visible()
             expect(performance.get_by_text("暂无请求样本", exact=True)).to_have_count(4)
+            expect(performance.get_by_text("窗口样本总数", exact=True)).to_be_visible()
+            with page.expect_download() as performance_download:
+                performance.get_by_role("button", name="导出诊断", exact=True).click()
+            import json
+            diagnostic = json.loads(performance_download.value.path().read_text(encoding="utf-8"))
+            assert diagnostic["schema"] == "acx-gateway-performance-v1"
+            assert diagnostic["summary"]["count"] == 0 and diagnostic["summary"]["successRate"] is None
+            assert len(diagnostic["groups"]) == 4
             page.screenshot(path=str(output / "gateway-performance.png"), full_page=True)
             navigation.get_by_role("button", name="任务中心", exact=True).click()
             expect(page.get_by_role("heading", name="任务中心", exact=True)).to_be_visible()
