@@ -1,0 +1,71 @@
+"""Browser smoke test for the production image, using only a disposable CI instance."""
+import os
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+
+def main():
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        raise RuntimeError("This fixture is restricted to CI")
+    base = os.environ["ACX_SMOKE_BASE"]
+    if base != "http://127.0.0.1:18790":
+        raise RuntimeError("Refusing to test a non-fixture target")
+    key = os.environ["ACX_SMOKE_ADMIN_KEY"]
+    output = Path("browser-diagnostics")
+    output.mkdir(exist_ok=True)
+    with sync_playwright() as playwright:
+        browser = playwright.chromium.launch()
+        context = browser.new_context(viewport={"width": 1440, "height": 900})
+        page = context.new_page()
+        page.set_default_timeout(30000)
+        page_errors = []
+        page.on("pageerror", lambda error: page_errors.append(str(error)))
+        try:
+            page.goto(base, wait_until="domcontentloaded")
+            login = page.get_by_role("heading", name="连接你的 ACX 实例")
+            expect(login).to_be_visible()
+            password = page.get_by_placeholder("ACX_ADMIN_KEY")
+            connect = page.get_by_role("button", name="连接平台", exact=True)
+            expect(connect).to_be_disabled()
+            password.fill("invalid-ci-key-" + "x" * 32)
+            with page.expect_response(lambda response: response.url.endswith("/api/v1/models")) as rejection:
+                connect.click()
+            assert rejection.value.status == 401
+            expect(page.get_by_role("alert")).to_be_visible()
+            expect(login).to_be_visible()
+            password.fill(key)
+            connect.click()
+            expect(page.get_by_role("heading", name="统一模型与任务运行控制台")).to_be_visible(timeout=90000)
+            navigation = page.get_by_role("complementary", name="工作空间导航")
+            search = page.get_by_role("textbox", name="搜索功能模块")
+            search.fill("不存在的模块")
+            expect(navigation.get_by_text("未找到匹配模块")).to_be_visible()
+            search.fill("模型中心")
+            navigation.get_by_role("button", name="模型中心", exact=True).click()
+            expect(page.get_by_role("heading", name="模型中心", exact=True)).to_be_visible()
+            expect(page.get_by_role("heading", name="模型网关资源")).to_be_visible()
+            navigation.get_by_role("button", name="任务中心", exact=True).click()
+            expect(page.get_by_role("heading", name="任务中心", exact=True)).to_be_visible()
+            refresh = page.get_by_role("button", name="刷新当前页", exact=True)
+            expect(refresh).to_be_enabled()
+            refresh.click()
+            expect(refresh).to_be_enabled()
+            logout = page.get_by_role("button", name="退出", exact=True)
+            logout.click()
+            expect(login).to_be_visible()
+            expect(password).to_have_value("")
+            expect(navigation.get_by_role("button", name="任务中心", exact=True)).to_be_disabled()
+            page.reload(wait_until="domcontentloaded")
+            expect(login).to_be_visible()
+            expect(password).to_have_value("")
+            assert not page_errors, f"Unhandled browser errors: {page_errors}"
+            print("Browser smoke passed: authentication, navigation, task refresh, logout, reload")
+        except Exception:
+            page.screenshot(path=str(output / "failure.png"), full_page=True)
+            raise
+        finally:
+            (output / "page-errors.txt").write_text("\n".join(page_errors), encoding="utf-8")
+            context.close()
+            browser.close()
+
+if __name__ == "__main__":
+    main()

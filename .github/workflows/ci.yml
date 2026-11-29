@@ -97,6 +97,7 @@ jobs:
             web/dependency-install.log
             web/frontend-build.log
             web/frontend-tests.log
+            web/package-lock.json
           if-no-files-found: warn
           retention-days: 7
 
@@ -120,9 +121,16 @@ jobs:
         run: |
           set -o pipefail
           docker build --pull --progress=plain -t acx-platform:ci . 2>&1 | tee container-build.log
+      - name: Install Chromium browser test runtime
+        run: |
+          python3 -m venv .ci-browser
+          .ci-browser/bin/pip install playwright==1.55.0
+          .ci-browser/bin/python -m playwright install --with-deps chromium
       - name: Start production image and validate authenticated runtime
         shell: bash
-        run: bash scripts/ci-smoke.sh
+        run: |
+          source .ci-browser/bin/activate
+          bash scripts/ci-smoke.sh
       - name: Upload container diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -131,5 +139,6 @@ jobs:
           path: |
             container-build.log
             container-runtime.log
+            browser-diagnostics/
           if-no-files-found: warn
           retention-days: 7

@@ -51,3 +51,4 @@ for i in $(seq 1 60); do
 done
 [[ "$ready" == true ]]
 echo "ACX container runtime smoke test passed: authenticated startup, no-key configuration, memory duplicate guard and restart persistence."
+ACX_SMOKE_BASE="$base" ACX_SMOKE_ADMIN_KEY="$admin" python3 scripts/ci-browser-smoke.py
