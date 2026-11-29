@@ -1,20 +1,23 @@
 package cn.acx.api;
-import cn.acx.tool.DecimalCalculator;
 import cn.acx.tool.LocalToolRegistry;
+import cn.acx.tool.ToolAuditService;
 import org.springframework.web.bind.annotation.*;
 import java.util.Map;
 @RestController
 @RequestMapping("/api/v1/tools")
 public class ToolController {
     private final LocalToolRegistry registry;
-    public ToolController(LocalToolRegistry registry){this.registry=registry;}
+    private final ToolAuditService audit;
+    public ToolController(LocalToolRegistry registry,ToolAuditService audit){this.registry=registry;this.audit=audit;}
     public record Calculation(String operation,String left,String right){}
     @GetMapping public Object list(){return registry.list();}
+    @GetMapping("/history") public Object history(){return audit.recent();}
     @PostMapping("/{id}/execute") public Object execute(@PathVariable String id,@RequestBody Map<String,String> arguments){
-        return registry.execute(id,arguments);
+        return audit.execute(id,arguments);
     }
-    // Retain the existing calculator response contract for older clients.
     @PostMapping("/decimal-calculator") public Object calculate(@RequestBody Calculation input){
-        return DecimalCalculator.calculate(input.operation(),input.left(),input.right());
+        var args=new java.util.HashMap<String,String>();
+        args.put("operation",input.operation());args.put("left",input.left());args.put("right",input.right());
+        return audit.execute("decimal-calculator",args).result();
     }
 }
