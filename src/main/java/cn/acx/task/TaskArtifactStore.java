@@ -61,13 +61,13 @@ public class TaskArtifactStore {
     }
     /** Derived formats are generated from a verified immutable source, never from model-supplied package parts. */
     public Download export(UUID id,String format){
-        if(!"TXT".equals(format)&&!"DOCX".equals(format))
+        if(!"TXT".equals(format)&&!"DOCX".equals(format)&&!"XLSX".equals(format))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"不支持的交付格式");
         var source=read(id);
         if("TXT".equals(format))return source;
-        byte[] bytes=TextDocumentExport.docx(source.content());
+        byte[] bytes="DOCX".equals(format)?TextDocumentExport.docx(source.content()):TextDocumentExport.xlsx(source.content());
         var m=source.metadata();
-        return new Download(new Metadata(id,m.stepNo(),"acx-result-"+id+".docx",bytes.length,sha256(bytes),m.createdAt()),bytes);
+        return new Download(new Metadata(id,m.stepNo(),"acx-result-"+id+"."+format.toLowerCase(java.util.Locale.ROOT),bytes.length,sha256(bytes),m.createdAt()),bytes);
     }
     /** Explicit, idempotent backfill for tasks completed before the artifact table existed. */
     public Metadata ensure(UUID id){

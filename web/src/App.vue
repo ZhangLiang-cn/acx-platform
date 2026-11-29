@@ -3,6 +3,7 @@ import IndependentComparisonPanel from "./components/IndependentComparisonPanel.
 import TaskArtifactPanel from "./components/TaskArtifactPanel.vue"
 import ArtifactLibraryPanel from "./components/ArtifactLibraryPanel.vue"
 import type {TaskArtifact,TaskArtifactAccess,TaskArtifactPage,ArtifactLibraryAccess,ArtifactFormat} from "./task-artifact"
+import {artifactFormat} from "./artifact-download"
 import MemoryReviewPanel from "./components/MemoryReviewPanel.vue"
 import MemoryExtractionPanel from "./components/MemoryExtractionPanel.vue"
 import type {MemoryExtractionRequest,MemoryCandidate,MemoryExtractionResult} from "./memory-extraction"
@@ -290,7 +291,7 @@ const artifactLibraryAccess:ArtifactLibraryAccess={
 async function downloadArchivedArtifact(artifact:TaskArtifact,requireSelectedTask:boolean){
   const session=key.value,controller=new AbortController(),timeout=window.setTimeout(()=>controller.abort(),30000)
   try{
-   const response=await fetch('/api/v1/tasks/'+encodeURIComponent(artifact.taskId)+'/artifact/download?format='+(artifact.filename.endsWith('.docx')?'DOCX':'TXT'),{headers:{'X-ACX-Key':session},cache:'no-store',signal:controller.signal})
+   const response=await fetch('/api/v1/tasks/'+encodeURIComponent(artifact.taskId)+'/artifact/download?format='+artifactFormat(artifact.filename),{headers:{'X-ACX-Key':session},cache:'no-store',signal:controller.signal})
    if(!response.ok)throw Error('文件下载失败（HTTP '+response.status+'）')
    if(response.headers.get('X-ACX-Content-SHA256')!==artifact.sha256)throw Error('文件指纹响应不一致')
    const blob=await response.blob()

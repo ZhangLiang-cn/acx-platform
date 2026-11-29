@@ -71,6 +71,15 @@ def main():
             with zipfile.ZipFile(word_event.value.path()) as package:
                 assert set(package.namelist()) == {"[Content_Types].xml", "_rels/.rels", "word/document.xml"}
                 assert b"CI artifact content" in package.read("word/document.xml")
+            page.get_by_role("combobox", name="文件库下载格式").select_option("XLSX")
+            with page.expect_download() as excel_event:
+                library_download.click()
+            assert excel_event.value.suggested_filename.endswith(".xlsx")
+            with zipfile.ZipFile(excel_event.value.path()) as package:
+                assert b"CI artifact content" in package.read("xl/worksheets/sheet1.xml")
+            page.get_by_role("button", name="预览文件 CI artifact fixture", exact=True).click()
+            expect(page.get_by_role("region", name="归档原文预览").locator("pre")).to_have_text("CI artifact content")
+            page.screenshot(path=str(output / "artifact-library.png"), full_page=True)
             logout = page.get_by_role("button", name="退出", exact=True)
             logout.click()
             expect(login).to_be_visible()

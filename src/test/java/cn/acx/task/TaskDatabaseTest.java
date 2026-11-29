@@ -65,6 +65,10 @@ class TaskDatabaseTest {
             assertTrue(word.metadata().filename().endsWith(".docx"));
             assertEquals(TaskArtifactStore.sha256(word.content()),word.metadata().sha256());
             assertArrayEquals(word.content(),artifacts.export(id,"DOCX").content());
+            var excel=artifacts.export(id,"XLSX");
+            assertTrue(excel.metadata().filename().endsWith(".xlsx"));
+            assertEquals(TaskArtifactStore.sha256(excel.content()),excel.metadata().sha256());
+            assertArrayEquals(excel.content(),artifacts.export(id,"XLSX").content());
             assertThrows(org.springframework.web.server.ResponseStatusException.class,()->artifacts.export(id,"HTML"));
             var library=artifacts.list("checkpoint test",0);
             assertEquals(1,library.items().size());assertEquals(file.metadata(),library.items().getFirst().artifact());

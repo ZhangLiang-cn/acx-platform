@@ -29,10 +29,10 @@ async function download(){
 </script>
 <template>
 <div class="artifact-panel">
- <div class="export-bar"><label class="format-label">交付格式<select v-model="format" aria-label="任务交付格式" :disabled="busy||working" @change="meta=null;issue=''"><option value="TXT">TXT · 原始文本</option><option value="DOCX">Word · DOCX</option></select></label><button type="button" class="primary" :disabled="busy||working" @click="download">{{working?'正在校验…':'下载已归档 '+format}}</button></div>
+ <div class="export-bar"><label class="format-label">交付格式<select v-model="format" aria-label="任务交付格式" :disabled="busy||working" @change="meta=null;issue=''"><option value="TXT">TXT · 原始文本</option><option value="DOCX">Word · DOCX</option><option value="XLSX">Excel · XLSX</option></select></label><button type="button" class="primary" :disabled="busy||working" @click="download">{{working?'正在校验…':'下载已归档 '+format}}</button></div>
  <p v-if="issue" class="error" role="alert">{{issue}}</p>
  <div v-if="meta" class="artifact-meta"><strong>{{meta.filename}}</strong><small>{{meta.bytes}} 字节 · 节点 {{meta.stepNo}} · {{format}}</small><small>SHA-256</small><code>{{meta.sha256}}</code></div>
- <small>原文归档不变；Word 为纯文本排版转换，不调用模型。旧任务首次下载时补建。</small>
+ <small>原文归档不变；Word 为纯文本段落，Excel 每行一个文本单元格。转换不调用模型。旧任务首次下载时补建。</small>
 </div>
 </template>
 <style scoped>

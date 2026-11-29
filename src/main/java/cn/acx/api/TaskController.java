@@ -25,7 +25,7 @@ public class TaskController {
             .header("X-Content-Type-Options","nosniff")
             .header("Cache-Control","no-store")
             .header("X-ACX-Content-SHA256",file.metadata().sha256())
-            .contentType(org.springframework.http.MediaType.parseMediaType("DOCX".equals(format)?"application/vnd.openxmlformats-officedocument.wordprocessingml.document":"text/plain;charset=UTF-8"))
+            .contentType(org.springframework.http.MediaType.parseMediaType(switch(format){case "DOCX"->"application/vnd.openxmlformats-officedocument.wordprocessingml.document";case "XLSX"->"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";default->"text/plain;charset=UTF-8";}))
             .contentLength(file.content().length).body(file.content());
     }
     @PostMapping("/{id}/cancel") public Object cancel(@PathVariable UUID id){return service.cancel(id);}
