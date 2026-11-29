@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {summarizeInference} from '../src/inference-stats.mjs';
+import {summarizeInference,inferenceExecutionKind} from '../src/inference-stats.mjs';
 const row=(tokens,latencyMs,content='answer',model='m')=>({request:{model},response:{tokens,latencyMs,content}});
 test('empty history does not report invented measurements',()=>assert.deepEqual(summarizeInference([]),{total:0,output:0,models:0,deterministic:0,cacheHits:0,coalesced:0,knownTokens:0,tokens:null,freshRecordCount:0,freshKnownTokens:0,freshTokens:null,reuseRecordCount:0,reuseKnownTokens:0,reuseTokens:null,complete:0,reportedCallCount:0,reportedCalls:null,estimatedCallCount:0,knownCalls:0,calls:null,knownLatency:0,medianLatency:null}));
 test('zero is known, null and invalid measurements are excluded',()=>{
@@ -52,4 +52,11 @@ test('token measurements separate fresh and reused records without inventing sav
  assert.equal(stats.freshRecordCount,2);assert.equal(stats.freshKnownTokens,1);assert.equal(stats.freshTokens,20);
  assert.equal(stats.reuseRecordCount,3);assert.equal(stats.reuseKnownTokens,2);assert.equal(stats.reuseTokens,20);
  assert.equal(stats.tokens,40);
+});
+
+test('execution path classification is mutually exclusive',()=>{
+ const responses=[{cacheHit:true,coalesced:true,outputBudgetStrategy:'DETERMINISTIC'},{coalesced:true,outputBudgetStrategy:'DETERMINISTIC'},{outputBudgetStrategy:'DETERMINISTIC'},{cacheHit:'true'},{}];
+ assert.deepEqual(responses.map(inferenceExecutionKind),['CACHE','COALESCED','LOCAL','FRESH','FRESH']);
+ const s=summarizeInference(responses.map(response=>({request:{model:'m'},response})));
+ assert.equal(s.cacheHits,1);assert.equal(s.coalesced,1);assert.equal(s.deterministic,1);assert.equal(s.freshRecordCount,3);assert.equal(s.reuseRecordCount,2);
 });
