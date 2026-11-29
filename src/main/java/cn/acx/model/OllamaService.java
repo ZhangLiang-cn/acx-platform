@@ -39,8 +39,13 @@ public class OllamaService {
     private final ExecutorService pullExecutor=Executors.newSingleThreadExecutor(r->{var t=new Thread(r,"acx-ollama-pull");t.setDaemon(true);return t;});
     private final ConcurrentMap<String,PullJob> jobs=new ConcurrentHashMap<>();
     private final AtomicReference<String> activePull=new AtomicReference<>();
+    private final OllamaPullJournal journal;
+    private final UUID owner=UUID.randomUUID();
 
-    public OllamaService(@Value("$"+"{ACX_OLLAMA_URL:http://ollama:11434}") String baseUrl) {
+    public OllamaService(String baseUrl){this(baseUrl,null);}
+    @org.springframework.beans.factory.annotation.Autowired
+    public OllamaService(@Value("$"+"{ACX_OLLAMA_URL:http://ollama:11434}") String baseUrl,OllamaPullJournal journal) {
+        this.journal=journal;
         String value=Objects.requireNonNullElse(baseUrl,"").strip().replaceAll("/+$","");
         URI uri=URI.create(value);
         if(!"http".equals(uri.getScheme())||uri.getHost()==null||uri.getUserInfo()!=null||uri.getQuery()!=null||uri.getFragment()!=null)
@@ -146,17 +151,29 @@ public class OllamaService {
         if(!activePull.compareAndSet(null,id))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"已有一个本地模型下载任务正在运行，请等待完成后再下载。");
         PullJob job=new PullJob(id,name);
+        try{if(journal!=null)journal.create(owner,job.view());}
+        catch(RuntimeException e){activePull.compareAndSet(id,null);throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"无法持久化下载记录，未发起下载");}
         jobs.put(id,job);
         pruneJobs();
         try { pullExecutor.execute(()->runPull(job)); }
-        catch(RejectedExecutionException e){activePull.compareAndSet(id,null);jobs.remove(id);throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"本地模型下载队列暂不可用");}
+        catch(RejectedExecutionException e){job.fail("本地模型下载队列暂不可用");persistTerminal(job);activePull.compareAndSet(id,null);throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"本地模型下载队列暂不可用");}
         return job.view();
     }
 
     public PullView pullStatus(String id) {
         PullJob job=jobs.get(id);
-        if(job==null)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"下载任务不存在或已过期");
-        return job.view();
+        if(job!=null)return job.view();
+        if(journal!=null)return journal.find(id).orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"下载任务不存在或已过期"));
+        throw new ResponseStatusException(HttpStatus.NOT_FOUND,"下载任务不存在或已过期");
+    }
+    public List<PullView> downloadHistory(){
+        if(journal==null)return jobs.values().stream().map(PullJob::view).sorted(Comparator.comparing(PullView::updatedAt).reversed()).limit(30).toList();
+        return journal.recent().stream().map(row->{PullJob current=jobs.get(row.id());return current==null?row:current.view();}).toList();
+    }
+    private void persistTerminal(PullJob job){
+        if(journal==null)return;
+        try{journal.finish(owner,job.view());}
+        catch(RuntimeException e){org.slf4j.LoggerFactory.getLogger(OllamaService.class).warn("Ollama terminal journal update failed; download outcome requires verification");}
     }
 
     public record ReleaseResult(String outcome,Residency snapshot) {}
@@ -238,6 +255,7 @@ public class OllamaService {
         } catch(Exception e) {
             job.fail("本地模型下载失败或响应异常，请查看 Ollama 容器日志。");
         } finally {
+            persistTerminal(job);
             activePull.compareAndSet(job.id,null);
         }
     }

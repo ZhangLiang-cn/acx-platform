@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createPollGate,isActivePull,validPullView,layerProgress} from '../src/ollama-poll.mjs'
+import {createPollGate,isActivePull,validPullView,layerProgress,validPullHistory} from '../src/ollama-poll.mjs'
 
 test('single flight rejects overlapping queries and permits the next query',()=>{
  const gate=createPollGate(), first=gate.begin()
@@ -33,4 +33,12 @@ test('progress is current-layer only, never terminal or unknown',()=>{
  assert.equal(layerProgress({...job,completed:0,total:0}),null)
  assert.equal(layerProgress({...job,state:'SUCCEEDED'}),null)
  for(const value of [null,{...job,completed:1001},{...job,total:2**53},{...job,state:'INVALID'},{...job,updatedAt:'bad'}])assert.equal(validPullView(value),false)
+})
+
+test('history supports uncertain terminal outcomes and rejects duplicate ids',()=>{
+ const row={id:'x',model:'m:latest',state:'INTERRUPTED',stage:'待核实',completed:0,total:0,error:null,updatedAt:'2026-11-29T00:00:00Z'}
+ assert.equal(validPullHistory([row]),true)
+ assert.equal(validPullHistory([row,row]),false)
+ assert.equal(layerProgress(row),null)
+ assert.equal(isActivePull(row.state),false)
 })

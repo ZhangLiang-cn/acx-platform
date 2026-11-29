@@ -458,3 +458,15 @@ CREATE TABLE IF NOT EXISTS acx_eval_dispatch_events (
  note VARCHAR(200) NOT NULL,
  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Download journal stores intent before upstream I/O, and terminal evidence afterwards.
+CREATE TABLE IF NOT EXISTS acx_ollama_pulls (
+ id UUID PRIMARY KEY,
+ owner UUID NOT NULL,
+ model VARCHAR(120) NOT NULL,
+ state VARCHAR(12) NOT NULL CHECK(state IN ('QUEUED','SUCCEEDED','FAILED')),
+ error VARCHAR(500),
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS acx_ollama_pulls_recent_idx ON acx_ollama_pulls(created_at DESC,id DESC);

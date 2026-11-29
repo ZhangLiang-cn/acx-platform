@@ -47,6 +47,9 @@ curl -fsS --max-time 10 "$base/api/v1/model-runtime/local" "${mon[@]}" | jq -e '
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/ollama/residency")" == 401 ]]
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/ollama/pulls/active")" == 401 ]]
 curl -fsS --max-time 10 "$base/api/v1/ollama/pulls/active" "${auth[@]}" | jq -e 'has("job") and .job==null'
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/ollama/pulls")" == 401 ]]
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/ollama/pulls" "${mon[@]}")" == 403 ]]
+curl -fsS --max-time 10 "$base/api/v1/ollama/pulls" "${auth[@]}" | jq -e 'type=="array" and length==0'
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/ollama/residency/release" -H 'Content-Type: application/json' -d '{"model":"test","confirmed":true}')" == 401 ]]
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/ollama/residency/release" "${auth[@]}" -H 'Content-Type: application/json' -d '{"model":"test","confirmed":false}')" == 400 ]]
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/ollama/residency/release" "${mon[@]}" -H 'Content-Type: application/json' -d '{"model":"test","confirmed":true}')" == 403 ]]
