@@ -12,6 +12,7 @@ public class AcxController {
     private final ModelGateway gateway;
     private final EvaluationService evaluations;
     private final ModelHealthService health;
+    @org.springframework.beans.factory.annotation.Autowired(required=false) private cn.acx.evolution.CognitiveEvolutionService evolution;
     public AcxController(ModelGateway gateway,EvaluationService evaluations,ModelHealthService health) {this.gateway=gateway;this.evaluations=evaluations;this.health=health;}
     public record Chat(String modelId,String message,Integer maxOutputTokens,boolean reuseCache,List<cn.acx.cognitive.ConversationHistory.Turn> history) {
         public Chat(String modelId,String message,Integer maxOutputTokens,boolean reuseCache){this(modelId,message,maxOutputTokens,reuseCache,List.of());}
@@ -38,9 +39,15 @@ public class AcxController {
             var result=gateway.generateDirectCached(request.modelId(),request.message(),limit);
             var answer=result.answer();
             Map<String,Object> data=new LinkedHashMap<>();
-            data.put("content",answer.content());data.put("tokens",answer.tokens());data.put("promptTokens",answer.promptTokens());data.put("completionTokens",answer.completionTokens());data.put("finishReason",answer.finishReason());data.put("latencyMs",answer.latencyMs());data.put("cacheHit",result.cacheHit());data.put("coalesced",result.coalesced());data.put("calls",result.calls());return data;
+            data.put("content",answer.content());data.put("tokens",answer.tokens());data.put("promptTokens",answer.promptTokens());data.put("completionTokens",answer.completionTokens());data.put("finishReason",answer.finishReason());data.put("latencyMs",answer.latencyMs());data.put("cacheHit",result.cacheHit());data.put("coalesced",result.coalesced());data.put("calls",result.calls());
+            if(evolution!=null)try{data.put("observationId",evolution.observeDirect(request.modelId(),answer,result.calls()).toString());}catch(org.springframework.dao.DataAccessException e){org.slf4j.LoggerFactory.getLogger(AcxController.class).warn("Cognitive observation unavailable: {}",e.getClass().getSimpleName());}
+            return data;
         }
-        return gateway.generate(request.modelId(),cn.acx.cognitive.ConversationHistory.messages(history,request.message()),limit);
+        var answer=gateway.generate(request.modelId(),cn.acx.cognitive.ConversationHistory.messages(history,request.message()),limit);
+        if(evolution==null)return answer;
+        Map<String,Object> data=new LinkedHashMap<>();data.put("content",answer.content());data.put("tokens",answer.tokens());data.put("promptTokens",answer.promptTokens());data.put("completionTokens",answer.completionTokens());data.put("finishReason",answer.finishReason());data.put("latencyMs",answer.latencyMs());data.put("calls",1);
+        try{data.put("observationId",evolution.observeDirect(request.modelId(),answer,1).toString());}catch(org.springframework.dao.DataAccessException e){org.slf4j.LoggerFactory.getLogger(AcxController.class).warn("Cognitive observation unavailable: {}",e.getClass().getSimpleName());}
+        return data;
     }
     @PostMapping(value="/api/v1/chat/stream",produces="application/x-ndjson")
     public void stream(@RequestBody Chat request,jakarta.servlet.http.HttpServletResponse response) throws java.io.IOException {

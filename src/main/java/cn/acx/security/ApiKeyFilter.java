@@ -67,6 +67,7 @@ public class ApiKeyFilter extends OncePerRequestFilter {
                 case "/api/v1/chat" -> "CHAT";
                 case "/api/v1/chat/stream" -> "CHAT_STREAM";
                 case "/api/v1/acx/chat" -> "ENHANCED_CHAT";
+                case "/api/v1/cognitive-evolution/proposals" -> "EVOLUTION_PROPOSAL";
                 case "/api/v1/cognitive-comparisons" -> "COGNITIVE_COMPARISON";
                 case "/v1/chat/completions" -> "COMPAT_CHAT";
                 default -> null;
