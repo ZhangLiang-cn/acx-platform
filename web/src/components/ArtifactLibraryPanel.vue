@@ -58,6 +58,7 @@ function date(value:string){const d=new Date(value);return Number.isNaN(d.getTim
  <label class="library-format">下载格式<select aria-label="文件库下载格式" v-model="format" :disabled="busy||working||!!active"><option v-for="item in artifactFormats" :key="item.value" :value="item.value">{{item.label}}</option></select></label>
  <p v-if="issue" role="alert" class="error">{{issue}}</p>
  <p v-if="downloadStatus" role="status" class="library-download-status">{{downloadStatus}}</p>
+ <p v-if="format==='PPTX'" class="library-caption">16:9 文本分页演示 · 不调用模型 · 最多64页。</p>
  <p v-if="format==='MD'" class="library-caption">原始内容未经 HTML 清理，请使用可信编辑器以文本方式打开。</p>
  <div v-if="!result" class="library-empty" role="status">{{working||!attempted?'正在读取归档文件…':issue?'文件列表暂不可用，请刷新重试。':'尚未读取归档文件。'}}</div>
  <template v-else>

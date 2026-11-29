@@ -103,6 +103,13 @@ def main():
             assert excel_event.value.suggested_filename.endswith(".xlsx")
             with zipfile.ZipFile(excel_event.value.path()) as package:
                 assert b"CI artifact content" in package.read("xl/worksheets/sheet1.xml")
+            page.get_by_role("combobox", name="文件库下载格式").select_option("PPTX")
+            with page.expect_download() as ppt_event:
+                library_download.click()
+            assert ppt_event.value.suggested_filename.endswith(".pptx")
+            with zipfile.ZipFile(ppt_event.value.path()) as package:
+                assert "ppt/presentation.xml" in package.namelist()
+                assert b"CI artifact content" in package.read("ppt/slides/slide1.xml")
             page.get_by_role("combobox", name="文件库下载格式").select_option("MD")
             with page.expect_download() as markdown_event:
                 library_download.click()

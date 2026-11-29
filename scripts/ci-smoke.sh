@@ -110,7 +110,7 @@ word_sha=$(curl -fsS --max-time 10 "$base/api/v1/tasks/$artifact_task/artifact/v
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/tasks/$artifact_task/artifact/download?format=HTML" "${auth[@]}")" == 400 ]]
 excel_sha=$(curl -fsS --max-time 10 "$base/api/v1/tasks/$artifact_task/artifact/variant?format=XLSX" "${auth[@]}" | jq -er '.sha256')
 [[ "$(curl -fsS --max-time 10 "$base/api/v1/tasks/$artifact_task/artifact/download?format=XLSX" "${auth[@]}" | sha256sum | cut -d' ' -f1)" == "$excel_sha" ]]
-for format in MD ZIP; do
+for format in MD ZIP PPTX; do
   derived_sha=$(curl -fsS --max-time 10 "$base/api/v1/tasks/$artifact_task/artifact/variant?format=$format" "${auth[@]}" | jq -er '.sha256')
   [[ "$(curl -fsS --max-time 10 "$base/api/v1/tasks/$artifact_task/artifact/download?format=$format" "${auth[@]}" | sha256sum | cut -d' ' -f1)" == "$derived_sha" ]]
 done

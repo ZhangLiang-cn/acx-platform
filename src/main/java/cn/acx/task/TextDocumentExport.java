@@ -21,7 +21,7 @@ final class TextDocumentExport {
         <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
         <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
         </Relationships>""";
-    private static String validatedText(byte[] source){
+    static String validatedText(byte[] source){
         String text=new String(source,StandardCharsets.UTF_8);
         if(!java.util.Arrays.equals(TaskArtifactStore.encode(text),source)||text.codePoints().anyMatch(c->c==0xFFFE||c==0xFFFF))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"归档包含无法导出为 Office 文档的字符");

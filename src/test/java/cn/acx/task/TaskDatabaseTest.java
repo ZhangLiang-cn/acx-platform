@@ -69,6 +69,10 @@ class TaskDatabaseTest {
             assertTrue(excel.metadata().filename().endsWith(".xlsx"));
             assertEquals(TaskArtifactStore.sha256(excel.content()),excel.metadata().sha256());
             assertArrayEquals(excel.content(),artifacts.export(id,"XLSX").content());
+            var ppt=artifacts.export(id,"PPTX");
+            assertTrue(ppt.metadata().filename().endsWith(".pptx"));
+            assertEquals(TaskArtifactStore.sha256(ppt.content()),ppt.metadata().sha256());
+            assertArrayEquals(ppt.content(),artifacts.export(id,"PPTX").content());
             var md=artifacts.export(id,"MD");
             assertTrue(md.metadata().filename().endsWith(".md"));
             assertArrayEquals(file.content(),md.content());
