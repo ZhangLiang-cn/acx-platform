@@ -31,11 +31,13 @@ public class EvaluationBatchService {
             EvaluationService.validate(item.question(),8000,"题目");
             EvaluationService.validate(item.expected(),2000,"标准答案");
         }
-        String name=gateway.modelName(input.modelId());
+        String name; Object identity;
+        synchronized(gateway){name=gateway.modelName(input.modelId());identity=gateway.configurationIdentity(input.modelId());}
+        String fingerprint=ModelGateway.evaluationFingerprint(identity);
         UUID id=UUID.randomUUID();
         transactions.executeWithoutResult(status->{
-            jdbc.update("INSERT INTO acx_eval_batches(id,title,model_id,model_name,max_output_tokens,state) VALUES (?,?,?,?,?,'DRAFT')",
-                id,input.title().strip(),input.modelId(),name,budget);
+            jdbc.update("INSERT INTO acx_eval_batches(id,title,model_id,model_name,max_output_tokens,state,config_fingerprint) VALUES (?,?,?,?,?,'DRAFT',?)",
+                id,input.title().strip(),input.modelId(),name,budget,fingerprint);
             int i=0;
             for(var item:input.items())jdbc.update("INSERT INTO acx_eval_batch_items(batch_id,item_no,question,expected,state) VALUES (?,?,?,?,'PENDING')",id,++i,item.question(),item.expected());
         });
@@ -106,7 +108,9 @@ public class EvaluationBatchService {
             jdbc.update("UPDATE acx_eval_batches SET state='CANCELLED',updated_at=now() WHERE id=?",id);
         });
     }
-    public record Claim(UUID batchId,int itemNo,String modelId,String modelName,int budget,String question,String expected){}
+    public record Claim(UUID batchId,int itemNo,String modelId,String modelName,int budget,String question,String expected,String configFingerprint){
+        public Claim(UUID batchId,int itemNo,String modelId,String modelName,int budget,String question,String expected){this(batchId,itemNo,modelId,modelName,budget,question,expected,null);}
+    }
     private void expireClaims(){
         var expired=jdbc.queryForList("""
             SELECT b.id FROM acx_eval_batches b WHERE b.state IN ('RUNNING','PAUSED','READY')
@@ -137,7 +141,7 @@ public class EvaluationBatchService {
             int no=((Number)i.get("item_no")).intValue();
             jdbc.update("UPDATE acx_eval_batches SET state='RUNNING',updated_at=now() WHERE id=?",id);
             jdbc.update("UPDATE acx_eval_batch_items SET state='RUNNING',lease_until=now()+interval '35 minutes' WHERE batch_id=? AND item_no=?",id,no);
-            return new Claim(id,no,(String)b.get("model_id"),(String)b.get("model_name"),((Number)b.get("max_output_tokens")).intValue(),(String)i.get("question"),(String)i.get("expected"));
+            return new Claim(id,no,(String)b.get("model_id"),(String)b.get("model_name"),((Number)b.get("max_output_tokens")).intValue(),(String)i.get("question"),(String)i.get("expected"),(String)b.get("config_fingerprint"));
         });
     }
     public void finish(Claim c,UUID runId,String error){
