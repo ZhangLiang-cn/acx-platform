@@ -43,3 +43,14 @@ test('responded probes with missing or invalid latency are not eligible',()=>{
  }
  assert.equal(healthStates([{...profiles[0],latencyMs:0}],now).get('a'),'RESPONDED');
 });
+
+test('missing price and capability maps fail closed',()=>{
+ assert.deepEqual(routePreflight(models,profiles,null,null,'LOW_COST','CNY',now).candidates,[]);
+ assert.deepEqual(routePreflight(models,profiles,null,null,'CAPABILITY','CNY',now).candidates,[]);
+});
+test('malformed health snapshots cannot crash the routing console',()=>{
+ for(const snapshot of [null,undefined,{},[null,{}, {modelId:''}]]){
+  assert.equal(healthStates(snapshot,now).size,0);
+  assert.deepEqual(routePreflight(models,snapshot,{}, {},'LOCAL_FIRST','CNY',now).candidates,[]);
+ }
+});
