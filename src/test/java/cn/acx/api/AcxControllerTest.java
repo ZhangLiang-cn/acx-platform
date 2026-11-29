@@ -15,7 +15,7 @@ class AcxControllerTest {
   when(gateway.generate(eq("local"),anyList(),eq(256))).thenReturn(new ModelGateway.Answer("继续",4L,2L,2L,"stop",1));
   var controller=new AcxController(gateway,mock(EvaluationService.class),mock(ModelHealthService.class));
   var history=List.of(new ConversationHistory.Turn("user","第一问"),new ConversationHistory.Turn("assistant","第一答"));
-  var answer=controller.chat(new AcxController.Chat("local","第二问",256,false,history));
+  var answer=(ModelGateway.Answer)controller.chat(new AcxController.Chat("local","第二问",256,false,history));
   assertEquals("继续",answer.content());
   verify(gateway).generate(eq("local"),argThat(messages->messages.size()==3&&messages.get(0).get("content").equals("第一问")&&messages.get(1).get("content").equals("第一答")&&messages.get(2).get("content").equals("第二问")),eq(256));
  }
