@@ -51,6 +51,28 @@ class BudgetBatchEvidenceTest {
         e=BudgetBatchEvidence.aggregate(rows).diagnostics().efficiency();
         assertNull(e.baselineTokensPerSuccess());assertEquals(80.0,e.candidateTokensPerSuccess());assertNull(e.unitSuccessSavingsPercent());
     }
+    @Test void exposesBoundedPairedDiagnosticsWithoutInventingMissingMeasurements(){
+        UUID id=UUID.randomUUID(),policy=UUID.randomUUID();
+        var rows=List.of(
+            new BudgetBatchEvidence.Row(id,policy,"m","fp","DEV",0,"RUNNING",true,true,false,Long.MAX_VALUE,0L,20L,10L),
+            new BudgetBatchEvidence.Row(id,policy,"m","fp","DEV",0,"RUNNING",true,false,true,null,10L,-1L,20L),
+            new BudgetBatchEvidence.Row(id,policy,"m","fp","DEV",0,"RUNNING",false,true,true,4L,5L,6L,7L));
+        var report=BudgetBatchEvidence.aggregate(rows);
+        assertNull(report.diagnostics().tokenSavingsPercent());
+        assertNull(report.diagnostics().exactPairedP());
+        var pairs=report.diagnostics().pairs();
+        assertEquals("REGRESSION",pairs.get(0).outcome());
+        assertEquals(Long.toString(Long.MAX_VALUE),pairs.get(0).baselineTokens());
+        assertEquals("-9223372036854775807",pairs.get(0).tokenDelta());
+        assertEquals("IMPROVEMENT",pairs.get(1).outcome());
+        assertNull(pairs.get(1).baselineTokens());assertNull(pairs.get(1).candidateTokens());
+        assertNull(pairs.get(1).baselineLatencyMs());assertNull(pairs.get(1).candidateLatencyMs());
+        assertEquals("UNVERIFIED",pairs.get(2).outcome());assertNull(pairs.get(2).tokenDelta());
+        assertEquals(3,pairs.get(2).ordinal());
+        assertEquals(10,BudgetBatchEvidence.pairDiagnostics(Collections.nCopies(15,rows.getFirst())).size());
+        var unfinished=BudgetBatchEvidence.aggregate(List.of(rows.getFirst()));
+        assertEquals(1,unfinished.knownTokens());assertNull(unfinished.diagnostics().tokenSavingsPercent());
+    }
     @Test void pairedTestIsExactAndTwoSided(){
         assertEquals(1.0,BudgetBatchEvidence.exactPairedP(0,0));
         assertEquals(1.0,BudgetBatchEvidence.exactPairedP(2,2));

@@ -3,6 +3,7 @@ import {ref,computed,onUnmounted} from 'vue'
 import type {BudgetBatchEvidence,BudgetRecommendations,BudgetDatasetAccess} from '../evaluation-dataset'
 import type {BudgetPolicy} from '../budget-policy'
 import {validBudgetEfficiency} from '../budget-efficiency.mjs'
+import BudgetPairDiagnostics from './BudgetPairDiagnostics.vue'
 const props=defineProps<{datasetId:string,busy:boolean,policies:BudgetPolicy[],access:BudgetDatasetAccess}>()
 const rows=ref<BudgetBatchEvidence[]|null>(null),recommend=ref<BudgetRecommendations|null>(null),busyLocal=ref(false),issue=ref(''),scope=ref('')
 let generation=0
@@ -29,13 +30,14 @@ function compare(r:BudgetBatchEvidence){return work(async t=>{const data=await p
  </tbody></table></div>
  <div v-if="selectedReport" class="gate-diagnostics" aria-label="专项验收诊断">
   <div class="section-head"><div><h4>专项验收诊断</h4><p>{{labels.get(selectedReport.policyId)||selectedReport.policyId}} · {{selectedReport.split}} · {{selectedReport.valid}} / {{selectedReport.planned}} 有效配对</p></div><button class="secondary" type="button" @click="selectedGate=null">关闭</button></div>
-  <div class="gate-metrics"><div><small>候选改善题数</small><strong>{{selectedReport.diagnostics.improvements}}</strong></div><div><small>候选退化题数</small><strong>{{selectedReport.diagnostics.regressions}}</strong></div><div><small>实测 Token 节省</small><strong>{{selectedReport.diagnostics.tokenSavingsPercent==null?'—':metric(selectedReport.diagnostics.tokenSavingsPercent)+'%'}}</strong></div></div>
+  <div class="gate-metrics"><div><small>候选改善题数</small><strong>{{selectedReport.diagnostics.improvements}}</strong></div><div><small>候选退化题数</small><strong>{{selectedReport.diagnostics.regressions}}</strong></div><div><small>实测 Token 节省</small><strong>{{!selectedReport.complete||selectedReport.diagnostics.tokenSavingsPercent==null?'—':metric(selectedReport.diagnostics.tokenSavingsPercent)+'%'}}</strong></div></div>
   <div v-if="efficiency" class="efficiency-summary" aria-label="单位成功任务效率">
    <div class="section-head"><div><h4>单位成功任务效率</h4><p>全部配对尝试的 Token（包括错误答案）除以各自成功题数</p></div></div>
    <div class="gate-metrics"><div><small>基线 Token / 成功题</small><strong>{{metric(efficiency.baselineTokensPerSuccess)}}</strong></div><div><small>候选 Token / 成功题</small><strong>{{metric(efficiency.candidateTokensPerSuccess)}}</strong></div><div><small>单位成功 Token 节省</small><strong>{{efficiency.unitSuccessSavingsPercent==null?'—':metric(efficiency.unitSuccessSavingsPercent)+'%'}}</strong></div></div>
    <p class="gate-note">有效耗时配对 {{efficiency.latencyPairs}} / {{selectedReport.valid}} · 候选平均耗时差 {{efficiency.latencyPairs?metric(selectedReport.meanLatencyDelta)+' ms':'—'}}。正值表示候选较慢。缺失用量或没有成功题时不推算对应指标。</p>
   </div>
   <p v-else class="gate-note">当前报告无有效单位成功效率数据，请刷新或升级服务端。</p>
+  <BudgetPairDiagnostics :report="selectedReport"/>
   <div class="gate-checks"><div v-for="c in selectedReport.diagnostics.checks" :key="c.code"><span>{{gateLabels[c.code]||c.code}}</span><b :class="c.passed?'gate-pass':'gate-fail'">{{c.passed?'通过':'未通过'}}</b></div></div>
   <p class="gate-note">配对精确检验 p = {{selectedReport.diagnostics.exactPairedP==null?'未知':selectedReport.diagnostics.exactPairedP.toFixed(4)}}。仅为单批描述性指标，不是晋级门槛；题量较小，不能据此证明通用能力提升或实际费用节省。</p>
  </div>

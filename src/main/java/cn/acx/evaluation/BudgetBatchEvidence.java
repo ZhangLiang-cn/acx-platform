@@ -14,9 +14,11 @@ public class BudgetBatchEvidence {
     public record GateCheck(String code,boolean passed){}
     @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)
     public record Efficiency(int latencyPairs,Double baselineTokensPerSuccess,Double candidateTokensPerSuccess,Double unitSuccessSavingsPercent){}
-    public record Diagnostics(int improvements,int regressions,Double tokenSavingsPercent,Double exactPairedP,List<GateCheck> checks,Efficiency efficiency){
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)
+    public record PairDiagnostic(int ordinal,String outcome,String baselineTokens,String candidateTokens,String tokenDelta,Long baselineLatencyMs,Long candidateLatencyMs){}
+    public record Diagnostics(int improvements,int regressions,Double tokenSavingsPercent,Double exactPairedP,List<GateCheck> checks,Efficiency efficiency,List<PairDiagnostic> pairs){
         public Diagnostics(int improvements,int regressions,Double tokenSavingsPercent,Double exactPairedP,List<GateCheck> checks){
-            this(improvements,regressions,tokenSavingsPercent,exactPairedP,checks,null);
+            this(improvements,regressions,tokenSavingsPercent,exactPairedP,checks,null,List.of());
         }
     }
     public record Report(UUID batchId,UUID policyId,String modelId,String fingerprint,String split,int offset,String state,
@@ -88,7 +90,7 @@ public class BudgetBatchEvidence {
             new GateCheck("NO_REGRESSION",regressions==0&&b>=a),
             new GateCheck("TOKEN_SAVINGS",known==rows.size()&&savings));
         boolean ready=checks.stream().allMatch(GateCheck::passed);
-        Double percent=known==rows.size()&&ta.signum()>0?new java.math.BigDecimal(ta.subtract(tb)).multiply(java.math.BigDecimal.valueOf(100))
+        Double percent=complete&&known==rows.size()&&ta.signum()>0?new java.math.BigDecimal(ta.subtract(tb)).multiply(java.math.BigDecimal.valueOf(100))
             .divide(new java.math.BigDecimal(ta),java.math.MathContext.DECIMAL64).doubleValue():null;
         // Include all paired attempt usage, including wrong answers, in unit-success cost.
         // Suppress the metric unless the entire batch has finished with known paired usage.
@@ -97,9 +99,28 @@ public class BudgetBatchEvidence {
         Double unitB=fullUsage&&b>0?tb.doubleValue()/b:null;
         Double unitSavings=unitA!=null&&unitB!=null&&unitA>0?100.0*(1-unitB/unitA):null;
         var efficiency=new Efficiency(latencies,unitA,unitB,unitSavings);
-        var diagnostics=new Diagnostics(improvements,regressions,percent,valid==rows.size()&&rows.size()<=10?exactPairedP(improvements,regressions):null,checks,efficiency);
+        var diagnostics=new Diagnostics(improvements,regressions,percent,complete&&rows.size()<=10?exactPairedP(improvements,regressions):null,checks,efficiency,pairDiagnostics(rows));
         return new Report(first.batchId(),first.policyId(),first.modelId(),first.fingerprint(),first.split(),first.offset(),first.state(),
             rows.size(),valid,known,a,b,regressions,known==0?null:ta.doubleValue()/known,known==0?null:tb.doubleValue()/known,latencies==0?null:lat/latencies,complete,ready,diagnostics);
+    }
+    static List<PairDiagnostic> pairDiagnostics(List<Row> rows){
+        var result=new ArrayList<PairDiagnostic>(Math.min(rows.size(),10));
+        for(int i=0;i<Math.min(rows.size(),10);i++){
+            var r=rows.get(i);
+            if(!r.valid()){
+                result.add(new PairDiagnostic(i+1,"UNVERIFIED",null,null,null,null,null));
+                continue;
+            }
+            String outcome=r.baselinePass()?(r.candidatePass()?"BOTH_PASS":"REGRESSION"):(r.candidatePass()?"IMPROVEMENT":"BOTH_FAIL");
+            Long a=r.baselineTokens(),b=r.candidateTokens();
+            boolean known=a!=null&&b!=null&&a>=0&&b>=0;
+            Long la=r.baselineLatency(),lb=r.candidateLatency();
+            boolean latency=la!=null&&lb!=null&&la>=0&&lb>=0;
+            result.add(new PairDiagnostic(i+1,outcome,known?a.toString():null,known?b.toString():null,
+                known?java.math.BigInteger.valueOf(b).subtract(java.math.BigInteger.valueOf(a)).toString():null,
+                latency?la:null,latency?lb:null));
+        }
+        return List.copyOf(result);
     }
     // Two-sided conditional exact McNemar test; descriptive only and not a promotion criterion.
     static double exactPairedP(int wins,int losses){
