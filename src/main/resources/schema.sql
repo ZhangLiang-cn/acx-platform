@@ -399,3 +399,5 @@ CREATE TABLE IF NOT EXISTS acx_task_artifacts (
  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
  FOREIGN KEY(task_id,step_no) REFERENCES acx_task_steps(task_id,step_no) ON DELETE CASCADE
 );
+
+CREATE INDEX IF NOT EXISTS acx_task_artifacts_recent_idx ON acx_task_artifacts(created_at DESC,task_id DESC);

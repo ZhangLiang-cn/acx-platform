@@ -63,6 +63,14 @@ def main():
             with page.expect_download() as library_event:
                 library_download.click()
             assert library_event.value.path().read_bytes() == b"CI artifact content"
+            page.get_by_role("combobox", name="文件库下载格式").select_option("DOCX")
+            with page.expect_download() as word_event:
+                library_download.click()
+            import zipfile
+            assert word_event.value.suggested_filename.endswith(".docx")
+            with zipfile.ZipFile(word_event.value.path()) as package:
+                assert set(package.namelist()) == {"[Content_Types].xml", "_rels/.rels", "word/document.xml"}
+                assert b"CI artifact content" in package.read("word/document.xml")
             logout = page.get_by_role("button", name="退出", exact=True)
             logout.click()
             expect(login).to_be_visible()

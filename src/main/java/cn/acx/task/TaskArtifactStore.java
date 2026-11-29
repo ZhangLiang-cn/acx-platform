@@ -59,6 +59,16 @@ public class TaskArtifactStore {
             throw new ResponseStatusException(HttpStatus.CONFLICT,"交付文件完整性验证失败");
         return file;
     }
+    /** Derived formats are generated from a verified immutable source, never from model-supplied package parts. */
+    public Download export(UUID id,String format){
+        if(!"TXT".equals(format)&&!"DOCX".equals(format))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"不支持的交付格式");
+        var source=read(id);
+        if("TXT".equals(format))return source;
+        byte[] bytes=TextDocumentExport.docx(source.content());
+        var m=source.metadata();
+        return new Download(new Metadata(id,m.stepNo(),"acx-result-"+id+".docx",bytes.length,sha256(bytes),m.createdAt()),bytes);
+    }
     /** Explicit, idempotent backfill for tasks completed before the artifact table existed. */
     public Metadata ensure(UUID id){
         return tx.execute(status->{

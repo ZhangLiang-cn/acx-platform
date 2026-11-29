@@ -1,6 +1,6 @@
-import type {TaskArtifact} from './task-artifact'
-export function validArtifact(a:TaskArtifact,id:string){
- return a.taskId===id&&a.filename==='acx-result-'+id+'.txt'&&Number.isSafeInteger(a.bytes)&&a.bytes>=1&&a.bytes<=64000&&/^[0-9a-f]{64}$/.test(a.sha256)
+import type {TaskArtifact,ArtifactFormat} from './task-artifact'
+export function validArtifact(a:TaskArtifact,id:string,format:ArtifactFormat='TXT'){
+ return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)&&a.taskId===id&&a.filename==='acx-result-'+id+'.'+format.toLowerCase()&&Number.isSafeInteger(a.bytes)&&a.bytes>=1&&a.bytes<=(format==='TXT'?64000:1000000)&&/^[0-9a-f]{64}$/.test(a.sha256)
 }
 export async function verifyArtifact(a:TaskArtifact,blob:Blob){
  if(blob.size!==a.bytes)throw Error('下载字节数不一致')

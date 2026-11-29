@@ -73,6 +73,9 @@ curl -fsS --max-time 10 "$base/api/v1/tasks/$artifact_task/artifact/download" "$
 curl -fsS --max-time 10 "$base/api/v1/tasks/artifacts?search=CI%20artifact" "${auth[@]}" | jq -e '.items|length==1'
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/tasks/artifacts")" == 401 ]]
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/tasks/artifacts?page=-1" "${auth[@]}")" == 400 ]]
+word_sha=$(curl -fsS --max-time 10 "$base/api/v1/tasks/$artifact_task/artifact/variant?format=DOCX" "${auth[@]}" | jq -er '.sha256')
+[[ "$(curl -fsS --max-time 10 "$base/api/v1/tasks/$artifact_task/artifact/download?format=DOCX" "${auth[@]}" | sha256sum | cut -d' ' -f1)" == "$word_sha" ]]
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/tasks/$artifact_task/artifact/download?format=HTML" "${auth[@]}")" == 400 ]]
 memory='{"kind":"MEMORY","title":"CI fixture","source":"CI only","content":"ACX CI persistence fixture"}'
 id=$(curl -fsS --max-time 10 "$base/api/v1/context" "${auth[@]}" -H 'Content-Type: application/json' -d "$memory" | jq -er '.id')
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/context" "${auth[@]}" -H 'Content-Type: application/json' -d "$memory")" == 409 ]]

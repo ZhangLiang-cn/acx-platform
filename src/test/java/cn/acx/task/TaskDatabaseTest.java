@@ -61,6 +61,11 @@ class TaskDatabaseTest {
             assertArrayEquals("42".getBytes(java.nio.charset.StandardCharsets.UTF_8),file.content());
             assertEquals(TaskArtifactStore.sha256(file.content()),file.metadata().sha256());
             assertEquals(file.metadata(),artifacts.ensure(id));
+            var word=artifacts.export(id,"DOCX");
+            assertTrue(word.metadata().filename().endsWith(".docx"));
+            assertEquals(TaskArtifactStore.sha256(word.content()),word.metadata().sha256());
+            assertArrayEquals(word.content(),artifacts.export(id,"DOCX").content());
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,()->artifacts.export(id,"HTML"));
             var library=artifacts.list("checkpoint test",0);
             assertEquals(1,library.items().size());assertEquals(file.metadata(),library.items().getFirst().artifact());
             assertTrue(artifacts.list("%",0).items().isEmpty());
@@ -68,6 +73,7 @@ class TaskDatabaseTest {
             jdbc.update("UPDATE acx_task_artifacts SET content=? WHERE task_id=?","43".getBytes(java.nio.charset.StandardCharsets.UTF_8),id);
             assertThrows(org.springframework.web.server.ResponseStatusException.class,()->artifacts.read(id));
             assertThrows(org.springframework.web.server.ResponseStatusException.class,()->artifacts.ensure(id));
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,()->artifacts.export(id,"DOCX"));
             jdbc.update("DELETE FROM acx_task_artifacts WHERE task_id=?",id);
             assertEquals(file.metadata().sha256(),artifacts.ensure(id).sha256());
         }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}

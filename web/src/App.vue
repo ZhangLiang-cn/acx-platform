@@ -2,7 +2,7 @@
 import IndependentComparisonPanel from "./components/IndependentComparisonPanel.vue"
 import TaskArtifactPanel from "./components/TaskArtifactPanel.vue"
 import ArtifactLibraryPanel from "./components/ArtifactLibraryPanel.vue"
-import type {TaskArtifact,TaskArtifactAccess,TaskArtifactPage,ArtifactLibraryAccess} from "./task-artifact"
+import type {TaskArtifact,TaskArtifactAccess,TaskArtifactPage,ArtifactLibraryAccess,ArtifactFormat} from "./task-artifact"
 import MemoryReviewPanel from "./components/MemoryReviewPanel.vue"
 import MemoryExtractionPanel from "./components/MemoryExtractionPanel.vue"
 import type {MemoryExtractionRequest,MemoryCandidate,MemoryExtractionResult} from "./memory-extraction"
@@ -276,18 +276,21 @@ const taskFinalOutput=computed(()=>{const d=taskDetail.value;if(!d||d.task.state
 const taskCopyStatus=ref('')
 watch([()=>taskDetail.value?.task.id,taskFinalOutput],()=>{taskCopyStatus.value=''})
 async function copyTaskResult(){const id=taskDetail.value?.task.id,output=taskFinalOutput.value;if(!id||!output)return;taskCopyStatus.value='正在复制…';try{await navigator.clipboard.writeText(output);if(taskDetail.value?.task.id===id&&taskFinalOutput.value===output)taskCopyStatus.value='已复制'}catch{if(taskDetail.value?.task.id===id&&taskFinalOutput.value===output)taskCopyStatus.value='复制失败，请选择文本手动复制'}}
+function artifactVariant(id:string,format:ArtifactFormat){return api<TaskArtifact>('/api/v1/tasks/'+encodeURIComponent(id)+'/artifact/variant?format='+format)}
 const taskArtifactAccess:TaskArtifactAccess={
+ variant:artifactVariant,
  ensure:id=>api<TaskArtifact>('/api/v1/tasks/'+encodeURIComponent(id)+'/artifact',{}),
  download:artifact=>downloadArchivedArtifact(artifact,true)
 }
 const artifactLibraryAccess:ArtifactLibraryAccess={
+ variant:artifactVariant,
  list:(query,page)=>api<TaskArtifactPage>('/api/v1/tasks/artifacts?search='+encodeURIComponent(query)+'&page='+page),
  download:artifact=>downloadArchivedArtifact(artifact,false)
 }
 async function downloadArchivedArtifact(artifact:TaskArtifact,requireSelectedTask:boolean){
   const session=key.value,controller=new AbortController(),timeout=window.setTimeout(()=>controller.abort(),30000)
   try{
-   const response=await fetch('/api/v1/tasks/'+encodeURIComponent(artifact.taskId)+'/artifact/download',{headers:{'X-ACX-Key':session},cache:'no-store',signal:controller.signal})
+   const response=await fetch('/api/v1/tasks/'+encodeURIComponent(artifact.taskId)+'/artifact/download?format='+(artifact.filename.endsWith('.docx')?'DOCX':'TXT'),{headers:{'X-ACX-Key':session},cache:'no-store',signal:controller.signal})
    if(!response.ok)throw Error('文件下载失败（HTTP '+response.status+'）')
    if(response.headers.get('X-ACX-Content-SHA256')!==artifact.sha256)throw Error('文件指纹响应不一致')
    const blob=await response.blob()

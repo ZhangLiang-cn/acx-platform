@@ -17,14 +17,15 @@ public class TaskController {
     @PostMapping("/{id}/retry") public Object retry(@PathVariable UUID id){return service.retry(id);}
     @PostMapping("/{id}/artifact") public Object materialize(@PathVariable UUID id){return artifacts.ensure(id);}
     @GetMapping("/{id}/artifact") public Object artifact(@PathVariable UUID id){return artifacts.metadata(id);}
-    @GetMapping("/{id}/artifact/download") public org.springframework.http.ResponseEntity<byte[]> download(@PathVariable UUID id){
-        var file=artifacts.read(id);
+    @GetMapping("/{id}/artifact/variant") public Object variant(@PathVariable UUID id,@RequestParam(defaultValue="TXT") String format){return artifacts.export(id,format).metadata();}
+    @GetMapping("/{id}/artifact/download") public org.springframework.http.ResponseEntity<byte[]> download(@PathVariable UUID id,@RequestParam(defaultValue="TXT") String format){
+        var file=artifacts.export(id,format);
         return org.springframework.http.ResponseEntity.ok()
             .header("Content-Disposition","attachment; filename=\""+file.metadata().filename()+"\"")
             .header("X-Content-Type-Options","nosniff")
             .header("Cache-Control","no-store")
             .header("X-ACX-Content-SHA256",file.metadata().sha256())
-            .contentType(org.springframework.http.MediaType.parseMediaType("text/plain;charset=UTF-8"))
+            .contentType(org.springframework.http.MediaType.parseMediaType("DOCX".equals(format)?"application/vnd.openxmlformats-officedocument.wordprocessingml.document":"text/plain;charset=UTF-8"))
             .contentLength(file.content().length).body(file.content());
     }
     @PostMapping("/{id}/cancel") public Object cancel(@PathVariable UUID id){return service.cancel(id);}
