@@ -20,3 +20,9 @@ export function layerProgress(job){
 }
 
 export function validPullHistory(rows){return Array.isArray(rows)&&rows.length<=30&&rows.every(validPullView)&&new Set(rows.map(j=>j.id)).size===rows.length}
+
+export function summarizePullHistory(rows){
+ const result={total:rows.length,active:0,succeeded:0,failed:0,uncertain:0}
+ for(const row of rows){if(isActivePull(row.state))result.active++;else if(row.state==='SUCCEEDED')result.succeeded++;else if(row.state==='FAILED')result.failed++;else if(row.state==='INTERRUPTED')result.uncertain++}
+ return result
+}

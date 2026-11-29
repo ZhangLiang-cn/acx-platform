@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createPollGate,isActivePull,validPullView,layerProgress,validPullHistory} from '../src/ollama-poll.mjs'
+import {createPollGate,isActivePull,validPullView,layerProgress,validPullHistory,summarizePullHistory} from '../src/ollama-poll.mjs'
 
 test('single flight rejects overlapping queries and permits the next query',()=>{
  const gate=createPollGate(), first=gate.begin()
@@ -41,4 +41,9 @@ test('history supports uncertain terminal outcomes and rejects duplicate ids',()
  assert.equal(validPullHistory([row,row]),false)
  assert.equal(layerProgress(row),null)
  assert.equal(isActivePull(row.state),false)
+})
+
+test('download summary keeps unverified outcomes separate from confirmed failure',()=>{
+ assert.deepEqual(summarizePullHistory(['QUEUED','PULLING','SUCCEEDED','FAILED','INTERRUPTED'].map(state=>({state}))),{total:5,active:2,succeeded:1,failed:1,uncertain:1})
+ assert.deepEqual(summarizePullHistory([]),{total:0,active:0,succeeded:0,failed:0,uncertain:0})
 })

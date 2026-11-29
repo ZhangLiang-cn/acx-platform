@@ -79,8 +79,27 @@ def main():
             page.screenshot(path=str(output / "model-residency-mobile-fixture.png"), full_page=True)
             page.set_viewport_size({"width": 1440, "height": 900})
             page.unroute(pattern)
+            with page.expect_response(lambda response: response.url.endswith("/api/v1/ollama/residency")) as actual:
+                residency.get_by_role("button", name="刷新驻留状态").click()
+            assert actual.value.ok
+            observed = actual.value.json()
+            if observed["available"]:
+                expect(residency.get_by_text("ci-fixture:latest", exact=True)).to_have_count(0)
+            else:
+                expect(residency.get_by_text("ci-fixture:latest", exact=True)).to_be_visible()
+                expect(residency.get_by_text("下方为上次成功快照", exact=False)).to_be_visible()
+                expect(residency.get_by_role("button", name="释放驻留", exact=True)).to_be_disabled()
+            # A fresh successful empty snapshot must replace stale evidence.
+            page.route(pattern, lambda route: route.fulfill(json={**fixture, "models": []}))
             residency.get_by_role("button", name="刷新驻留状态").click()
             expect(residency.get_by_text("ci-fixture:latest", exact=True)).to_have_count(0)
+            expect(residency.get_by_text("当前没有驻留模型", exact=False)).to_be_visible()
+            page.unroute(pattern)
+            history = page.get_by_role("region", name="模型下载历史")
+            expect(history.get_by_text("没有符合条件的下载记录。", exact=True)).to_be_visible()
+            expect(history.get_by_text("最近记录", exact=True)).to_be_visible()
+            history.get_by_role("combobox", name="筛选下载状态").select_option("INTERRUPTED")
+            expect(history.get_by_text("没有符合条件的下载记录。", exact=True)).to_be_visible()
             expect(page.get_by_role("heading", name="模型网关资源")).to_be_visible()
             navigation.get_by_role("button", name="任务中心", exact=True).click()
             expect(page.get_by_role("heading", name="任务中心", exact=True)).to_be_visible()
