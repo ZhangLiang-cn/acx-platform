@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {summarizeInference} from '../src/inference-stats.mjs';
 const row=(tokens,latencyMs,content='answer',model='m')=>({request:{model},response:{tokens,latencyMs,content}});
-test('empty history does not report invented measurements',()=>assert.deepEqual(summarizeInference([]),{total:0,output:0,models:0,deterministic:0,cacheHits:0,coalesced:0,knownTokens:0,tokens:null,complete:0,knownCalls:0,calls:null,knownLatency:0,medianLatency:null}));
+test('empty history does not report invented measurements',()=>assert.deepEqual(summarizeInference([]),{total:0,output:0,models:0,deterministic:0,cacheHits:0,coalesced:0,knownTokens:0,tokens:null,complete:0,reportedCallCount:0,reportedCalls:null,estimatedCallCount:0,knownCalls:0,calls:null,knownLatency:0,medianLatency:null}));
 test('zero is known, null and invalid measurements are excluded',()=>{
  const s=summarizeInference([row(0,0),row(null,null,''),row(20,100),row(-1,-1),row(NaN,Infinity)]);
  assert.equal(s.tokens,20);assert.equal(s.knownTokens,2);assert.equal(s.knownLatency,2);assert.equal(s.medianLatency,50);assert.equal(s.output,4);
@@ -39,4 +39,9 @@ test('reuse paths do not invent additional provider calls',()=>{
 test('unresolved routing placeholders and missing model IDs are not real models',()=>{
  const make=(model,selectedModel)=>({request:{model,mode:'enhanced'},response:{selectedModel,content:'answer'}});
  assert.equal(summarizeInference([make('acx-auto'),make(''),make(undefined),make('acx-auto','m'),make('m')]).models,1);
+});
+
+test('reported and inferred call counts remain distinguishable',()=>{
+ const stats=summarizeInference([{request:{model:'m',mode:'direct'},response:{calls:2}},{request:{model:'m',mode:'direct'},response:{}},{request:{model:'m',mode:'enhanced'},response:{cacheHit:true}},{request:{model:'m',mode:'enhanced'},response:{}},{request:{model:'m',mode:'direct'},response:{calls:-1}}]);
+ assert.equal(stats.reportedCallCount,1);assert.equal(stats.reportedCalls,2);assert.equal(stats.estimatedCallCount,2);assert.equal(stats.knownCalls,3);assert.equal(stats.calls,3);
 });
