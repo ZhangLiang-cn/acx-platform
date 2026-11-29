@@ -91,6 +91,21 @@ public class CognitiveService {
         if(outputLimit<1||outputLimit>2048)throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"输出预算须在 1–2048 Token 之间");
         if(r.allowEscalation()&&(!"acx-auto".equals(r.modelId())||!"CAPABILITY".equals(r.routingStrategy())||r.review()))
             throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"动态升级仅适用于能力匹配路由，且不能同时开启二次审查");
+        // Only automatic routing with no auxiliary context or explicit review may bypass generation.
+        if("acx-auto".equals(r.modelId())&&!r.useKnowledge()&&!r.useMemory()&&!r.review()&&!r.allowEscalation()
+            &&(r.skillIds()==null||r.skillIds().isEmpty())&&(r.retrievalStrategy()==null||"LOCAL".equals(r.retrievalStrategy()))
+            &&(r.routingStrategy()==null||"LOCAL_FIRST".equals(r.routingStrategy()))){
+            var arithmetic=DeterministicArithmetic.tryCalculate(r.message());
+            if(arithmetic.isPresent()){
+                var result=arithmetic.get();
+                String output=result.value();
+                return new Response(output,0L,(System.nanoTime()-started)/1_000_000,0,List.of(),
+                    List.of("任务输入校验","确定性算术识别","本地十进制计算（无模型调用）"),List.of(),0,
+                    "decimal-calculator","DISABLED",MAX_CONTEXT_CHARS,"stop",
+                    auditCitations(output,List.of()),null,0L,0L,TaskComplexity.assess(r.message(),0,0,false),
+                    List.of(),"DISABLED",null,null,"DETERMINISTIC");
+            }
+        }
         String retrieval=r.retrievalStrategy()==null?"LOCAL":r.retrievalStrategy();
         if(!Set.of("LOCAL","HYBRID","HYBRID_RERANK","AUTO").contains(retrieval))throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"未知检索策略");
         cn.acx.context.AdaptiveRetrieval.Decision retrievalDecision=null;
