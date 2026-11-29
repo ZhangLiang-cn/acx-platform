@@ -194,4 +194,30 @@ class TaskDatabaseTest {
             verify(model,never()).generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(1024));
         }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}
     }
+    @Test void sameNameEndpointChangeCannotApproveOrDispatchPinnedTask(){
+        var model=mock(ModelGateway.class);
+        var original=new ModelGateway("https://api.example.com/v1","test-model","key","","","");
+        var changed=new ModelGateway("https://other.example.com/v1","test-model","key","","","");
+        Object identity=original.configurationIdentity("cloud"),replacement=changed.configurationIdentity("cloud");
+        when(model.modelName("cloud")).thenReturn("test-model");
+        when(model.configurationIdentity("cloud")).thenReturn(identity);
+        when(model.generateForConfiguration(eq("cloud"),same(identity),anyList(),eq(768))).thenReturn(answer("1|-|分析\n2|1|综合"));
+        var service=new TaskService(jdbc,tx,model);
+        UUID id=(UUID)((java.util.Map<?,?>)service.create(new TaskService.Create("pinned task","Analyze","cloud",null)).get("task")).get("id");
+        try{
+            assertEquals(ModelGateway.evaluationFingerprint(identity),jdbc.queryForObject("SELECT config_fingerprint FROM acx_tasks WHERE id=?",String.class,id));
+            when(model.configurationIdentity("cloud")).thenReturn(replacement);
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.approve(id));
+            when(model.configurationIdentity("cloud")).thenReturn(identity);
+            service.approve(id);
+            var claim=service.claim();
+            assertNotNull(claim);
+            assertTrue(Boolean.TRUE.equals(jdbc.queryForObject("SELECT lease_until>now()+interval '300 seconds' FROM acx_task_steps WHERE task_id=? AND step_no=1",Boolean.class,id)));
+            when(model.configurationIdentity("cloud")).thenReturn(replacement);
+            service.execute(claim);
+            assertEquals("FAILED",jdbc.queryForObject("SELECT state FROM acx_tasks WHERE id=?",String.class,id));
+            verify(model,never()).generateForConfiguration(eq("cloud"),any(),anyList(),eq(1024));
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.retry(id));
+        }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}
+    }
 }
