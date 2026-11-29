@@ -175,4 +175,23 @@ class TaskDatabaseTest {
             assertEquals(4,jdbc.queryForObject("SELECT calls FROM acx_tasks WHERE id=?",Integer.class,id));
         }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}
     }
+    @Test void corruptDependencyIsIsolatedAndCannotBeRetried(){
+        var model=mock(ModelGateway.class);
+        when(model.modelName("fixture")).thenReturn("test-model");
+        when(model.generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(768))).thenReturn(answer("1|-|分析\n2|1|综合"));
+        var service=new TaskService(jdbc,tx,model);
+        UUID id=(UUID)((java.util.Map<?,?>)service.create(new TaskService.Create("invalid dependency test","Analyze","fixture",null)).get("task")).get("id");
+        try{
+            service.approve(id);
+            jdbc.update("UPDATE acx_task_steps SET dependencies='broken' WHERE task_id=? AND step_no=1",id);
+            assertNull(service.claim());
+            var detail=service.detail(id);
+            assertEquals(Boolean.TRUE,detail.get("structurallyInvalid"));
+            assertEquals("FAILED",((java.util.Map<?,?>)detail.get("task")).get("state"));
+            assertEquals("FAILED",jdbc.queryForObject("SELECT state FROM acx_task_steps WHERE task_id=? AND step_no=1",String.class,id));
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.retry(id));
+            assertEquals(1,jdbc.queryForObject("SELECT calls FROM acx_tasks WHERE id=?",Integer.class,id));
+            verify(model,never()).generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(1024));
+        }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}
+    }
 }
