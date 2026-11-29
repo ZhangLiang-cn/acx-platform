@@ -62,3 +62,18 @@ test('duplicate and malformed model entries do not inflate route candidates',()=
  assert.equal(result.excluded.health,1);
  for(const invalid of [null,undefined,{},'a'])assert.deepEqual(routePreflight(invalid,profiles,{}, {},'LOCAL_FIRST','CNY',now).candidates,[]);
 });
+
+test('per-model decisions reconcile candidate counts and exclusion reasons',()=>{
+ const cases=[['LOCAL_ONLY',{}, {},'local'],['LOW_COST',{a:{currency:'CNY',inputRate:0,outputRate:0}}, {},'price'],['CAPABILITY',{},{a:{tier:'STANDARD'}},'capability']];
+ for(const [strategy,prices,caps,reason] of cases){
+  const result=run(strategy,prices,caps);
+  assert.deepEqual(result.decisions.filter(d=>d.eligible).map(d=>d.modelId),result.candidates.map(m=>m.id));
+  assert.equal(result.decisions.length,3);
+  assert.equal(result.decisions.find(d=>d.modelId==='b').reason,reason);
+  assert.equal(result.decisions.find(d=>d.modelId==='c').reason,'health');
+  assert.equal(result.decisions.find(d=>d.modelId==='a').health,'RESPONDED');
+  assert.equal(result.decisions.find(d=>d.modelId==='a').reason,null);
+  for(const key of Object.keys(result.excluded))assert.equal(result.decisions.filter(d=>d.reason===key).length,result.excluded[key]);
+ }
+ assert.deepEqual(run('UNKNOWN').decisions,[]);
+});
