@@ -30,7 +30,7 @@ public class OllamaController {
     @PostMapping("/models/delete") public Object deleteModel(@RequestBody DeleteRequest request){
         String name=request==null||request.model()==null?"":request.model().strip();
         return gateway.withLocalMaintenance(()->{
-            if(gateway.list().stream().anyMatch(m->"LOCAL".equals(m.type())&&m.name().equals(name)))
+            if(gateway.list().stream().anyMatch(m->"LOCAL".equals(m.type())&&OllamaService.sameTag(m.name(),name)))
                 throw new ResponseStatusException(HttpStatus.CONFLICT,"请先从 ACX 移除该模型注册，再删除文件");
             ollama.deleteModel(name);
             return Map.of("deleted",true);

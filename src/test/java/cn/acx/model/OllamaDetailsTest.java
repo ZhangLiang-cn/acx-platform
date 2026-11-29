@@ -31,6 +31,12 @@ class OllamaDetailsTest {
      assertFalse(json.writeValueAsString(detail).contains("private path"));
    }finally{service.close();server.stop(0);}
  }
+ @Test void protectsImplicitLatestAliasesConservatively(){
+    assertTrue(OllamaService.sameTag("qwen","QWEN:latest"));
+    assertTrue(OllamaService.sameTag("registry:5000/ns/model","registry:5000/ns/model:latest"));
+    assertFalse(OllamaService.sameTag("qwen:4b","qwen:8b"));
+    assertFalse(OllamaService.sameTag(null,"qwen"));
+ }
  @Test void distinguishesUnknownAndMalformedMetadata(){
    var json=JsonMapper.builder().build();
    var detail=OllamaService.parseDetails("m",json.readTree("{\"details\":{}}"));

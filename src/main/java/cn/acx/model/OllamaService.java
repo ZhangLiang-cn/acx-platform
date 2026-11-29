@@ -261,6 +261,14 @@ public class OllamaService {
             optionalText(details,"parameter_size",80),optionalText(details,"quantization_level",80),context,capabilities,Instant.now().toString());
     }
 
+    public static boolean sameTag(String left,String right){
+        return left!=null&&right!=null&&canonicalTag(left).equals(canonicalTag(right));
+    }
+    private static String canonicalTag(String name){
+        String value=name.strip().toLowerCase(java.util.Locale.ROOT);
+        return value.lastIndexOf(':')>value.lastIndexOf('/')?value:value+":latest";
+    }
+
     static String validateModelName(String model) {
         if(model==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"模型名称不能为空");
         String name=model.strip();

@@ -95,6 +95,23 @@ def main():
             expect(residency.get_by_text("ci-fixture:latest", exact=True)).to_have_count(0)
             expect(residency.get_by_text("当前没有驻留模型", exact=False)).to_be_visible()
             page.unroute(pattern)
+            # Controlled read-only fixture: no model download or inference.
+            inventory_pattern = "**/api/v1/ollama"
+            details_pattern = "**/api/v1/ollama/models/details?model=*"
+            page.route(inventory_pattern, lambda route: route.fulfill(json={"available":True,"version":"fixture","models":[{"name":"ci-details:latest","size":4096,"modifiedAt":None,"family":"qwen","parameterSize":"4B","quantizationLevel":"Q4_K_M"}],"message":None}))
+            page.route(details_pattern, lambda route: route.fulfill(json={"model":"ci-details:latest","architecture":"qwen","format":"gguf","family":"qwen","parameterSize":"4B","quantizationLevel":"Q4_K_M","contextLength":32768,"capabilities":["completion","tools"],"asOf":"2026-11-29T00:00:00Z"}))
+            page.get_by_role("heading", name="内置本地模型引擎", exact=True).locator("../..").get_by_role("button", name="刷新", exact=True).click()
+            expect(page.get_by_text("ci-details:latest", exact=True)).to_be_visible()
+            page.get_by_role("button", name="模型详情", exact=True).click()
+            details = page.get_by_role("region", name="本地模型详情")
+            expect(details.get_by_text("声明上下文上限", exact=True)).to_be_visible()
+            expect(details.get_by_text("尚未接入 ACX", exact=True)).to_be_visible()
+            expect(details.get_by_text("工具调用", exact=True)).to_be_visible()
+            page.screenshot(path=str(output / "model-details-fixture.png"), full_page=True)
+            details.get_by_role("button", name="关闭", exact=True).click()
+            expect(details).to_have_count(0)
+            page.unroute(details_pattern)
+            page.unroute(inventory_pattern)
             history = page.get_by_role("region", name="模型下载历史")
             expect(history.get_by_text("没有符合条件的下载记录。", exact=True)).to_be_visible()
             expect(history.get_by_text("最近记录", exact=True)).to_be_visible()
