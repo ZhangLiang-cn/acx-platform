@@ -42,6 +42,13 @@ curl -fsS --max-time 10 "$base/api/v1/tools/decimal-calculator/execute" "${auth[
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/tools/decimal-calculator/execute" "${auth[@]}" -H 'Content-Type: application/json' -d '{"operation":"DIVIDE","left":"1","right":"0"}')" == 400 ]]
 curl -fsS --max-time 10 "$base/api/v1/tools/history/summary?hours=168" "${auth[@]}" | jq -e '.hours==168 and any(.buckets[]; .kind=="LOCAL" and .total==2 and .completed==1 and .failed==1 and .p95Ms>=0) and any(.buckets[]; .kind=="MCP" and .total==0 and .p95Ms==null)'
 curl -fsS --max-time 10 "$base/" | grep -q 'ACX'
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/mcp/runtime-policy")" == 401 ]]
+curl -fsS --max-time 10 "$base/api/v1/mcp/runtime-policy" "${auth[@]}" | jq -e '.paused==false and .revision==1'
+curl -fsS --max-time 10 "$base/api/v1/mcp/runtime-policy" "${auth[@]}" -H 'Content-Type: application/json' -d '{"paused":true,"expectedRevision":1,"confirmed":true,"note":"CI pause"}' | jq -e '.paused==true and .revision==2'
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/mcp/execute" "${auth[@]}" -H 'Content-Type: application/json' -d '{"name":"fixture","arguments":{},"confirmed":true}')" == 423 ]]
+curl -fsS --max-time 10 "$base/api/v1/mcp/status" "${auth[@]}" | jq -e '.runtimePaused==true and .executionEnabled==false'
+curl -fsS --max-time 10 "$base/api/v1/mcp/runtime-policy" "${auth[@]}" -H 'Content-Type: application/json' -d '{"paused":false,"expectedRevision":2,"confirmed":true,"note":"CI resume"}' | jq -e '.paused==false and .revision==3'
+curl -fsS --max-time 10 "$base/api/v1/mcp/runtime-policy/history" "${auth[@]}" | jq -e 'length==2 and .[0].revision==3'
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/models")" == 401 ]]
 curl -fsS --max-time 10 "$base/api/v1/model-evaluation-evidence" "${auth[@]}" | jq -e 'type == "array" and length == 0'
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/evaluations/equal-budget" "${auth[@]}" -H 'Content-Type: application/json' -d '{"modelId":"missing","question":"q","expected":"a","totalOutputBudget":128,"consent":false}')" == 400 ]]

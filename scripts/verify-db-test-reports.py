@@ -12,6 +12,7 @@ expected = [
     "cn.acx.evaluation.ModelEvaluationEvidenceDatabaseTest",
     "cn.acx.skill.SkillDatabaseTest",
     "cn.acx.task.TaskDatabaseTest",
+    "cn.acx.mcp.McpRuntimeGateDatabaseTest",
 ]
 
 def main():

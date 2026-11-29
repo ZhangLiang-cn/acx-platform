@@ -1,0 +1,46 @@
+<script setup lang="ts">
+import {ref,watch,onUnmounted} from 'vue'
+import type {McpRuntimeState,McpRuntimeEvent,McpRuntimeAccess} from '../mcp-runtime'
+const props=defineProps<{busy:boolean,access:McpRuntimeAccess}>()
+const emit=defineEmits<{changed:[]}>()
+const state=ref<McpRuntimeState|null>(null),events=ref<McpRuntimeEvent[]>([]),working=ref(false),issue=ref(''),note=ref('')
+let generation=0,attempted=false
+onUnmounted(()=>generation++)
+const valid=(s:McpRuntimeState)=>s&&typeof s.paused==='boolean'&&Number.isSafeInteger(s.revision)&&s.revision>=1
+async function load(){
+ if(working.value||props.busy)return
+ const id=++generation;attempted=true;working.value=true;issue.value=''
+ try{const [s,h]=await Promise.all([props.access.read(),props.access.history()])
+ if(!valid(s)||!Array.isArray(h)||h.length>50||h.some(e=>!valid(e)||typeof e.note!=='string'||typeof e.createdAt!=='string'))throw Error('执行策略响应不合法')
+ if(id===generation){state.value=s;events.value=h}}
+ catch(e){if(id===generation){state.value=null;events.value=[];issue.value=e instanceof Error?e.message:'执行策略读取失败'}}
+ finally{if(id===generation)working.value=false}
+}
+watch(()=>props.busy,b=>{if(!b&&!attempted)void load()},{immediate:true})
+async function change(){
+ if(!state.value||working.value||props.busy||!note.value.trim())return
+ const paused=!state.value.paused,expectedRevision=state.value.revision
+ if(!window.confirm(paused?'暂停新的远程工具执行？已发出的请求不会撤回。':'恢复远程工具执行？现有白名单和配置继续生效。'))return
+ const id=++generation;working.value=true;issue.value=''
+ try{const result=await props.access.change({paused,expectedRevision,confirmed:true,note:note.value.trim()})
+ if(!valid(result)||result.paused!==paused)throw Error('执行策略结果异常，请刷新核对')
+ if(id!==generation)return
+ state.value=result;note.value='';emit('changed')
+ try{const h=await props.access.history();if(id===generation&&Array.isArray(h))events.value=h}catch{if(id===generation)issue.value='策略已更新，历史记录读取失败，请刷新。'}
+ }catch(e){if(id===generation){state.value=null;issue.value=e instanceof Error?e.message:'变更结果未知，请刷新核对';emit('changed')}}
+ finally{if(id===generation)working.value=false}
+}
+</script>
+<template>
+<section class="panel runtime-policy" aria-label="远程执行安全策略">
+ <div class="section-head"><div><h2>远程执行安全策略</h2><p>持久化管理员控制 · 不改变 MCP 工具白名单</p></div><button class="secondary" type="button" :disabled="busy||working" @click="load">刷新策略</button></div>
+ <div class="policy-state" :class="state?.paused?'paused':''"><div class="policy-indicator" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3 4 6v6c0 5 5 8 8 9 3-1 8-4 8-9V6Z"/><path v-if="state?.paused" d="M9 9v6m6-6v6"/><path v-else d="m8 12 3 3 5-6"/></svg></div><div><small>远程执行门禁</small><strong role="status">{{state?(state.paused?'已暂停':'未暂停'):'状态未知'}}</strong><small>{{state?'策略版本 '+state.revision:'请刷新核实服务端状态'}}</small></div></div>
+ <p v-if="issue" class="info" role="alert">{{issue}}</p>
+ <div class="policy-form"><label>变更原因<input v-model="note" maxlength="200" :disabled="busy||working||!state" placeholder="例如：维护窗口、异常调用排查"></label><button type="button" :class="state?.paused?'primary':'secondary'" :disabled="busy||working||!state||!note.trim()" @click="change">{{working?'处理中…':state?.paused?'恢复远程执行':'暂停远程执行'}}</button></div>
+ <p class="policy-note">暂停仅阻止通过门禁的新远程工具调用，不能撤回已通过检查或已发出的请求；工具发现、本地工具及其他模型服务不受此开关影响。</p>
+ <details v-if="events.length"><summary>最近变更（{{events.length}}）</summary><div v-for="event in events" :key="event.revision" class="policy-event"><b>v{{event.revision}} · {{event.paused?'暂停':'恢复'}}</b><span>{{event.note}}</span><small>{{event.createdAt}}</small></div></details>
+</section>
+</template>
+<style scoped>
+.runtime-policy .section-head{flex-wrap:wrap}.policy-state{display:flex;gap:14px;align-items:center;border:1px solid var(--border);background:#f7f9fc;border-radius:10px;padding:16px}.policy-state.paused{border-color:#e3d7b9;background:#fffaf1}.policy-indicator{width:44px;height:44px;display:grid;place-items:center;border-radius:10px;color:#365c90;background:#e8eef8;flex-shrink:0}.paused .policy-indicator{color:#86601f;background:#f4e8cf}.policy-indicator svg{width:25px;height:25px}.policy-state small,.policy-state strong{display:block}.policy-state small,.policy-note{font-size:12px;color:var(--muted)}.policy-state strong{font-size:20px;line-height:1.5}.policy-form{display:flex;gap:10px;align-items:flex-end;margin:14px 0}.policy-form label{flex:1;min-width:0;margin:0}.policy-form button{flex-shrink:0}.policy-note{line-height:1.6}.policy-event{display:grid;gap:4px;border-bottom:1px solid var(--border);padding:10px 0;overflow-wrap:anywhere;font-size:13px}.policy-event small{font-size:11px;color:var(--muted)}details summary{cursor:pointer;font-size:13px;color:#365c90}@media(max-width:550px){.policy-form{flex-direction:column;align-items:stretch}.policy-form button{width:100%}}
+</style>

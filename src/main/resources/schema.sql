@@ -401,3 +401,17 @@ CREATE TABLE IF NOT EXISTS acx_task_artifacts (
 );
 
 CREATE INDEX IF NOT EXISTS acx_task_artifacts_recent_idx ON acx_task_artifacts(created_at DESC,task_id DESC);
+
+-- Durable remote execution suspension. This never expands the configured tool allowlist.
+CREATE TABLE IF NOT EXISTS acx_mcp_runtime_policy (
+ singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+ paused BOOLEAN NOT NULL,
+ revision BIGINT NOT NULL CHECK(revision>=1)
+);
+INSERT INTO acx_mcp_runtime_policy(singleton,paused,revision) VALUES(1,FALSE,1) ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS acx_mcp_runtime_events (
+ revision BIGINT PRIMARY KEY,
+ paused BOOLEAN NOT NULL,
+ note VARCHAR(200) NOT NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

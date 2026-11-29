@@ -62,7 +62,8 @@ public class McpHttpClient {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"MCP 连接或协议校验失败");
         }finally{try{if(session!=null)closeSession(session);}finally{slot.release();}}
     }
-    public McpProtocol.ToolResult execute(String name,Map<String,Object> args,McpExecutionPolicy policy){
+    public McpProtocol.ToolResult execute(String name,Map<String,Object> args,McpExecutionPolicy policy,Runnable requireOpen){
+        requireOpen.run();
         policy.requireAllowed(name);
         if(endpoint==null)throw new ResponseStatusException(HttpStatus.CONFLICT,"MCP 服务尚未配置");
         if(args==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"缺少工具参数");
@@ -81,6 +82,7 @@ public class McpHttpClient {
             McpProtocol.validateInitialization(McpProtocol.requireResult(initId,init.body()));
             exchange(McpProtocol.initialized(),session,true);
             McpArgumentValidator.validate(findToolSchema(name,session),args);
+            requireOpen.run();
             return McpProtocol.parseToolResult(McpProtocol.requireResult(id,exchange(call,session,false).body()));
         }catch(ResponseStatusException e){throw e;}
         catch(RuntimeException e){
