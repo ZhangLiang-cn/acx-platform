@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import {ref,computed,onUnmounted} from 'vue'
 import BudgetTrialPanel from './BudgetTrialPanel.vue'
-import type {BudgetPolicy,BudgetCreate,BudgetSelection,BudgetSwitch,BudgetEvent,BudgetTrialRequest,BudgetTrialReport} from '../budget-policy'
-const props=defineProps<{busy:boolean,list:()=>Promise<BudgetPolicy[]>,current:()=>Promise<BudgetSelection>,history:()=>Promise<BudgetEvent[]>,create:(data:BudgetCreate)=>Promise<BudgetPolicy>,activate:(data:BudgetSwitch)=>Promise<BudgetSelection>,models:{id:string,name:string}[],trial:(input:BudgetTrialRequest)=>Promise<BudgetTrialReport>}>()
+import type {BudgetPolicy,BudgetCreate,BudgetSelection,BudgetSwitch,BudgetEvent,BudgetTrialRequest,BudgetTrialStored,BudgetTrialAccess} from '../budget-policy'
+const props=defineProps<{busy:boolean,list:()=>Promise<BudgetPolicy[]>,current:()=>Promise<BudgetSelection>,history:()=>Promise<BudgetEvent[]>,create:(data:BudgetCreate)=>Promise<BudgetPolicy>,activate:(data:BudgetSwitch)=>Promise<BudgetSelection>,models:{id:string,name:string}[],trial:(input:BudgetTrialRequest)=>Promise<BudgetTrialStored>,trialAccess:BudgetTrialAccess}>()
 const policies=ref<BudgetPolicy[]|null>(null),state=ref<BudgetSelection|null>(null),events=ref<BudgetEvent[]>([]),title=ref(''),low=ref(256),medium=ref(768),high=ref(1536),target=ref(''),note=ref(''),consent=ref(false),working=ref(false),error=ref(''),notice=ref('')
 let generation=0
 onUnmounted(()=>generation++)
@@ -22,7 +22,7 @@ function change(){if(!state.value||!note.value.trim()||(target.value&&!consent.v
 <details><summary>创建实验版本</summary><label>版本名称<input v-model="title" maxlength="120" :disabled="busy||working"></label><div class="budget-fields"><label>低复杂度<input type="number" min="32" max="2048" v-model.number="low" :disabled="busy||working"></label><label>中复杂度<input type="number" min="32" max="2048" v-model.number="medium" :disabled="busy||working"></label><label>高复杂度<input type="number" min="32" max="2048" v-model.number="high" :disabled="busy||working"></label></div><button type="button" class="secondary" :disabled="busy||working||!valid" @click="create">保存不可变版本</button></details>
 <label>切换目标<select v-model="target" :disabled="busy||working" @change="consent=false"><option value="">默认基线（回滚）</option><option v-for="p in policies??[]" :key="p.id" :value="p.id">{{p.title}} · {{p.low}} / {{p.medium}} / {{p.high}}</option></select></label><label>变更原因<input v-model="note" maxlength="500" :disabled="busy||working"></label><label v-if="target" class="consent"><input type="checkbox" v-model="consent" :disabled="busy||working">我确认这是未经收益验证的实验策略，并授权全局自动预算切换。</label><button type="button" class="primary" :disabled="busy||working||!note.trim()||!!target&&!consent||(target||null)===state.activeId" @click="change">{{target?'启用实验版本':'回滚至默认基线'}}</button>
 <div v-if="events.length" class="events"><h3>策略变更历史</h3><article v-for="event in events" :key="event.revision"><strong>v{{event.revision}} · {{event.activeId?'实验策略':'默认基线'}}</strong><small>{{event.createdAt}} · {{event.activeId??'baseline'}}</small><p>{{event.note}}</p></article></div>
-<BudgetTrialPanel :policies="policies??[]" :models="models" :busy="busy||working" :trial="trial"/>
+<BudgetTrialPanel :policies="policies??[]" :models="models" :busy="busy||working" :trial="trial" :access="trialAccess"/>
 </template>
 </section>
 </template>

@@ -7,3 +7,8 @@ export type BudgetEvent={revision:number,previousId:string|null,activeId:string|
 export type BudgetTrialRequest={policyId:string,modelId:string,question:string,expected:string,consent:boolean}
 export type BudgetTrialStage={output:string,outcome:string,passed:boolean,tokens:number|null,completionTokens:number|null,latencyMs:number,error:string|null}
 export type BudgetTrialReport={protocol:string,modelId:string,configurationFingerprint:string,policy:BudgetPolicy,complexity:{level:string,score:number,reasons:string[],method:string},baselineCap:number,candidateCap:number,order:string,attemptedCalls:number,baseline:BudgetTrialStage,candidate:BudgetTrialStage,totalTokens:number|null,tokenDelta:number|null,status:string}
+
+export type BudgetTrialStored={id:string,createdAt:string,question:string,expected:string,report:BudgetTrialReport}
+export type BudgetTrialSummary={id:string,createdAt:string,modelId:string,configurationFingerprint:string,status:string,baselineCap:number,candidateCap:number}
+export type BudgetTrialEvidence={attempts:number,observedPairs:number,inconclusive:number,distinctQuestions:number,conflictingQuestions:number,knownTokenPairs:number,candidateWins:number,baselineWins:number,accuracyDelta:number|null,meanTokenDelta:number|null,meanLatencyDelta:number|null,windowTruncated:boolean}
+export type BudgetTrialAccess={list:(id:string,page:number)=>Promise<BudgetTrialSummary[]>,read:(id:string)=>Promise<BudgetTrialStored>,remove:(id:string)=>Promise<unknown>,evidence:(id:string,model:string,fingerprint:string)=>Promise<BudgetTrialEvidence>}
