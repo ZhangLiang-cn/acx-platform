@@ -1098,3 +1098,24 @@ pre,code{overflow-wrap:anywhere}
 .local-budget-summary strong{font-size:14px;font-weight:650;font-variant-numeric:tabular-nums}
 .local-budget-summary span{font-size:12px;line-height:1.6}
 @media(max-width:600px){.local-budget-summary{align-items:flex-start;flex-direction:column}}
+
+/* Compact-height desktop accessibility: keep navigation reachable without shrinking text. */
+@media(min-width:801px){
+ .sidebar{height:100dvh;overflow-y:auto;overscroll-behavior-y:contain;scrollbar-width:thin;scrollbar-color:#c5d0df transparent}
+ .sidebar>button,.sidebar>.brand,.sidebar>.sidebar-foot{flex-shrink:0}
+}
+@media(min-width:801px) and (max-height:820px){
+ .sidebar{padding-top:18px;padding-bottom:14px}
+ .sidebar .brand{margin-bottom:20px}
+ .sidebar>button{min-height:40px;padding-block:8px}
+}
+@media(max-width:600px){
+ .top{flex-wrap:wrap;align-items:flex-start}
+ .top>.header-actions{max-width:100%;flex-shrink:1}
+ .header-actions>.status{white-space:normal;overflow-wrap:anywhere}
+ .section-head{flex-wrap:wrap}
+ .section-head>*{min-width:0;max-width:100%}
+ .segmented{max-width:100%;flex-wrap:wrap}
+ .segmented>button{white-space:normal}
+}
+@media(prefers-reduced-motion:reduce){.model-probe-spinner,.spinner{animation:none}}
