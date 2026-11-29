@@ -25,7 +25,7 @@ public class EvaluationBatchWorker {
                 batches.finish(claim,null,"模型名称已变更，请创建新批次");
                 return;
             }
-            run=evaluations.run(new EvaluationService.Request(claim.modelId(),claim.question(),claim.expected(),claim.budget()));
+            run=evaluations.runForFingerprint(new EvaluationService.Request(claim.modelId(),claim.question(),claim.expected(),claim.budget()),claim.configFingerprint());
         }catch(Exception e){
             log.warn("Batch item execution failed: batch={}, item={}, type={}",claim.batchId(),claim.itemNo(),e.getClass().getSimpleName());
             batches.finish(claim,null,"评测执行异常，可能已产生费用，请检查实验历史");
