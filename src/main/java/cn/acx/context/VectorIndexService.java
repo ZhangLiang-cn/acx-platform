@@ -50,7 +50,7 @@ public class VectorIndexService {
         try{
             String fingerprint=gateway.fingerprint();
             var next=jdbc.query("""
-                SELECT c.item_id,c.chunk_index,c.content FROM acx_context_chunks c
+                SELECT c.item_id,c.chunk_index,c.content FROM acx_retrievable_context_items i JOIN acx_context_chunks c ON i.id=c.item_id
                 LEFT JOIN acx_context_vectors v ON c.item_id=v.item_id AND c.chunk_index=v.chunk_index
                 WHERE c.item_id=? AND (v.item_id IS NULL OR v.model_fingerprint<>? OR v.dimensions<>?)
                   ORDER BY c.chunk_index
@@ -58,6 +58,7 @@ public class VectorIndexService {
             next=next.stream().filter(c->!c.text().isBlank()).toList();
             if(next.isEmpty()){
                 if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM acx_context_items WHERE id=?)",Boolean.class,id)))throw new ResponseStatusException(HttpStatus.NOT_FOUND,"资料不存在");
+                if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM acx_retrievable_context_items WHERE id=?)",Boolean.class,id)))throw new ResponseStatusException(HttpStatus.CONFLICT,"记忆已停用或到期，不构建新向量索引");
                 return new BuildResult(id,-1,false,status());
             }
             var chunk=next.getFirst();

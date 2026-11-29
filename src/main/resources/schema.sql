@@ -62,6 +62,13 @@ CREATE TABLE IF NOT EXISTS acx_context_items (
 );
 ALTER TABLE acx_context_items ADD COLUMN IF NOT EXISTS revision INTEGER NOT NULL DEFAULT 1 CHECK(revision>=1);
 -- Historical snapshots are bounded by ContextStore; deletion cascades to history.
+ALTER TABLE acx_context_items ADD COLUMN IF NOT EXISTS memory_enabled BOOLEAN NOT NULL DEFAULT TRUE;
+ALTER TABLE acx_context_items ADD COLUMN IF NOT EXISTS memory_expires_at TIMESTAMPTZ;
+ALTER TABLE acx_context_items ADD COLUMN IF NOT EXISTS lifecycle_revision INTEGER NOT NULL DEFAULT 1 CHECK(lifecycle_revision>=1);
+CREATE OR REPLACE VIEW acx_retrievable_context_items AS
+ SELECT id,kind,title,source,content,created_at,revision FROM acx_context_items
+ WHERE kind='KNOWLEDGE' OR (kind='MEMORY' AND memory_enabled AND (memory_expires_at IS NULL OR memory_expires_at>statement_timestamp()));
+
 CREATE TABLE IF NOT EXISTS acx_context_revisions (
  item_id UUID NOT NULL REFERENCES acx_context_items(id) ON DELETE CASCADE,
  revision INTEGER NOT NULL CHECK(revision>=1),

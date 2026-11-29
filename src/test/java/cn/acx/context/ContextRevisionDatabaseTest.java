@@ -119,4 +119,36 @@ class ContextRevisionDatabaseTest {
         }finally{tx.executeWithoutResult(s->store.delete(id));}
         assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM acx_context_revisions WHERE item_id=?",Integer.class,id));
     }
+
+    @Test void memoryLifecycleExcludesDisabledAndExpiredFromBothRetrievalPaths(){
+        var ds=new DriverManagerDataSource(System.getenv("ACX_TEST_DB_URL"),System.getenv("ACX_TEST_DB_USER"),System.getenv("ACX_TEST_DB_PASSWORD"));
+        new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(ds);
+        var jdbc=new JdbcTemplate(ds);
+        var tx=new TransactionTemplate(new DataSourceTransactionManager(ds));
+        var store=new ContextStore(jdbc);
+        var vectors=new VectorStore(jdbc);
+        var lifecycle=new MemoryLifecycleService(jdbc);
+        var text="lifecycle fixture "+UUID.randomUUID();
+        var item=tx.execute(s->store.create(new ContextStore.Create("MEMORY","fixture","source",text)));
+        var id=item.id();String fingerprint="c".repeat(64);
+        try{
+            assertEquals("ACTIVE",lifecycle.get(id).status());
+            assertTrue(vectors.save(id,0,text,fingerprint,new double[]{1,0}));
+            assertTrue(store.candidates(false,true).stream().anyMatch(h->h.id().equals(id)));
+            assertTrue(vectors.current(fingerprint,2,false,true).stream().anyMatch(h->h.hit().id().equals(id)));
+            assertEquals("DISABLED",tx.execute(s->lifecycle.update(id,new MemoryLifecycleService.Update(false,null,1))).status());
+            assertFalse(store.candidates(false,true).stream().anyMatch(h->h.id().equals(id)));
+            assertFalse(vectors.current(fingerprint,2,false,true).stream().anyMatch(h->h.hit().id().equals(id)));
+            assertEquals(text,store.get(id).content());
+            assertThrows(ResponseStatusException.class,()->tx.execute(s->lifecycle.update(id,new MemoryLifecycleService.Update(true,0,1))));
+            assertEquals("ACTIVE",tx.execute(s->lifecycle.update(id,new MemoryLifecycleService.Update(true,7,2))).status());
+            jdbc.update("UPDATE acx_context_items SET memory_expires_at=now()-interval '1 second' WHERE id=?",id);
+            assertEquals("EXPIRED",lifecycle.get(id).status());
+            assertFalse(store.candidates(false,true).stream().anyMatch(h->h.id().equals(id)));
+            assertFalse(vectors.current(fingerprint,2,false,true).stream().anyMatch(h->h.hit().id().equals(id)));
+            assertEquals("ACTIVE",tx.execute(s->lifecycle.update(id,new MemoryLifecycleService.Update(true,0,3))).status());
+            assertTrue(vectors.current(fingerprint,2,false,true).stream().anyMatch(h->h.hit().id().equals(id)));
+            assertEquals(1,store.get(id).revision());
+        }finally{tx.executeWithoutResult(s->store.delete(id));}
+    }
 }

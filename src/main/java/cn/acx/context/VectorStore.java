@@ -17,7 +17,7 @@ public class VectorStore {
         // Match the Java whitespace predicate used by documentStatus and buildNext.
         var rows=jdbc.query("""
             SELECT c.content,v.model_fingerprint,v.dimensions
-            FROM acx_context_chunks c LEFT JOIN acx_context_vectors v
+            FROM acx_retrievable_context_items i JOIN acx_context_chunks c ON i.id=c.item_id LEFT JOIN acx_context_vectors v
             ON c.item_id=v.item_id AND c.chunk_index=v.chunk_index
             """,(rs,n)->new Object[]{rs.getString(1),rs.getString(2),rs.getInt(3)});
         long total=0,current=0,stale=0;
@@ -47,7 +47,7 @@ public class VectorStore {
     boolean hasCurrent(String fingerprint,int dimensions,boolean knowledge,boolean memory){
         return Boolean.TRUE.equals(jdbc.queryForObject("""
             SELECT EXISTS(SELECT 1 FROM acx_context_vectors v
-            JOIN acx_context_items i ON i.id=v.item_id
+            JOIN acx_retrievable_context_items i ON i.id=v.item_id
             WHERE v.model_fingerprint=? AND v.dimensions=?
               AND ((i.kind='KNOWLEDGE' AND ?) OR (i.kind='MEMORY' AND ?)))
             """,Boolean.class,fingerprint,dimensions,knowledge,memory));
@@ -57,7 +57,7 @@ public class VectorStore {
             SELECT i.id,i.kind,i.title,i.source,c.chunk_index,c.content,v.embedding
             FROM acx_context_vectors v JOIN acx_context_chunks c
               ON c.item_id=v.item_id AND c.chunk_index=v.chunk_index
-            JOIN acx_context_items i ON i.id=c.item_id
+            JOIN acx_retrievable_context_items i ON i.id=c.item_id
             WHERE v.model_fingerprint=? AND v.dimensions=?
               AND ((i.kind='KNOWLEDGE' AND ?) OR (i.kind='MEMORY' AND ?))
             ORDER BY i.id,c.chunk_index
