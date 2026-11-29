@@ -205,6 +205,11 @@ class EvaluationBatchDatabaseTest {
                 assertEquals(0,partial.fullyObservedQuestions());assertNull(partial.questionMeanDelta());
                 jdbc.update("UPDATE acx_eval_runs SET config_fingerprint=? WHERE id=?","f".repeat(64),runId);
                 assertEquals(0,evidence.report(dataset.id(),created.groupId()).pooled().validPairs());
+                jdbc.update("UPDATE acx_eval_runs SET config_fingerprint=? WHERE id=?",fp,runId);
+                UUID other=created.batchIds().getLast();
+                jdbc.update("UPDATE acx_eval_batch_items SET state='DONE',run_id=? WHERE batch_id=?",runId,other);
+                assertEquals(0,evidence.report(dataset.id(),created.groupId()).pooled().validPairs());
+                jdbc.update("UPDATE acx_eval_batch_items SET state='PENDING',run_id=NULL WHERE batch_id=?",other);
             }finally{
                 jdbc.update("UPDATE acx_eval_batch_items SET run_id=NULL WHERE batch_id=?",batchId);
                 jdbc.update("DELETE FROM acx_eval_runs WHERE id=?",runId);
