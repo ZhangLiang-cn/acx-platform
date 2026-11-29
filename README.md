@@ -9,10 +9,12 @@
 
 推荐 Windows 10/11 + Docker Desktop + WSL 2。安装程序会自动生成 ACX 管理密钥、PostgreSQL 密码与模型凭据加密密钥；**安装时不需要填写任何云模型 API Key**。
 
-以 PowerShell 运行：
+先下载完整研发分支（不要下载默认 main 分支）：
 
-    Set-ExecutionPolicy -Scope Process Bypass
-    .\install.ps1
+    git clone -b feature/v0.1-model-lab https://github.com/ZhangLiang-cn/acx-platform.git ACX
+    cd ACX
+
+双击 `install.bat`，或在 PowerShell 执行 `.\install.ps1`。安装程序会检查 Docker Engine、生成安全配置、构建容器并等待 ACX 首页返回 HTTP 200。
 
 安装程序默认只监听本机回环地址；首次安装可选择是否允许可信局域网访问。启动后打开 http://127.0.0.1:18790，使用安装程序显示的 ACX 管理密钥登录。忘记密钥可在本机 .env 中读取，切勿分享该文件。
 
@@ -30,8 +32,8 @@ ACX Compose 默认同时部署 Ollama 服务，模型文件持久化在独立的
 
 ## 升级、备份与卸载
 
-- 升级：运行 `.\update.ps1`。脚本会先备份 PostgreSQL，再更新源码并重建服务。
-- 卸载：运行 `.\uninstall.ps1`，输入 KEEP 仅移除容器并保留数据库与模型；输入 DELETE 并二次确认才会删除所有持久化数据。
+- 升级：双击 `update.bat`。脚本会备份 PostgreSQL 与 .env，拉取更新，并使用无缓存构建重建 ACX。
+- 卸载：双击 `uninstall.bat`，输入 KEEP 仅移除容器并保留数据库与模型；输入 DELETE 并二次确认才会删除所有持久化数据。
 - 手动操作时不要执行 `docker compose down -v`，除非确实要清空 ACX 数据。
 - 必须备份 .env 中的 ACX_CREDENTIAL_KEY；丢失或更换后，旧的加密 API Key 将无法解密。
 
