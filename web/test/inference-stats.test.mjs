@@ -35,3 +35,8 @@ test('reuse paths do not invent additional provider calls',()=>{
  const stats=summarizeInference([make({cacheHit:true,tokens:0}),make({coalesced:true,tokens:0}),make({tokens:12})]);
  assert.equal(stats.cacheHits,1);assert.equal(stats.coalesced,1);assert.equal(stats.calls,1);assert.equal(stats.knownCalls,3);assert.equal(stats.tokens,12);
 });
+
+test('unresolved routing placeholders and missing model IDs are not real models',()=>{
+ const make=(model,selectedModel)=>({request:{model,mode:'enhanced'},response:{selectedModel,content:'answer'}});
+ assert.equal(summarizeInference([make('acx-auto'),make(''),make(undefined),make('acx-auto','m'),make('m')]).models,1);
+});
