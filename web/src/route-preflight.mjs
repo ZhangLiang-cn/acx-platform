@@ -32,3 +32,17 @@ export function healthStates(profiles,now=Date.now()){
  }
  return states;
 }
+
+// Presentation order only; eligibility and the final provider choice remain separate.
+export function sortRouteDecisions(decisions,profiles,strategy,now=Date.now()){
+ const health=healthStates(profiles,now);
+ const latency=new Map((Array.isArray(profiles)?profiles:[]).filter(p=>p&&health.get(p.modelId)==='RESPONDED').map(p=>[p.modelId,p.latencyMs]));
+ return [...decisions].sort((a,b)=>{
+  if(a.eligible!==b.eligible)return a.eligible?-1:1;
+  if(a.eligible&&strategy==='LOW_LATENCY'){
+   const x=latency.get(a.modelId)??Infinity,y=latency.get(b.modelId)??Infinity;
+   if(x!==y)return x<y?-1:1;
+  }
+  return a.modelId.localeCompare(b.modelId,'zh-CN');
+ });
+}
