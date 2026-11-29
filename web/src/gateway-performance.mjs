@@ -1,5 +1,5 @@
 export function validPerformance(s){
  if(!s||s.capacityPerGroup!==128||typeof s.asOf!=='string'||!Number.isFinite(Date.parse(s.asOf))||!Array.isArray(s.groups)||s.groups.length!==4)return false
  const number=n=>Number.isSafeInteger(n)&&n>=0
- return new Set(s.groups.map(g=>g?.location+':'+g?.mode)).size===4&&s.groups.every(g=>g&&['LOCAL','CLOUD'].includes(g.location)&&['SYNC','STREAM'].includes(g.mode)&&[g.count,g.succeeded,g.failed].every(number)&&g.count<=128&&g.succeeded+g.failed===g.count&&(g.succeeded===0?g.p50Ms==null&&g.p95Ms==null:number(g.p50Ms)&&number(g.p95Ms)&&g.p50Ms<=g.p95Ms))
+ return new Set(s.groups.map(g=>g?.location+':'+g?.mode)).size===4&&s.groups.every(g=>g&&['LOCAL','CLOUD'].includes(g.location)&&['SYNC','STREAM'].includes(g.mode)&&[g.count,g.succeeded,g.failed].every(number)&&g.count<=128&&g.succeeded+g.failed===g.count&&(g.succeeded===0?g.p50Ms==null&&g.p95Ms==null:number(g.p50Ms)&&number(g.p95Ms)&&g.p50Ms<=g.p95Ms)&&number(g.throughputSamples)&&g.throughputSamples<=g.succeeded&&(g.throughputSamples===0?g.outputTokensPerSecond===null:typeof g.outputTokensPerSecond==='number'&&Number.isFinite(g.outputTokensPerSecond)&&g.outputTokensPerSecond>=0)&&number(g.firstTextSamples)&&g.firstTextSamples<=g.succeeded&&(g.mode==='STREAM'||g.firstTextSamples===0)&&(g.firstTextSamples===0?g.firstTextP95Ms===null:number(g.firstTextP95Ms)))
 }

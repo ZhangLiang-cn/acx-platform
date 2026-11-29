@@ -243,6 +243,7 @@ public class ModelGateway {
         if(!slots.tryAcquire()){if(local)releaseLocalInference();rejected.increment();throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"推理并发已满");}
         accepted.increment();
         boolean completed=false;
+        Long observedOutput=null;
         long start=System.nanoTime();
         try {
             Map<String,Object> body=Map.of("model",m.name,"messages",messages,"stream",false,"max_tokens",maxTokens);
@@ -266,6 +267,7 @@ public class ModelGateway {
             }
             if(total!=null){var amount=java.math.BigInteger.valueOf(total);observedTokens.updateAndGet(v->v.add(amount));knownUsageRequests.increment();}
             else unknownUsageRequests.increment();
+            observedOutput=total!=null?completion:null;
             completed=true;
             recordRouteOutcome(m,0);
             return new Answer(content,total,prompt,
@@ -277,7 +279,7 @@ public class ModelGateway {
         } catch(RestClientException e) {
             recordRouteOutcome(m,60);
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"供应商连接、超时或响应解析异常");
-        } finally { if(completed)succeeded.increment();else failed.increment();slots.release();if(local)releaseLocalInference();performance.record(local,false,completed,System.nanoTime()-start); }
+        } finally { if(completed)succeeded.increment();else failed.increment();slots.release();if(local)releaseLocalInference();performance.record(local,false,completed,System.nanoTime()-start,observedOutput,null); }
     }
 
     private ResponseStatusException providerFailure(Model m,int status){
@@ -306,6 +308,7 @@ public class ModelGateway {
         if(local&&!acquireLocalInference()){rejected.increment();throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"本地模型并发已满");}
         if(!slots.tryAcquire()){if(local)releaseLocalInference();rejected.increment();throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"推理并发已满");}
         accepted.increment();boolean completed=false;long started=System.nanoTime();
+        Long observedOutput=null,firstText=null;
         try{
             var request=client.post().uri(m.url+"/chat/completions").contentType(org.springframework.http.MediaType.APPLICATION_JSON)
                 .accept(org.springframework.http.MediaType.TEXT_EVENT_STREAM)
@@ -325,10 +328,12 @@ public class ModelGateway {
             });
             if(result.tokens()!=null){var amount=java.math.BigInteger.valueOf(result.tokens());observedTokens.updateAndGet(v->v.add(amount));knownUsageRequests.increment();}
             else unknownUsageRequests.increment();
+            observedOutput=result.tokens()!=null?result.completionTokens():null;
+            firstText=result.firstTextMs();
             completed=true;recordRouteOutcome(m,0);return result;
         }catch(RestClientResponseException e){throw providerFailure(m,e.getStatusCode().value());}
         catch(RestClientException e){recordRouteOutcome(m,60);throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"供应商流式连接、读取或协议解析异常");}
-        finally{if(completed)succeeded.increment();else failed.increment();slots.release();if(local)releaseLocalInference();performance.record(local,true,completed,System.nanoTime()-started);}
+        finally{if(completed)succeeded.increment();else failed.increment();slots.release();if(local)releaseLocalInference();performance.record(local,true,completed,System.nanoTime()-started,observedOutput,firstText);}
     }
     static Long number(Object o) {
         if(!(o instanceof Number n)) return null;

@@ -80,6 +80,7 @@ class ModelGatewayTest {
         assertTrue(received.get().contains("17*23"));
         var metric=gateway.performance().groups().getFirst();
         assertEquals(1,metric.count());assertEquals(1,metric.succeeded());assertNotNull(metric.p95Ms());
+        assertEquals(1,metric.throughputSamples());assertNotNull(metric.outputTokensPerSecond());
     }
     @Test void missingUsageRemainsUnknown(){
         response="{\"choices\":[{\"message\":{\"content\":\"OK\"}}]}";
@@ -290,6 +291,7 @@ class ModelGatewayTest {
         assertEquals("你好",result.content());
         assertEquals(12L,result.tokens());
         assertNotNull(result.firstTextMs());
+        assertEquals(1,gateway.performance().groups().get(1).firstTextSamples());
         assertTrue(received.get().contains("\"stream\":true"));
         assertEquals(new ModelGateway.RuntimeCounters(1,0,1,0,1,0,"12"),gateway.runtimeCounters());
         assertEquals(0,gateway.runtimeLimits().activeRequests());
