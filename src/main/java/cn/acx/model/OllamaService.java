@@ -22,10 +22,15 @@ import tools.jackson.databind.json.JsonMapper;
 /** Server-side lifecycle manager for the private, bundled Ollama runtime. */
 @Service
 public class OllamaService {
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)
     public record InstalledModel(String name,long size,String modifiedAt,String family,String parameterSize,String quantizationLevel) {}
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)
     public record RuntimeStatus(boolean available,String version,List<InstalledModel> models,String message) {}
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)
     public record ResidentModel(String name,long bytes,Long vramBytes,Long contextLength,String expiresAt){}
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)
     public record Residency(boolean available,List<ResidentModel> models,String asOf,String message){}
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)
     public record PullView(String id,String model,String state,String stage,long completed,long total,String error,String updatedAt) {}
     private static final Pattern MODEL_NAME=Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}");
     private final URI base;
@@ -125,6 +130,7 @@ public class OllamaService {
         if(!value.isIntegralNumber()||!value.canConvertToLong()||value.asLong()<0)throw new IllegalArgumentException("Invalid "+field);
         return value.asLong();
     }
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)
     public record ActivePull(PullView job) {}
     /** Recover the current process-owned download without creating another. */
     public synchronized ActivePull activeDownload(){
