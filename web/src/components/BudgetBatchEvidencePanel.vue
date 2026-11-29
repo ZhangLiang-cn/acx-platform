@@ -4,6 +4,7 @@ import type {BudgetBatchEvidence,BudgetRecommendations,BudgetDatasetAccess} from
 import type {BudgetPolicy} from '../budget-policy'
 import {validBudgetEfficiency} from '../budget-efficiency.mjs'
 import BudgetPairDiagnostics from './BudgetPairDiagnostics.vue'
+import {validRepeatRecommendation} from '../budget-repeat-validation.mjs'
 const props=defineProps<{datasetId:string,busy:boolean,policies:BudgetPolicy[],access:BudgetDatasetAccess}>()
 const rows=ref<BudgetBatchEvidence[]|null>(null),recommend=ref<BudgetRecommendations|null>(null),busyLocal=ref(false),issue=ref(''),scope=ref('')
 let generation=0
@@ -14,10 +15,16 @@ const gateLabels:Record<string,string>={HOLDOUT:'独立留出集',MIN_QUESTIONS:
 const selectedGate=ref<string|null>(null)
 const selectedReport=computed(()=>rows.value?.find(r=>r.batchId===selectedGate.value))
 const efficiency=computed(()=>{const row=selectedReport.value;return row&&validBudgetEfficiency(row)?row.diagnostics.efficiency:null})
+const exclusionLabels:Record<string,string>={incomplete:'未完整结束',missingUsage:'用量缺失',regression:'出现退化',noSuccess:'无成功题',invalidMetrics:'指标异常'}
 const repeatFrontIds=computed(()=>new Set(recommend.value?.repeatPareto.map(r=>r.policyId)||[]))
 async function work(fn:(ticket:number)=>Promise<void>){if(props.busy||busyLocal.value)return;const t=++generation;busyLocal.value=true;issue.value='';try{await fn(t)}catch(e){if(t===generation)issue.value=e instanceof Error?e.message:'读取证据失败'}finally{if(t===generation)busyLocal.value=false}}
 function load(){return work(async t=>{const data=await props.access.reports(props.datasetId);if(t===generation){rows.value=data;recommend.value=null;scope.value='';selectedGate.value=null}})}
-function compare(r:BudgetBatchEvidence){return work(async t=>{const data=await props.access.recommend(props.datasetId,r.modelId,r.fingerprint,r.offset,r.planned);if(!Array.isArray(data.repeatSummaries)||!Array.isArray(data.repeatPareto))throw Error('重复实验响应不完整，请检查服务端版本');if(t===generation){recommend.value=data;scope.value=r.modelId+' / '+r.fingerprint.slice(0,12)+' / '+r.offset+'+'+r.planned}})}
+function compare(r:BudgetBatchEvidence){return work(async t=>{
+ recommend.value=null;scope.value=''
+ const data=await props.access.recommend(props.datasetId,r.modelId,r.fingerprint,r.offset,r.planned)
+ if(!validRepeatRecommendation(data,r.planned))throw Error('重复实验响应不完整或计数不一致，请检查服务端版本')
+ if(t===generation){recommend.value=data;scope.value=r.modelId+' / '+r.fingerprint.slice(0,12)+' / '+r.offset+'+'+r.planned}
+})}
 </script>
 <template>
 <section class="budget-evidence">
@@ -48,6 +55,8 @@ function compare(r:BudgetBatchEvidence){return work(async t=>{const data=await p
    <article v-for="r in recommend.repeatSummaries" :key="r.policyId"><div class="repeat-head"><strong>{{labels.get(r.policyId)||r.policyId}}</strong><span :class="r.comparable?'gate-pass':'gate-fail'">{{repeatFrontIds.has(r.policyId)?'非支配候选':r.comparable?'可比较':'证据不足'}}</span></div>
     <div class="repeat-meter" aria-hidden="true"><i :style="{width:(r.eligibleBatches/r.batches*100)+'%'}"></i></div>
     <small>有效批次 {{r.eligibleBatches}} / {{r.batches}}</small>
+    <div v-if="r.exclusions" class="exclusion-list"><span v-for="(count,key) in r.exclusions" v-show="count>0" :key="key">{{exclusionLabels[key]||key}} <b>{{count}}</b></span><small v-if="r.batches===r.eligibleBatches">无被排除批次</small></div>
+    <p v-if="recommend.truncated||r.batches<2" class="gate-note">{{recommend.truncated?'历史窗口不完整，暂停排名。':'至少需要两次重复实验。'}}</p>
     <div class="repeat-values"><div><small>有效批次最低通过题数</small><b>{{r.worstPass??'—'}}</b></div><div><small>有效批次最高平均 Token</small><b>{{metric(r.worstMeanTokens)}}</b></div></div>
    </article>
   </div><p v-else>暂无可汇总策略。</p>
@@ -59,5 +68,5 @@ function compare(r:BudgetBatchEvidence){return work(async t=>{const data=await p
 <style scoped>
 .budget-evidence{margin-top:16px;border:1px solid #dce5f0;border-radius:8px;padding:14px;background:#f7f9fc}.table-wrap{overflow-x:auto}.table-wrap table{border-collapse:collapse;width:100%;font-size:12px;text-align:left;white-space:nowrap}.table-wrap th,.table-wrap td{padding:9px;border-bottom:1px solid #dce5f0}.table-wrap small,.pareto small{display:block;color:#65758b;margin-top:4px}.pareto{padding:12px;background:white;border-radius:8px;margin-top:12px}.pareto article{border-bottom:1px solid #dce5f0;padding:10px 0;overflow-wrap:anywhere}
  .efficiency-summary{border-top:1px solid #e1e7f0;border-bottom:1px solid #e1e7f0;padding:12px 0;margin:12px 0}.efficiency-summary .gate-metrics{margin:8px 0}.gate-diagnostics{margin-top:14px;padding:16px;background:white;border:1px solid #dce5f0;border-radius:10px}.gate-diagnostics .section-head{flex-wrap:wrap}.gate-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:12px 0}.gate-metrics>div{padding:12px;background:#f7f9fc;border-radius:8px;border:1px solid #e1e7f0;min-width:0}.gate-metrics small{display:block;color:#65758b;font-size:12px}.gate-metrics strong{display:block;font-size:22px;line-height:1.5;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.gate-checks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px}.gate-checks>div{display:flex;justify-content:space-between;gap:8px;border-bottom:1px solid #e1e7f0;padding:8px 0;font-size:13px;flex-wrap:wrap}.gate-pass{color:#28745e}.gate-fail{color:#995b26}.gate-note{font-size:12px;color:#65758b;line-height:1.6;margin:12px 0 0}@media(max-width:650px){.gate-metrics,.gate-checks{grid-template-columns:1fr}}
-.repeat-comparison{margin-top:14px;padding:16px;background:white;border:1px solid #dce5f0;border-radius:10px}.repeat-comparison .section-head{flex-wrap:wrap}.repeat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}.repeat-grid article{padding:14px;border:1px solid #e1e7f0;border-radius:9px;min-width:0}.repeat-head{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;overflow-wrap:anywhere;font-size:13px}.repeat-meter{height:6px;border-radius:8px;background:#e9edf3;overflow:hidden;margin:12px 0 5px}.repeat-meter i{display:block;height:100%;background:#397d66}.repeat-grid small{display:block;color:#65758b;font-size:12px}.repeat-values{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.repeat-values b{font-size:20px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}@media(max-width:650px){.repeat-grid{grid-template-columns:1fr}}
+.repeat-comparison{margin-top:14px;padding:16px;background:white;border:1px solid #dce5f0;border-radius:10px}.repeat-comparison .section-head{flex-wrap:wrap}.repeat-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}.repeat-grid article{padding:14px;border:1px solid #e1e7f0;border-radius:9px;min-width:0}.repeat-head{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;overflow-wrap:anywhere;font-size:13px}.exclusion-list{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}.exclusion-list span{font-size:12px;color:#815323;background:#fff7ed;border:1px solid #f1ddc6;border-radius:5px;padding:4px 7px}.repeat-meter{height:6px;border-radius:8px;background:#e9edf3;overflow:hidden;margin:12px 0 5px}.repeat-meter i{display:block;height:100%;background:#397d66}.repeat-grid small{display:block;color:#65758b;font-size:12px}.repeat-values{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}.repeat-values b{font-size:20px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}@media(max-width:650px){.repeat-grid{grid-template-columns:1fr}}
 </style>

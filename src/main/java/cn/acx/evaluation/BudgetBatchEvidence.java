@@ -132,12 +132,24 @@ public class BudgetBatchEvidence {
         for(int k=1;k<=tail;k++){choose=choose*(n-k+1)/k;sum+=choose;}
         return Math.min(1,2.0*sum/(1L<<n));
     }
-    public record RepeatSummary(UUID policyId,int batches,int eligibleBatches,Integer worstPass,Double worstMeanTokens,boolean comparable){}
-    public record Recommendation(List<Report> candidates,List<Report> pareto,boolean truncated,List<RepeatSummary> repeatSummaries,List<RepeatSummary> repeatPareto){}
-    static boolean eligible(Report r){
-        return r.complete()&&r.knownTokens()==r.planned()&&r.regressions()==0&&r.candidatePass()>0
-            &&r.meanCandidateTokens()!=null&&Double.isFinite(r.meanCandidateTokens())&&r.meanCandidateTokens()>=0;
+    public record Exclusions(int incomplete,int missingUsage,int regression,int noSuccess,int invalidMetrics){}
+    public record RepeatSummary(UUID policyId,int batches,int eligibleBatches,Integer worstPass,Double worstMeanTokens,boolean comparable,Exclusions exclusions){
+        public RepeatSummary(UUID policyId,int batches,int eligibleBatches,Integer worstPass,Double worstMeanTokens,boolean comparable){
+            this(policyId,batches,eligibleBatches,worstPass,worstMeanTokens,comparable,null);
+        }
     }
+    public record Recommendation(List<Report> candidates,List<Report> pareto,boolean truncated,List<RepeatSummary> repeatSummaries,List<RepeatSummary> repeatPareto){}
+    enum Exclusion { INCOMPLETE, MISSING_USAGE, REGRESSION, NO_SUCCESS, INVALID_METRICS }
+    static Exclusion exclusion(Report r){
+        if(!r.complete()||r.planned()<1||r.valid()!=r.planned())return Exclusion.INCOMPLETE;
+        if(r.knownTokens()!=r.planned())return Exclusion.MISSING_USAGE;
+        if(r.regressions()!=0)return Exclusion.REGRESSION;
+        if(r.candidatePass()==0)return Exclusion.NO_SUCCESS;
+        if(r.candidatePass()<0||r.candidatePass()>r.planned()||r.meanCandidateTokens()==null||!Double.isFinite(r.meanCandidateTokens())||r.meanCandidateTokens()<0)
+            return Exclusion.INVALID_METRICS;
+        return null;
+    }
+    static boolean eligible(Report r){return exclusion(r)==null;}
     /** Every selected-window run is retained; a failed or unfinished run cannot silently disappear. */
     static List<RepeatSummary> repeatSummaries(List<Report> all,boolean truncated){
         var groups=new LinkedHashMap<UUID,List<Report>>();
@@ -148,7 +160,11 @@ public class BudgetBatchEvidence {
             boolean comparable=!truncated&&runs.size()>=2&&eligible.size()==runs.size();
             Integer worstPass=eligible.isEmpty()?null:eligible.stream().mapToInt(Report::candidatePass).min().orElseThrow();
             Double worstTokens=eligible.isEmpty()?null:eligible.stream().mapToDouble(Report::meanCandidateTokens).max().orElseThrow();
-            return new RepeatSummary(e.getKey(),runs.size(),eligible.size(),worstPass,worstTokens,comparable);
+            var counts=new EnumMap<Exclusion,Integer>(Exclusion.class);
+            for(var run:runs){var reason=exclusion(run);if(reason!=null)counts.merge(reason,1,Integer::sum);}
+            var exclusions=new Exclusions(counts.getOrDefault(Exclusion.INCOMPLETE,0),counts.getOrDefault(Exclusion.MISSING_USAGE,0),
+                counts.getOrDefault(Exclusion.REGRESSION,0),counts.getOrDefault(Exclusion.NO_SUCCESS,0),counts.getOrDefault(Exclusion.INVALID_METRICS,0));
+            return new RepeatSummary(e.getKey(),runs.size(),eligible.size(),worstPass,worstTokens,comparable,exclusions);
         }).toList();
     }
     static List<RepeatSummary> repeatFront(List<RepeatSummary> summaries){

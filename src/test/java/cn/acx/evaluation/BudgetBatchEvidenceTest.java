@@ -96,6 +96,21 @@ class BudgetBatchEvidenceTest {
         assertFalse(summaries.get(3).comparable());
         assertTrue(BudgetBatchEvidence.repeatFront(BudgetBatchEvidence.repeatSummaries(all,true)).isEmpty());
     }
+    @Test void exclusionCountsAreMutuallyExclusiveAndConservative(){
+        var policy=UUID.randomUUID();
+        var good=repeat(policy,80,false);
+        var missing=repeat(policy,80,true);
+        var failed=new ArrayList<BudgetBatchEvidence.Row>();
+        UUID batch=UUID.randomUUID();
+        for(int i=0;i<10;i++)failed.add(new BudgetBatchEvidence.Row(batch,policy,"m","fp","DEV",0,"COMPLETED",true,false,false,100L,80L,20L,10L));
+        var noSuccess=BudgetBatchEvidence.aggregate(failed);
+        var unfinished=BudgetBatchEvidence.aggregate(List.of(new BudgetBatchEvidence.Row(UUID.randomUUID(),policy,"m","fp","DEV",0,"RUNNING",false,false,false,null,null,null,null)));
+        var s=BudgetBatchEvidence.repeatSummaries(List.of(good,missing,noSuccess,unfinished),false).getFirst();
+        assertEquals(4,s.batches());assertEquals(1,s.eligibleBatches());assertFalse(s.comparable());
+        assertEquals(new BudgetBatchEvidence.Exclusions(1,1,0,1,0),s.exclusions());
+        assertTrue(BudgetBatchEvidence.repeatFront(List.of(s)).isEmpty());
+        assertEquals(BudgetBatchEvidence.Exclusion.REGRESSION,BudgetBatchEvidence.exclusion(sample("DEV",10,true,false,80)));
+    }
     @Test void paretoDropsStrictlyDominatedCandidate(){
         var a=sample("DEV",10,false,false,80);
         var b=sample("DEV",10,false,false,90);
