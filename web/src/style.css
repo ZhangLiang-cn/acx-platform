@@ -972,3 +972,10 @@ pre,code{overflow-wrap:anywhere}
 .calculator-result p{font-size:12px;color:#62748b;margin:5px 0 0}
 @media(max-width:700px){.calculator-form{grid-template-columns:1fr 1fr}.calculator-form button{width:100%}}
 @media(max-width:400px){.calculator-form{grid-template-columns:1fr}}
+
+.tool-catalog-list{display:grid;gap:10px;margin-top:16px}
+.tool-catalog-item{display:grid;grid-template-columns:44px minmax(0,1fr) auto;align-items:center;gap:14px;padding:15px;border:1px solid #dce5ef;border-radius:12px;background:#fafbfd}
+.tool-catalog-item b{font-size:15px;color:#253952}
+.tool-catalog-item p{font-size:13px;color:#526781;margin:5px 0}
+.tool-catalog-item small{font-size:12px;color:#62748b;overflow-wrap:anywhere}
+@media(max-width:520px){.tool-catalog-item{grid-template-columns:40px minmax(0,1fr)}.tool-catalog-item .tag{grid-column:2;justify-self:start}}
