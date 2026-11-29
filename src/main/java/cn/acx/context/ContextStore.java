@@ -12,7 +12,10 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class ContextStore {
     public record Create(String kind,String title,String source,String content) {}
-    public record Item(UUID id,String kind,String title,String source,String content) {}
+    public record Item(UUID id,String kind,String title,String source,String content,int revision) {
+        public Item(UUID id,String kind,String title,String source,String content){this(id,kind,title,source,content,1);}
+    }
+    public record Update(String title,String source,String content,int revision) {}
     public record Summary(UUID id,String kind,String title,String source,int chars,String createdAt) {}
     public record Hit(UUID id,String kind,String title,String source,int chunk,String text,double score,int matchedTerms,int queryTerms,boolean exactPhrase) {
         public Hit(UUID id,String kind,String title,String source,int chunk,String text,double score){this(id,kind,title,source,chunk,text,score,0,0,false);}
@@ -27,8 +30,8 @@ public class ContextStore {
             (rs,n)->new Summary(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),rs.getString(4),rs.getInt(5),rs.getString(6)),kind);
     }
     public Item get(UUID id){
-        return jdbc.query("SELECT id,kind,title,source,content FROM acx_context_items WHERE id=?",
-            (rs,n)->new Item(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),rs.getString(4),rs.getString(5)),id)
+        return jdbc.query("SELECT id,kind,title,source,content,revision FROM acx_context_items WHERE id=?",
+            (rs,n)->new Item(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),rs.getString(4),rs.getString(5),rs.getInt(6)),id)
             .stream().findFirst().orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"资料不存在"));
     }
     @Transactional
@@ -49,6 +52,28 @@ public class ContextStore {
             id,input.kind(),input.title().strip(),input.source().strip(),text);
         var chunks=split(text);
         for(int i=0;i<chunks.size();i++)jdbc.update("INSERT INTO acx_context_chunks(item_id,chunk_index,content) VALUES (?,?,?)",id,i,chunks.get(i));
+        return get(id);
+    }
+    @Transactional
+    public Item update(UUID id,Update input){
+        if(input==null||input.revision()<1)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"缺少有效资料版本");
+        EvaluationService.validate(input.title(),120,"标题");
+        EvaluationService.validate(input.source(),300,"来源");
+        EvaluationService.validate(input.content(),16000,"内容");
+        var rows=jdbc.query("SELECT content,revision FROM acx_context_items WHERE id=? FOR UPDATE",
+            (rs,n)->new Object[]{rs.getString(1),rs.getInt(2)},id);
+        if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"资料不存在");
+        var row=rows.getFirst();
+        if((Integer)row[1]!=input.revision())throw new ResponseStatusException(HttpStatus.CONFLICT,"资料已被更新，请重新读取后合并修改");
+        if(input.revision()==Integer.MAX_VALUE)throw new ResponseStatusException(HttpStatus.CONFLICT,"资料版本已达到上限");
+        jdbc.update("UPDATE acx_context_items SET title=?,source=?,content=?,revision=revision+1 WHERE id=?",
+            input.title().strip(),input.source().strip(),input.content(),id);
+        if(!input.content().equals(row[0])){
+            // Cascading deletion invalidates embeddings before rebuilding lexical chunks.
+            jdbc.update("DELETE FROM acx_context_chunks WHERE item_id=?",id);
+            var chunks=split(input.content());
+            for(int i=0;i<chunks.size();i++)jdbc.update("INSERT INTO acx_context_chunks(item_id,chunk_index,content) VALUES (?,?,?)",id,i,chunks.get(i));
+        }
         return get(id);
     }
     @Transactional
