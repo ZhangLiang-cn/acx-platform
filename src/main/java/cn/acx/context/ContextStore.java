@@ -40,7 +40,7 @@ public class ContextStore {
         checkKind(input.kind());
         EvaluationService.validate(input.title(),120,"标题");
         EvaluationService.validate(input.source(),300,"来源");
-        EvaluationService.validate(input.content(),16000,"内容");
+        validateContent(input.content());
         // Single-instance preview; cap storage to bound in-process retrieval.
         jdbc.execute("LOCK TABLE acx_context_items IN SHARE ROW EXCLUSIVE MODE");
         if("MEMORY".equals(input.kind()))rejectDuplicateMemory(input.content(),null);
@@ -60,7 +60,7 @@ public class ContextStore {
         if(input==null||input.revision()<1)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"缺少有效资料版本");
         EvaluationService.validate(input.title(),120,"标题");
         EvaluationService.validate(input.source(),300,"来源");
-        EvaluationService.validate(input.content(),16000,"内容");
+        validateContent(input.content());
         // Acquire the same table lock as create before the row lock, preserving write ordering.
         jdbc.execute("LOCK TABLE acx_context_items IN SHARE ROW EXCLUSIVE MODE");
         var rows=jdbc.query("SELECT content,revision,kind FROM acx_context_items WHERE id=? FOR UPDATE",
@@ -220,6 +220,11 @@ public class ContextStore {
             if(end==cp.length)break;
         }
         return out;
+    }
+    static void validateContent(String content){
+        EvaluationService.validate(content,16000,"内容");
+        if(!cn.acx.cognitive.OutputVerification.hasVisibleOutput(content)||cn.acx.cognitive.OutputVerification.hasInvalidEncoding(content))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"正文包含异常字符或无可见内容");
     }
     private static void checkKind(String kind){
         if(!"KNOWLEDGE".equals(kind)&&!"MEMORY".equals(kind))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"资料类型无效");

@@ -62,4 +62,27 @@ class ContextRevisionDatabaseTest {
             } finally {jdbc.update("DELETE FROM acx_context_items WHERE id=?",second.id());}
         } finally {jdbc.update("DELETE FROM acx_context_items WHERE id=?",first.id());}
     }
+
+    @Test void memoryReviewIsReadOnlyAndExcludesKnowledgeAndCurrentRevision(){
+        var ds=new DriverManagerDataSource(System.getenv("ACX_TEST_DB_URL"),System.getenv("ACX_TEST_DB_USER"),System.getenv("ACX_TEST_DB_PASSWORD"));
+        new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(ds);
+        var jdbc=new JdbcTemplate(ds);
+        var tx=new TransactionTemplate(new DataSourceTransactionManager(ds));
+        var store=new ContextStore(jdbc);
+        var body="Memory fixture "+UUID.randomUUID();
+        var memory=tx.execute(s->store.create(new ContextStore.Create("MEMORY","Review fixture","confirmed",body)));
+        var knowledge=tx.execute(s->store.create(new ContextStore.Create("KNOWLEDGE","Review fixture","document",body)));
+        try{
+            var service=new MemoryReviewService(jdbc);
+            var request=new MemoryReviewService.Request("Review fixture",body,null);
+            var report=service.review(request);
+            assertTrue(report.matches().stream().anyMatch(m->m.id().equals(memory.id())&&m.reason().equals("EXACT_BODY")));
+            assertTrue(report.matches().stream().noneMatch(m->m.id().equals(knowledge.id())));
+            assertTrue(service.review(new MemoryReviewService.Request(request.title(),body,memory.id())).matches().stream().noneMatch(m->m.id().equals(memory.id())));
+            assertEquals(1,store.get(memory.id()).revision());
+            assertThrows(ResponseStatusException.class,()->tx.execute(s->store.update(memory.id(),new ContextStore.Update("fixture","confirmed","invalid"+(char)0,1))));
+            assertThrows(ResponseStatusException.class,()->tx.execute(s->store.create(new ContextStore.Create("MEMORY","invisible","fixture",String.valueOf((char)0x200B)))));
+            assertEquals(body,store.get(memory.id()).content());
+        }finally{jdbc.update("DELETE FROM acx_context_items WHERE id IN (?,?)",memory.id(),knowledge.id());}
+    }
 }
