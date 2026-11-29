@@ -14,6 +14,7 @@ public class EvaluationBatchController {
     @GetMapping public Object list(){return service.list();}
     @GetMapping("/{id}") public Object detail(@PathVariable UUID id){return service.detail(id);}
     @PostMapping("/{id}/start") public Object start(@PathVariable UUID id){service.start(id);return Map.of("accepted",true);}
+    @PostMapping("/{id}/resume-remaining") public Object resumeRemaining(@PathVariable UUID id){service.resumeRemaining(id);return Map.of("accepted",true);}
     @PostMapping("/{id}/pause") public Object pause(@PathVariable UUID id){service.pause(id);return Map.of("accepted",true);}
     @PostMapping("/{id}/cancel") public Object cancel(@PathVariable UUID id){service.cancel(id);return Map.of("accepted",true);}
 }
