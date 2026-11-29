@@ -32,7 +32,7 @@ public class CognitiveService {
         @com.fasterxml.jackson.annotation.JsonProperty("verification")
         public OutputVerification.Report verification(){
             var audit=citationAudit==null?auditCitations(content,references==null?List.of():references):citationAudit;
-            return OutputVerification.inspect(content,finishReason,audit.recognized().size(),audit.unknown().size(),references==null?0:references.size());
+            return OutputVerification.inspectAttempts(OutputVerification.inspect(content,finishReason,audit.recognized().size(),audit.unknown().size(),references==null?0:references.size()),allocatedOutputTokens,attempts);
         }
         public Response(String content,Long tokens,long latencyMs,int calls,List<String> skills,List<String> stages,List<Reference> references,int contextChars,String selectedModel,String reviewStatus,int contextBudgetChars,String finishReason){
             this(content,tokens,latencyMs,calls,skills,stages,references,contextChars,selectedModel,reviewStatus,contextBudgetChars,finishReason,auditCitations(content,references),null,null,null,null,List.of(),"DISABLED",null,null,null);
@@ -250,7 +250,7 @@ public class CognitiveService {
         var attempts=new ArrayList<Attempt>();
         attempts.add(new Attempt(selectedModel,promptTokens,completionTokens,tokens,finishReason));
         String escalationStatus=r.allowEscalation()?"NOT_NEEDED":"DISABLED";
-        if(r.allowEscalation()&&(!validOutput(output,finishReason,refs)||needsEvidenceRepair(output,refs))){
+        if(r.allowEscalation()&&(!validOutput(output,finishReason,refs)||needsEvidenceRepair(output,refs)||OutputVerification.exceedsOutputCap(answer.completionTokens(),outputLimit))){
             boolean evidenceRepair=needsEvidenceRepair(output,refs);
             if(evidenceRepair)stages.add("证据引用缺失：存在参考资料但初稿未使用有效标签，尝试有限升级；不代表事实错误");
             var upgrade=health.selectUpgrade(selectedModel);
@@ -266,7 +266,7 @@ public class CognitiveService {
                     tokens=combineUsage(tokens,next.tokens());
                     promptTokens=combineUsage(promptTokens,next.promptTokens());
                     completionTokens=combineUsage(completionTokens,next.completionTokens());
-                    if(validOutput(next.content(),next.finishReason(),refs)&&preservesEvidence(output,next.content(),refs)&&(!evidenceRepair||!needsEvidenceRepair(next.content(),refs))){
+                    if(!OutputVerification.exceedsOutputCap(next.completionTokens(),outputLimit)&&validOutput(next.content(),next.finishReason(),refs)&&preservesEvidence(output,next.content(),refs)&&(!evidenceRepair||!needsEvidenceRepair(next.content(),refs))){
                         output=next.content();finishReason=next.finishReason();selectedModel=upgradeId;
                         escalationStatus="COMPLETED";
                         stages.add("已升级至 "+upgrade.get().modelName()+"，通过基本输出与引用标签检查");
@@ -311,7 +311,10 @@ public class CognitiveService {
                 tokens=combineUsage(tokens,revised.tokens());
                 promptTokens=combineUsage(promptTokens,revised.promptTokens());
                 completionTokens=combineUsage(completionTokens,revised.completionTokens());
-                if(!visibleOutput(revised.content())){
+                if(OutputVerification.exceedsOutputCap(revised.completionTokens(),outputLimit)){
+                    reviewStatus="FAILED";
+                    stages.add("审查稿报告输出用量超过单次请求上限，保留初始回答");
+                }else if(!visibleOutput(revised.content())){
                     reviewStatus="FAILED";
                     stages.add("审查返回空内容，保留初始回答");
                 }else if(OutputVerification.hasInvalidEncoding(revised.content())){

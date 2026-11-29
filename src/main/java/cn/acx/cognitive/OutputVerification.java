@@ -14,6 +14,22 @@ public final class OutputVerification {
     public static boolean hasInvalidEncoding(String output){
         return output!=null&&output.codePoints().anyMatch(c->(Character.isISOControl(c)&&c!='\n'&&c!='\r'&&c!='\t')||(c>=0xD800&&c<=0xDFFF));
     }
+    public static boolean exceedsOutputCap(Long completionTokens,Integer cap){
+        return completionTokens!=null&&cap!=null&&cap>0&&completionTokens>cap;
+    }
+    public static Report inspectAttempts(Report report,Integer cap,List<CognitiveService.Attempt> attempts){
+        if(cap==null||cap<=0||attempts==null||attempts.isEmpty())return report;
+        var findings=new ArrayList<>(report.findings());
+        int exceeded=0,unknown=0;
+        for(var attempt:attempts){
+            if(exceedsOutputCap(attempt.completionTokens(),cap))exceeded++;
+            else if(attempt.completionTokens()==null||attempt.completionTokens()<0)unknown++;
+        }
+        if(exceeded>0)findings.add(new Finding("OUTPUT_CAP_EXCEEDED","ERROR",exceeded+" 次模型调用报告输出用量超过单次请求上限；不代表账单错误"));
+        if(unknown>0)findings.add(new Finding("OUTPUT_CAP_UNVERIFIED","NOTICE",unknown+" 次模型调用输出用量未知，无法核验预算"));
+        if(exceeded==0&&unknown==0)return report;
+        return new Report(exceeded>0||"FAILED".equals(report.status())?"FAILED":"REVIEW",List.copyOf(findings));
+    }
     public static Report inspect(String output,String finishReason,int recognized,int unknown,int available){
         var findings=new ArrayList<Finding>();
         if(!hasVisibleOutput(output))findings.add(new Finding("EMPTY_OUTPUT","ERROR","模型未返回有效文本"));

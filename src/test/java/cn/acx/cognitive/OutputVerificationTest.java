@@ -2,6 +2,16 @@ package cn.acx.cognitive;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 class OutputVerificationTest {
+    @Test void perAttemptCapDistinguishesUnknownAndExcess(){
+        var ok=OutputVerification.inspect("Answer","stop",0,0,0);
+        var a=new CognitiveService.Attempt("m",1L,512L,513L,"stop");
+        var b=new CognitiveService.Attempt("m",1L,513L,514L,"stop");
+        var unknown=new CognitiveService.Attempt("m",null,null,null,"ERROR");
+        assertEquals("PASSED",OutputVerification.inspectAttempts(ok,512,java.util.List.of(a)).status());
+        assertEquals("REVIEW",OutputVerification.inspectAttempts(ok,512,java.util.List.of(unknown)).status());
+        assertEquals("FAILED",OutputVerification.inspectAttempts(ok,512,java.util.List.of(b,unknown)).status());
+        assertEquals("PASSED",OutputVerification.inspectAttempts(ok,null,java.util.List.of(b)).status());
+    }
     @Test void validOutputPasses(){
         var report=OutputVerification.inspect("Answer [S1]","stop",1,0,1);
         assertEquals("PASSED",report.status());

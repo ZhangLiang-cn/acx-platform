@@ -24,3 +24,9 @@ export function outputBudgetUsage(perCall,calls,completionTokens){
  const known=Number.isSafeInteger(completionTokens)&&completionTokens>=0;
  return {limit,used:known?completionTokens:null,percent:known?100*completionTokens/limit:null,overLimit:known&&completionTokens>limit};
 }
+
+export function attemptBudgetStatus(cap,completion){
+ if(!Number.isSafeInteger(cap)||cap<=0)return null;
+ if(!Number.isSafeInteger(completion)||completion<0)return 'UNKNOWN';
+ return completion>cap?'EXCEEDED':'WITHIN';
+}

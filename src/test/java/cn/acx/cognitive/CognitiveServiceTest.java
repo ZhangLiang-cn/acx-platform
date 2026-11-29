@@ -11,6 +11,30 @@ import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
 
 class CognitiveServiceTest {
+    @Test void overCapReviewCannotReplaceInitialAnswerEvenIfCombinedUsageFits(){
+        var gateway=mock(ModelGateway.class);
+        when(gateway.generate(eq("local"),anyList(),eq(512))).thenReturn(
+            new ModelGateway.Answer("original",20L,10L,10L,"stop",1),
+            new ModelGateway.Answer("revised",620L,20L,600L,"stop",1));
+        var result=new CognitiveService(gateway,mock(SkillRegistry.class),mock(ContextStore.class),mock(ModelHealthService.class))
+            .run(new CognitiveService.Request("local","question",List.of(),false,false,true,512));
+        assertEquals("original",result.content());assertEquals("FAILED",result.reviewStatus());
+        assertEquals(610L,result.completionTokens());
+        assertEquals("FAILED",result.verification().status());
+        assertTrue(result.verification().findings().stream().anyMatch(f->f.code().equals("OUTPUT_CAP_EXCEEDED")));
+    }
+    @Test void overCapUpgradeIsRejectedAndNoExtraCallOccurs(){
+        var gateway=mock(ModelGateway.class);var health=mock(ModelHealthService.class);
+        when(health.selectByCapability("LOW")).thenReturn(candidate("light"));
+        when(health.selectUpgrade("light")).thenReturn(Optional.of(candidate("standard")));
+        when(gateway.generate(eq("light"),anyList(),eq(512))).thenReturn(new ModelGateway.Answer("initial",530L,10L,520L,"stop",1));
+        when(gateway.generate(eq("standard"),anyList(),eq(512))).thenReturn(new ModelGateway.Answer("upgrade",610L,10L,600L,"stop",1));
+        var result=new CognitiveService(gateway,mock(SkillRegistry.class),mock(ContextStore.class),health)
+            .run(new CognitiveService.Request("acx-auto","question",List.of(),false,false,false,512,false,"CAPABILITY",null,true));
+        assertEquals("REJECTED",result.escalationStatus());assertEquals("initial",result.content());assertEquals(2,result.calls());
+        assertEquals("FAILED",result.verification().status());
+        verify(gateway,times(2)).generate(anyString(),anyList(),eq(512));
+    }
     @Test void upstreamFailureCanEscalateWithoutInventingUsage(){
         var gateway=mock(ModelGateway.class);var health=mock(ModelHealthService.class);
         when(health.selectByCapability("LOW")).thenReturn(candidate("light"));

@@ -29,3 +29,12 @@ test('enhanced review and escalation cannot be combined',()=>{
 test('non-boolean adaptive flag does not activate automatic allocation',()=>{
  assert.equal(inferenceBudget({...base,adaptive:'false'}).perCall,512);
 });
+
+
+test('individual budget checks do not hide excess within combined budget',async()=>{
+ const {attemptBudgetStatus}=await import('../src/inference-preflight.mjs');
+ assert.equal(attemptBudgetStatus(512,600),'EXCEEDED');
+ assert.equal(attemptBudgetStatus(512,512),'WITHIN');
+ assert.equal(attemptBudgetStatus(512,null),'UNKNOWN');
+ assert.equal(attemptBudgetStatus(null,600),null);
+})
