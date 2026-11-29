@@ -7,7 +7,7 @@ import {summarizeInference,hasVisibleOutput} from './inference-stats.mjs'
 import {responseError,transportError} from './api-errors.mjs'
 import {pairedStats} from './paired-analysis.mjs'
 import {summarizeEvaluation} from './evaluation-stats.mjs'
-import {parseDataset} from './batch-dataset.mjs'
+import {parseDataset,isBatchQueueStale} from './batch-dataset.mjs'
 import {parseSkillMarkdown,exportSkillMarkdown} from './skill-markdown.mjs'
 import {ref,computed,onUnmounted,watch} from 'vue'
 type TaskRow={id:string,title:string,model_id:string,model_name:string,state:string,calls:number,max_calls:number,tokens:number|null,created_at:string,updated_at:string,goal?:string,expected?:string}
@@ -363,7 +363,7 @@ function probe(id:string){if(busy.value)return;return action('实测模型',asyn
 type BatchItem={question:string,expected:string,state:'PENDING'|'RUNNING'|'DONE'|'FAILED',run?:Run,error?:string}
 const batchInput=ref(''),batchRows=ref<BatchItem[]>([]),batchRunning=ref(false),batchStop=ref(false),batchModel=ref(''),batchBudget=ref(512)
 const batchPreparedInput=ref('')
-const batchQueueStale=computed(()=>batchRows.value.length>0&&(batchInput.value!==batchPreparedInput.value||selected.value!==batchModel.value||evaluationBudget.value!==batchBudget.value))
+const batchQueueStale=computed(()=>isBatchQueueStale(batchRows.value.length,{input:batchInput.value,model:selected.value,budget:evaluationBudget.value},{input:batchPreparedInput.value,model:batchModel.value,budget:batchBudget.value}))
 const batchMetrics=computed(()=>{const runs=batchRows.value.flatMap(r=>r.run?[r.run]:[]),results=runs.flatMap(r=>r.results);return {runs:runs.length,calls:results.reduce((n,r)=>n+r.calls,0),passed:results.filter(r=>r.passed&&!r.errorCode).length,groups:results.length,errors:results.filter(r=>r.errorCode).length,failed:batchRows.value.filter(r=>r.state==='FAILED').length}})
 const batchCompleted=computed(()=>batchRows.value.filter(r=>r.state==='DONE'||r.state==='FAILED').length)
 async function importBatch(event:Event){const input=event.target as HTMLInputElement;const file=input.files?.[0];input.value='';if(!file)return;return action('读取测试集',async()=>{if(file.size>400000)throw new Error('测试集文件不能超过 400 KB');const raw=await file.text();const items=parseDataset(raw);batchInput.value=raw;notice.value='已校验 '+items.length+' 道题，请准备队列或保存服务端草稿。'})}
