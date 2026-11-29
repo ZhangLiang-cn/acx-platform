@@ -63,7 +63,7 @@ public class EvaluationBatchService {
     /** Resume remaining items only; retain failed items and their uncertain billing history. */
     public void resumeRemaining(UUID id){
         if(jdbc.update("""
-            UPDATE acx_eval_batches b SET state='READY',updated_at=now()
+            UPDATE acx_eval_batches b SET state='READY',updated_at=now(),recovery_count=recovery_count+1,last_recovered_at=now()
             WHERE id=? AND state='FAILED'
             AND EXISTS (SELECT 1 FROM acx_eval_batch_items i WHERE i.batch_id=b.id AND i.state='PENDING')
             AND NOT EXISTS (SELECT 1 FROM acx_eval_batch_items i WHERE i.batch_id=b.id AND i.state='RUNNING')
