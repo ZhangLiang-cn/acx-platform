@@ -11,6 +11,20 @@ import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
 
 class CognitiveServiceTest {
+    @Test void adaptiveReflectionOnlyAddsSameModelCallWhenNeeded(){
+        var gateway=mock(ModelGateway.class);
+        var service=new CognitiveService(gateway,mock(SkillRegistry.class),mock(ContextStore.class),mock(ModelHealthService.class));
+        when(gateway.generate(eq("local"),anyList(),eq(512))).thenReturn(new ModelGateway.Answer("你好",10L,8L,2L,"stop",1));
+        var simple=service.run(new CognitiveService.Request("local","你好",List.of(),false,false,false,512,false,null,null,false,"LOCAL",false,List.of(),true));
+        assertEquals(1,simple.calls());assertEquals("NOT_NEEDED",simple.reviewStatus());
+        clearInvocations(gateway);
+        when(gateway.generate(eq("local"),anyList(),eq(512))).thenReturn(new ModelGateway.Answer("partial",10L,8L,2L,"length",1),new ModelGateway.Answer("repaired",12L,8L,4L,"stop",1));
+        var repaired=service.run(new CognitiveService.Request("local","你好",List.of(),false,false,false,512,false,null,null,false,"LOCAL",false,List.of(),true));
+        assertEquals(2,repaired.calls());assertEquals("COMPLETED",repaired.reviewStatus());assertEquals("repaired",repaired.content());
+        assertEquals(List.of("local","local"),repaired.attempts().stream().map(CognitiveService.Attempt::modelId).toList());
+        verify(gateway,times(2)).generate(eq("local"),anyList(),eq(512));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.run(new CognitiveService.Request("acx-auto","你好",List.of(),false,false,false,512,false,"CAPABILITY",null,true,"LOCAL",false,List.of(),true)));
+    }
     @Test void overCapReviewCannotReplaceInitialAnswerEvenIfCombinedUsageFits(){
         var gateway=mock(ModelGateway.class);
         when(gateway.generate(eq("local"),anyList(),eq(512))).thenReturn(
