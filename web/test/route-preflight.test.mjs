@@ -111,3 +111,14 @@ test('price validation rejects unsupported currencies and invalid rates',()=>{
   assert.equal(validRoutePrice({...price,outputRate:rate},'CNY'),false);
  }
 });
+
+test('price exclusion issues are actionable and keep health exclusions separate',()=>{
+ const price={currency:'CNY',inputRate:0,outputRate:2};
+ for(const [prices,currency,issue] of [[{},'CNY','MISSING_PRICE'],[{a:null},'CNY','MISSING_PRICE'],[{a:{...price,currency:'USD'}},'CNY','CURRENCY_MISMATCH'],[{a:{...price,inputRate:-1}},'CNY','INVALID_RATE'],[{a:price},'EUR','UNSUPPORTED_CURRENCY']]){
+  const result=run('LOW_COST',prices,{},currency);
+  assert.equal(result.decisions.find(d=>d.modelId==='a').priceIssue,issue);
+  assert.equal(result.decisions.find(d=>d.modelId==='a').eligible,false);
+  assert.equal(result.decisions.find(d=>d.modelId==='c').reason,'health');
+ }
+ assert.equal(run('LOW_COST',{a:price}).decisions.find(d=>d.modelId==='a').eligible,true);
+});
