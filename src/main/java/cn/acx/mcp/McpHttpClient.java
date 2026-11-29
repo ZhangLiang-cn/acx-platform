@@ -62,6 +62,29 @@ public class McpHttpClient {
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"MCP 连接或协议校验失败");
         }finally{try{if(session!=null)closeSession(session);}finally{slot.release();}}
     }
+    public McpProtocol.ToolResult execute(String name,Map<String,Object> args,McpExecutionPolicy policy){
+        policy.requireAllowed(name);
+        if(endpoint==null)throw new ResponseStatusException(HttpStatus.CONFLICT,"MCP 服务尚未配置");
+        if(args==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"缺少工具参数");
+        try{
+            if(new tools.jackson.databind.ObjectMapper().writeValueAsBytes(args).length>32768)
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"工具参数超过 32 KiB");
+        }catch(tools.jackson.core.JacksonException e){throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"工具参数格式无效");}
+        String id=UUID.randomUUID().toString();
+        Map<String,Object> call=McpProtocol.callTool(id,name,args);
+        if(!slot.tryAcquire())throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"MCP 正在处理请求");
+        String session=null;
+        try{
+            String initId=UUID.randomUUID().toString();
+            var init=exchange(McpProtocol.initialize(initId),null,false);
+            session=init.session();
+            McpProtocol.validateInitialization(McpProtocol.requireResult(initId,init.body()));
+            exchange(McpProtocol.initialized(),session,true);
+            return McpProtocol.parseToolResult(McpProtocol.requireResult(id,exchange(call,session,false).body()));
+        }catch(RuntimeException e){
+            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"远程工具执行结果未确认，请勿自动重试");
+        }finally{try{if(session!=null)closeSession(session);}finally{slot.release();}}
+    }
     private void closeSession(String session){
         try{
             client.delete().uri(endpoint).header("Mcp-Session-Id",session)
