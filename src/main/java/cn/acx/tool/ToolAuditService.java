@@ -21,6 +21,23 @@ public class ToolAuditService {
         record(id,"COMPLETED",200,started);
         return result;
     }
+    public cn.acx.mcp.McpProtocol.ToolResult executeRemote(String name,java.util.function.Supplier<cn.acx.mcp.McpProtocol.ToolResult> action){
+        // Use a bounded hash identifier for names longer than the audit column permits.
+        if(name==null||!name.matches("[A-Za-z0-9_.-]{1,256}"))
+            throw new ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"无效远程工具名称");
+        String id="mcp:"+name;
+        if(id.length()>64){
+            try{id="mcp:"+java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(name.getBytes(java.nio.charset.StandardCharsets.UTF_8))).substring(0,60);}
+            catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}
+        }
+        long started=System.nanoTime();
+        cn.acx.mcp.McpProtocol.ToolResult result;
+        try{result=action.get();}
+        catch(ResponseStatusException e){record(id,"FAILED",e.getStatusCode().value(),started);throw e;}
+        catch(RuntimeException e){record(id,"FAILED",500,started);throw e;}
+        record(id,result.error()?"FAILED":"COMPLETED",200,started);
+        return result;
+    }
     private void record(String id,String state,int status,long started){
         try{jdbc.update("INSERT INTO acx_tool_runs(id,tool_id,state,http_status,elapsed_ms) VALUES (?,?,?,?,?)",
             UUID.randomUUID(),id,state,status,(System.nanoTime()-started)/1_000_000);}
