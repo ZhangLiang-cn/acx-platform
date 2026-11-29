@@ -136,6 +136,7 @@ CREATE TABLE IF NOT EXISTS acx_eval_batches (
  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE acx_eval_batches ADD COLUMN IF NOT EXISTS config_fingerprint VARCHAR(64);
 ALTER TABLE acx_eval_batches ADD COLUMN IF NOT EXISTS recovery_count INTEGER NOT NULL DEFAULT 0 CHECK(recovery_count>=0);
 ALTER TABLE acx_eval_batches ADD COLUMN IF NOT EXISTS last_recovered_at TIMESTAMPTZ;
 CREATE TABLE IF NOT EXISTS acx_eval_batch_items (
