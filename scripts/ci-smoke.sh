@@ -41,6 +41,8 @@ mon=(-H "X-ACX-Key: $monitor")
 curl -fsS --max-time 10 "$base/api/v1/security/access-overview" "${auth[@]}" | jq -e '.monitoringConfigured==true and (.monitoringPaths|length==9)'
 curl -fsS --max-time 10 "$base/api/v1/tasks/queue-summary" "${mon[@]}" | jq -e '.total==0'
 curl -fsS --max-time 10 "$base/api/v1/model-runtime" "${mon[@]}" | jq -e '.concurrencyLimit>0'
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/ollama/residency")" == 401 ]]
+curl -fsS --max-time 10 "$base/api/v1/ollama/residency" "${auth[@]}" | jq -e '(.available|type)=="boolean" and (.models|type)=="array" and (.asOf|type)=="string" and (if .available then true else .models==[] end)'
 for path in /api/v1/models /api/v1/tasks /api/v1/context /api/v1/tasks/dispatch-policy /api/v1/security/access-overview /api/v1/request-traces /v1/models; do
   [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base$path" "${mon[@]}")" == 403 ]]
 done

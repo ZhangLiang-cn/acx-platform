@@ -24,6 +24,8 @@ import tools.jackson.databind.json.JsonMapper;
 public class OllamaService {
     public record InstalledModel(String name,long size,String modifiedAt,String family,String parameterSize,String quantizationLevel) {}
     public record RuntimeStatus(boolean available,String version,List<InstalledModel> models,String message) {}
+    public record ResidentModel(String name,long bytes,Long vramBytes,Long contextLength,String expiresAt){}
+    public record Residency(boolean available,List<ResidentModel> models,String asOf,String message){}
     public record PullView(String id,String model,String state,String stage,long completed,long total,String error,String updatedAt) {}
     private static final Pattern MODEL_NAME=Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}");
     private final URI base;
@@ -63,6 +65,46 @@ public class OllamaService {
         }
     }
 
+    /** Read the local runtime's actual loaded models; no inference or lifecycle mutation. */
+    public Residency residency(){
+        String now=Instant.now().toString();
+        try{
+            return new Residency(true,parseResidency(get("/api/ps",Duration.ofSeconds(5))),now,null);
+        }catch(InterruptedException e){
+            Thread.currentThread().interrupt();
+            return new Residency(false,List.of(),now,"本地驻留状态查询已中断");
+        }catch(Exception e){
+            return new Residency(false,List.of(),now,"Ollama 驻留状态不可用或响应异常，请检查服务版本与容器");
+        }
+    }
+    static List<ResidentModel> parseResidency(JsonNode root){
+        JsonNode list=root.path("models");
+        if(!list.isArray()||list.size()>128)throw new IllegalArgumentException("Invalid running model list");
+        var result=new ArrayList<ResidentModel>();
+        var seen=new HashSet<String>();
+        for(JsonNode item:list){
+            String name=item.path("name").asText("");
+            if(!MODEL_NAME.matcher(name).matches()||!seen.add(name))throw new IllegalArgumentException("Invalid running model name");
+            Long bytes=nonnegative(item,"size",true),vram=nonnegative(item,"size_vram",false),context=nonnegative(item,"context_length",false);
+            String expires=item.path("expires_at").asText(null);
+            if(expires!=null){
+                if(expires.length()>80)throw new IllegalArgumentException("Invalid expiry");
+                java.time.OffsetDateTime.parse(expires);
+            }
+            result.add(new ResidentModel(name,bytes,vram,context,expires));
+        }
+        result.sort(Comparator.comparing(ResidentModel::name));
+        return List.copyOf(result);
+    }
+    private static Long nonnegative(JsonNode node,String field,boolean required){
+        var value=node.path(field);
+        if(value.isMissingNode()||value.isNull()){
+            if(required)throw new IllegalArgumentException("Missing "+field);
+            return null;
+        }
+        if(!value.isIntegralNumber()||!value.canConvertToLong()||value.asLong()<0)throw new IllegalArgumentException("Invalid "+field);
+        return value.asLong();
+    }
     public PullView startPull(String model) {
         String name=validateModelName(model);
         String id=UUID.randomUUID().toString();

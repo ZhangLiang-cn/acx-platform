@@ -12,6 +12,7 @@ public class OllamaController {
     private final OllamaService ollama;
     public OllamaController(OllamaService ollama){this.ollama=ollama;}
     @GetMapping public Object status(){return ollama.status();}
+    @GetMapping("/residency") public Object residency(){return ollama.residency();}
     @PostMapping("/pulls") public Object pull(@RequestBody PullRequest request){return ollama.startPull(request==null?null:request.model());}
     @GetMapping("/pulls/{id}") public Object pullStatus(@PathVariable String id){return ollama.pullStatus(id);}
     @PostMapping("/models/delete") public Object deleteModel(@RequestBody DeleteRequest request){ollama.deleteModel(request==null?null:request.model());return Map.of("deleted",true);}
