@@ -44,7 +44,10 @@ public class EvaluationBatchService {
     public List<Map<String,Object>> list(){
         return jdbc.queryForList("""
             SELECT b.*, (SELECT count(*) FROM acx_eval_batch_items i WHERE i.batch_id=b.id) AS item_count,
-            (SELECT count(*) FROM acx_eval_batch_items i WHERE i.batch_id=b.id AND i.state='DONE') AS completed_count
+            (SELECT count(*) FROM acx_eval_batch_items i WHERE i.batch_id=b.id AND i.state='DONE') AS completed_count,
+            (SELECT count(*) FROM acx_eval_batch_items i WHERE i.batch_id=b.id AND i.state='FAILED') AS failed_count,
+            (SELECT count(*) FROM acx_eval_batch_items i WHERE i.batch_id=b.id AND i.state='PENDING') AS pending_count,
+            (SELECT count(*) FROM acx_eval_batch_items i WHERE i.batch_id=b.id AND i.state='RUNNING') AS running_count
             FROM acx_eval_batches b ORDER BY b.created_at DESC,b.id LIMIT 50
             """);
     }
