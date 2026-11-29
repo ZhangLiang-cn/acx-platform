@@ -42,8 +42,22 @@ public class McpHttpClient {
             McpProtocol.validateInitialization(McpProtocol.requireResult(id,init.body()));
             exchange(McpProtocol.initialized(),session,true);
             String listId=UUID.randomUUID().toString();
-            var page=McpProtocol.parseTools(McpProtocol.requireResult(listId,exchange(McpProtocol.listTools(listId,null),session,false).body()));
-            return new Discovery(McpProtocol.VERSION,page.tools(),page.nextCursor()!=null);
+            var tools=new ArrayList<McpProtocol.Tool>();
+            var names=new HashSet<String>();
+            var cursors=new HashSet<String>();
+            String cursor=null;
+            for(int pageIndex=0;pageIndex<4;pageIndex++){
+                if(pageIndex>0)listId=UUID.randomUUID().toString();
+                var page=McpProtocol.parseTools(McpProtocol.requireResult(listId,exchange(McpProtocol.listTools(listId,cursor),session,false).body()));
+                for(var tool:page.tools()){
+                    if(!names.add(tool.name()))throw new IllegalArgumentException("Duplicate MCP tool across pages");
+                    tools.add(tool);
+                }
+                cursor=page.nextCursor();
+                if(cursor==null)break;
+                if(!cursors.add(cursor))throw new IllegalArgumentException("Repeated MCP pagination cursor");
+            }
+            return new Discovery(McpProtocol.VERSION,List.copyOf(tools),cursor!=null);
         }catch(RuntimeException e){
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"MCP 连接或协议校验失败");
         }finally{try{if(session!=null)closeSession(session);}finally{slot.release();}}
