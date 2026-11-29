@@ -152,3 +152,10 @@ test('local-first does not silently degrade into latency-first without deploymen
  assert.deepEqual(result.map(d=>d.modelId),['a','b','c']);
  assert.deepEqual(sortRouteDecisions(decisions,samples,'LOW_LATENCY',now).map(d=>d.modelId),['b','a','c']);
 });
+
+test('cooldown is explicit and excluded from all automatic candidate pools',()=>{
+ const snapshot=[{...profiles[0],state:'COOLDOWN'},profiles[1]];
+ assert.equal(healthStates(snapshot,now).get('a'),'COOLDOWN');
+ assert.deepEqual(routePreflight(models,snapshot,{},{},'LOCAL_FIRST','CNY',now).candidates.map(m=>m.id),['b']);
+ assert.equal(routePreflight(models,snapshot,{},{},'LOCAL_ONLY','CNY',now).candidates.length,0);
+});
