@@ -69,4 +69,23 @@ class ModelEvaluationEvidenceDatabaseTest {
         jdbc.update("INSERT INTO acx_eval_results(run_id,mode,output,passed,calls,tokens,latency_ms,outcome) VALUES (?,'DIRECT',?,?,1,10,5,?)",
             id,passed?"answer":"wrong",passed,passed?"PASSED":"ANSWER_MISMATCH");
     }
+
+    @Test void equalBudgetArchivePreservesIndependentProtocolAndUnknownUsage(){
+        var ds=new DriverManagerDataSource(System.getenv("ACX_TEST_DB_URL"),System.getenv("ACX_TEST_DB_USER"),System.getenv("ACX_TEST_DB_PASSWORD"));
+        new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(ds);
+        var jdbc=new JdbcTemplate(ds);
+        var archive=new EqualBudgetArchive(jdbc);
+        var req=new EqualBudgetExperiment.Request("fixture","Unicode 题目","答案",128,true);
+        var stage=new EqualBudgetExperiment.Stage("答案","PASSED",true,null,null,5,null);
+        var report=new EqualBudgetExperiment.Report(EqualBudgetExperiment.PROTOCOL,"fixture","a".repeat(64),64,64,128,192,3,stage,stage,stage,null,null,null,"COMPARABLE");
+        var saved=archive.save(req,report);
+        try{
+            var loaded=new EqualBudgetArchive(jdbc).get(saved.id());
+            assertEquals(req.question(),loaded.question());assertEquals(req.expected(),loaded.expected());assertEquals(report,loaded.report());
+            assertTrue(archive.list(0).stream().anyMatch(row->row.id().equals(saved.id())&&row.protocol().equals(EqualBudgetExperiment.PROTOCOL)));
+            assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM acx_eval_runs WHERE id=?",Integer.class,saved.id()));
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,()->archive.list(-1));
+        }finally{archive.delete(saved.id());}
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->archive.get(saved.id()));
+    }
 }

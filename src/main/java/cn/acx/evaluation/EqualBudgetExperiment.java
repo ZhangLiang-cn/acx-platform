@@ -54,7 +54,10 @@ public final class EqualBudgetExperiment {
             String outcome=EvaluationService.answerOutcome(answer,r.expected());
             if(answer.completionTokens()!=null&&answer.completionTokens()>limit)outcome="OUTPUT_CAP_EXCEEDED";
             String text=OutputVerification.hasInvalidEncoding(answer.content())?"":Objects.toString(answer.content(),"");
-            return new Stage(text,outcome,"PASSED".equals(outcome),answer.tokens(),answer.completionTokens(),answer.latencyMs(),EvaluationService.incompleteReason(answer));
+            String error="OUTPUT_CAP_EXCEEDED".equals(outcome)?"供应商报告的输出 Token 超过请求上限":EvaluationService.incompleteReason(answer);
+            Long tokens=answer.tokens()!=null&&answer.tokens()>=0?answer.tokens():null;
+            Long completion=answer.completionTokens()!=null&&answer.completionTokens()>=0?answer.completionTokens():null;
+            return new Stage(text,outcome,"PASSED".equals(outcome),tokens,completion,answer.latencyMs(),error);
         }catch(ResponseStatusException e){
             return new Stage("","DISPATCH_ERROR",false,null,null,(System.nanoTime()-start)/1_000_000,
                 Objects.toString(e.getReason(),"请求失败（HTTP "+e.getStatusCode().value()+"）"));

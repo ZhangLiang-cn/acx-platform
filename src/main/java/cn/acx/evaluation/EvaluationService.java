@@ -37,9 +37,10 @@ public class EvaluationService {
     private final ModelGateway gateway;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
+    private final EqualBudgetArchive equalBudgetArchive;
     private final java.util.concurrent.Semaphore runs=new java.util.concurrent.Semaphore(1,true);
     public EvaluationService(ModelGateway gateway,JdbcTemplate jdbc,TransactionTemplate transactions) {
-        this.gateway=gateway;this.jdbc=jdbc;this.transactions=transactions;
+        this.gateway=gateway;this.jdbc=jdbc;this.transactions=transactions;this.equalBudgetArchive=new EqualBudgetArchive(jdbc);
     }
     public static boolean matches(String actual,String expected) {
         return actual!=null && expected!=null && actual.strip().equals(expected.strip());
@@ -48,11 +49,14 @@ public class EvaluationService {
         if(value==null || value.isBlank() || value.length()>max)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,label+"长度不合法");
     }
-    public EqualBudgetExperiment.Report runEqualBudget(EqualBudgetExperiment.Request request){
+    public EqualBudgetArchive.Stored runEqualBudget(EqualBudgetExperiment.Request request){
         EqualBudgetExperiment.validate(request);
         if(!runs.tryAcquire())throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"已有评测运行中");
-        try{return EqualBudgetExperiment.run(gateway,request);}finally{runs.release();}
+        try{var report=EqualBudgetExperiment.run(gateway,request);return equalBudgetArchive.save(request,report);}finally{runs.release();}
     }
+    public List<EqualBudgetArchive.Summary> equalBudgetHistory(int page){return equalBudgetArchive.list(page);}
+    public EqualBudgetArchive.Stored equalBudgetDetail(UUID id){return equalBudgetArchive.get(id);}
+    public void deleteEqualBudget(UUID id){equalBudgetArchive.delete(id);}
     public Run run(Request request) {return runForFingerprint(request,null);}
     public Run runForFingerprint(Request request,String expectedFingerprint) {
         validate(request.question(),8000,"题目");validate(request.expected(),2000,"标准答案");

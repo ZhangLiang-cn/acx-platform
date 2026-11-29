@@ -1,3 +1,14 @@
+-- Independent experiment protocol; never mixed with legacy evaluation aggregates.
+CREATE TABLE IF NOT EXISTS acx_equal_budget_runs (
+ id UUID PRIMARY KEY,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ model_id TEXT NOT NULL,
+ question TEXT NOT NULL,
+ expected TEXT NOT NULL,
+ report JSONB NOT NULL CHECK(jsonb_typeof(report)='object')
+);
+CREATE INDEX IF NOT EXISTS acx_equal_budget_recent_idx ON acx_equal_budget_runs(created_at DESC,id DESC);
+
 CREATE TABLE IF NOT EXISTS acx_eval_runs (
  id UUID PRIMARY KEY,
  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),

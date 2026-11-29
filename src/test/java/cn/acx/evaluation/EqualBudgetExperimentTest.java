@@ -37,7 +37,7 @@ class EqualBudgetExperimentTest {
         when(gateway.configurationIdentity("local")).thenReturn(identity);
         when(gateway.generateForConfiguration(eq("local"),same(identity),anyList(),eq(32))).thenReturn(new ModelGateway.Answer("wrong",null,null,33L,"stop",2));
         var report=EqualBudgetExperiment.run(gateway,new EqualBudgetExperiment.Request("local","Question","answer",64,true));
-        assertEquals("INCONCLUSIVE",report.status());assertEquals("OUTPUT_CAP_EXCEEDED",report.initial().outcome());
+        assertEquals("INCONCLUSIVE",report.status());assertEquals("OUTPUT_CAP_EXCEEDED",report.initial().outcome());assertNotNull(report.initial().error());
         assertEquals(1,report.attemptedCalls());assertNull(report.feedback());assertNull(report.experimentTokens());
         verify(gateway,times(1)).generateForConfiguration(eq("local"),same(identity),anyList(),anyInt());
     }

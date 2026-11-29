@@ -65,6 +65,9 @@ public class AcxController {
     }
     @PostMapping("/api/v1/evaluations/run") public Object run(@RequestBody EvaluationService.Request request){return evaluations.run(request);}
     @PostMapping("/api/v1/evaluations/equal-budget") public Object equalBudget(@RequestBody cn.acx.evaluation.EqualBudgetExperiment.Request request){return evaluations.runEqualBudget(request);}
+    @GetMapping("/api/v1/evaluations/equal-budget") public Object equalBudgetHistory(@RequestParam(defaultValue="0") int page){return evaluations.equalBudgetHistory(page);}
+    @GetMapping("/api/v1/evaluations/equal-budget/{id}") public Object equalBudgetDetail(@PathVariable UUID id){return evaluations.equalBudgetDetail(id);}
+    @PostMapping("/api/v1/evaluations/equal-budget/{id}/delete") public Object deleteEqualBudget(@PathVariable UUID id){evaluations.deleteEqualBudget(id);return Map.of("deleted",true);}
     @GetMapping("/api/v1/evaluations/history") public Object history(){return evaluations.history();}
     @GetMapping("/v1/models") public Object compatibleModels(){
         return Map.of("object","list","data",gateway.list().stream().map(m->Map.of("id",m.id(),"object","model","owned_by","acx")).toList());
