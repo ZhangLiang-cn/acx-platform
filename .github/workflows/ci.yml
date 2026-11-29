@@ -46,6 +46,8 @@ jobs:
         run: |
           set -o pipefail
           mvn -B -ntp clean verify 2>&1 | tee backend-build.log
+      - name: Require database integration test reports
+        run: python3 scripts/verify-db-test-reports.py
       - name: Upload backend diagnostics
         if: always()
         uses: actions/upload-artifact@v4

@@ -27,4 +27,17 @@ class TaskPlanTest {
             assertNotNull(TaskService.validateOutput(new ModelGateway.Answer(value,10L,8L,2L,"stop",1),null));
         assertNull(TaskService.validateOutput(new ModelGateway.Answer("中文😀\t\n",10L,8L,2L,"stop",1),null));
     }
+
+    @Test void rejectsMalformedAndInvisiblePlanInstructions(){
+        for(String value:new String[]{"\u200B\uFEFF","text"+(char)0,"text"+(char)0xD800})
+            assertThrows(ResponseStatusException.class,()->TaskPlan.parse("1|-|"+value+"\n2|1|综合"));
+        assertEquals(2,TaskPlan.parse("1|-|分析😀\n2|1|综合").size());
+    }
+    @Test void persistedDependenciesMustBeCanonical(){
+        assertEquals(java.util.List.of(),TaskPlan.dependencies(""));
+        assertEquals(java.util.List.of(1,2),TaskPlan.dependencies("1,2"));
+        for(String malformed:new String[]{"1,","1,,2",",1","01","+1","1, 2","5","-1"," "})
+            assertThrows(IllegalArgumentException.class,()->TaskPlan.dependencies(malformed));
+        assertThrows(IllegalArgumentException.class,()->TaskPlan.dependencies(null));
+    }
 }

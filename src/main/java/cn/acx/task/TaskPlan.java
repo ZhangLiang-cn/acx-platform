@@ -9,7 +9,7 @@ public final class TaskPlan {
     public record Step(int number,List<Integer> dependencies,String instruction){}
     private TaskPlan(){}
     public static List<Step> parse(String raw){
-        if(raw==null||raw.length()>8000)throw invalid();
+        if(raw==null||raw.length()>8000||cn.acx.cognitive.OutputVerification.hasInvalidEncoding(raw))throw invalid();
         List<Step> steps=new ArrayList<>();
         for(String line:raw.strip().split("\\R")){
             if(line.isBlank())continue;
@@ -28,7 +28,7 @@ public final class TaskPlan {
                 }
             }
             String instruction=fields[2].strip();
-            if(instruction.isEmpty()||instruction.length()>1000)throw invalid();
+            if(!cn.acx.cognitive.OutputVerification.hasVisibleOutput(instruction)||instruction.length()>1000)throw invalid();
             steps.add(new Step(n,List.copyOf(deps),instruction));
         }
         if(steps.size()<2)throw invalid();
@@ -42,8 +42,10 @@ public final class TaskPlan {
         if(seen.add(n))for(int d:steps.get(n-1).dependencies())collect(steps,d,seen);
     }
     public static List<Integer> dependencies(String encoded){
+        if(encoded==null)throw new IllegalArgumentException("Missing persisted dependencies");
         if(encoded.isEmpty())return List.of();
-        return Arrays.stream(encoded.split(",")).map(Integer::parseInt).toList();
+        if(!encoded.matches("[1-4](,[1-4])*"))throw new IllegalArgumentException("Invalid persisted dependencies");
+        return Arrays.stream(encoded.split(",",-1)).map(Integer::parseInt).toList();
     }
     public static String encode(List<Integer> dependencies){
         return String.join(",",dependencies.stream().map(String::valueOf).toList());

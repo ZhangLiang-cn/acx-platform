@@ -220,4 +220,24 @@ class TaskDatabaseTest {
             assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.retry(id));
         }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}
     }
+
+    @Test void malformedTrailingDependencyDelimiterStopsBeforeProviderDispatch(){
+        var model=mock(ModelGateway.class);
+        when(model.modelName("fixture")).thenReturn("test-model");
+        when(model.generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(768))).thenReturn(answer("1|-|分析\n2|1|综合"));
+        when(model.generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(1024))).thenReturn(answer("checkpoint"));
+        var service=new TaskService(jdbc,tx,model);
+        UUID id=(UUID)((java.util.Map<?,?>)service.create(new TaskService.Create("dependency fixture","Analyze","fixture",null)).get("task")).get("id");
+        try{
+            service.approve(id);
+            var first=service.claim();
+            assertNotNull(first);
+            service.execute(first);
+            jdbc.update("UPDATE acx_task_steps SET dependencies='1,' WHERE task_id=? AND step_no=2",id);
+            assertNull(service.claim());
+            assertEquals(Boolean.TRUE,service.detail(id).get("structurallyInvalid"));
+            assertEquals("FAILED",jdbc.queryForObject("SELECT state FROM acx_tasks WHERE id=?",String.class,id));
+            verify(model,times(1)).generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(1024));
+        }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}
+    }
 }
