@@ -102,7 +102,8 @@ jobs:
           retention-days: 7
 
   deployment:
-    runs-on: ubuntu-latest
+    # Playwright 1.55 supports Noble; ubuntu-latest migrated to 26.04.
+    runs-on: ubuntu-24.04
     needs: [backend, frontend]
     steps:
       - uses: actions/checkout@v4
@@ -121,6 +122,9 @@ jobs:
         run: |
           set -o pipefail
           docker build --pull --progress=plain -t acx-platform:ci . 2>&1 | tee container-build.log
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
       - name: Install Chromium browser test runtime
         run: |
           python3 -m venv .ci-browser
