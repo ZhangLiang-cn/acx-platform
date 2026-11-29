@@ -1,4 +1,9 @@
 export function validRoutePrice(p,currency){return ['CNY','USD'].includes(currency)&&p!=null&&p.currency===currency&&[p.inputRate,p.outputRate].every(v=>typeof v==='number'&&Number.isFinite(v)&&v>=0&&v<=1000000);}
+// Illustrative scenario only: never a provider invoice or server routing estimate.
+export function estimateRouteCost(price,currency,inputTokens,outputTokens){
+ if(!validRoutePrice(price,currency)||![inputTokens,outputTokens].every(v=>Number.isSafeInteger(v)&&v>=0&&v<=1000000))return null;
+ return (price.inputRate*inputTokens+price.outputRate*outputTokens)/1000000;
+}
 // Client-side preliminary eligibility only; the server remains authoritative.
 export function routePreflight(models, profiles, prices, capabilities, strategy, currency, now=Date.now()) {
 
