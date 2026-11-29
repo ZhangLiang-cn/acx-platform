@@ -32,6 +32,25 @@ class BudgetBatchEvidenceTest {
         assertTrue(sample("HOLDOUT",10,false,false,95).holdoutReady());
         assertEquals(5.0,sample("HOLDOUT",10,false,false,95).diagnostics().tokenSavingsPercent());
     }
+    @Test void unitSuccessCostIncludesWrongAnswersAndRequiresCompleteUsage(){
+        var rows=new ArrayList<BudgetBatchEvidence.Row>();
+        UUID id=UUID.randomUUID(),policy=UUID.randomUUID();
+        rows.add(new BudgetBatchEvidence.Row(id,policy,"m","fp","DEV",0,"COMPLETED",true,true,true,100L,80L,20L,10L));
+        rows.add(new BudgetBatchEvidence.Row(id,policy,"m","fp","DEV",0,"COMPLETED",true,false,true,100L,80L,-1L,10L));
+        var e=BudgetBatchEvidence.aggregate(rows).diagnostics().efficiency();
+        assertEquals(200.0,e.baselineTokensPerSuccess());
+        assertEquals(80.0,e.candidateTokensPerSuccess());
+        assertEquals(60.0,e.unitSuccessSavingsPercent(),0.00001);
+        assertEquals(1,e.latencyPairs());
+        rows.set(1,new BudgetBatchEvidence.Row(id,policy,"m","fp","DEV",0,"COMPLETED",true,false,true,null,80L,20L,10L));
+        assertNull(BudgetBatchEvidence.aggregate(rows).diagnostics().efficiency().baselineTokensPerSuccess());
+        assertNull(BudgetBatchEvidence.aggregate(rows).diagnostics().efficiency().candidateTokensPerSuccess());
+        assertNull(BudgetBatchEvidence.aggregate(rows).diagnostics().efficiency().unitSuccessSavingsPercent());
+        rows.set(0,new BudgetBatchEvidence.Row(id,policy,"m","fp","DEV",0,"COMPLETED",true,false,true,100L,80L,20L,10L));
+        rows.set(1,new BudgetBatchEvidence.Row(id,policy,"m","fp","DEV",0,"COMPLETED",true,false,true,100L,80L,20L,10L));
+        e=BudgetBatchEvidence.aggregate(rows).diagnostics().efficiency();
+        assertNull(e.baselineTokensPerSuccess());assertEquals(80.0,e.candidateTokensPerSuccess());assertNull(e.unitSuccessSavingsPercent());
+    }
     @Test void pairedTestIsExactAndTwoSided(){
         assertEquals(1.0,BudgetBatchEvidence.exactPairedP(0,0));
         assertEquals(1.0,BudgetBatchEvidence.exactPairedP(2,2));

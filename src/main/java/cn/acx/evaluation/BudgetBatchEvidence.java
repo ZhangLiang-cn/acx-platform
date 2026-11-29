@@ -12,7 +12,13 @@ public class BudgetBatchEvidence {
     private final JdbcTemplate jdbc;
     public BudgetBatchEvidence(JdbcTemplate jdbc){this.jdbc=jdbc;}
     public record GateCheck(String code,boolean passed){}
-    public record Diagnostics(int improvements,int regressions,Double tokenSavingsPercent,Double exactPairedP,List<GateCheck> checks){}
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)
+    public record Efficiency(int latencyPairs,Double baselineTokensPerSuccess,Double candidateTokensPerSuccess,Double unitSuccessSavingsPercent){}
+    public record Diagnostics(int improvements,int regressions,Double tokenSavingsPercent,Double exactPairedP,List<GateCheck> checks,Efficiency efficiency){
+        public Diagnostics(int improvements,int regressions,Double tokenSavingsPercent,Double exactPairedP,List<GateCheck> checks){
+            this(improvements,regressions,tokenSavingsPercent,exactPairedP,checks,null);
+        }
+    }
     public record Report(UUID batchId,UUID policyId,String modelId,String fingerprint,String split,int offset,String state,
         int planned,int valid,int knownTokens,int baselinePass,int candidatePass,int regressions,
         Double meanBaselineTokens,Double meanCandidateTokens,Double meanLatencyDelta,boolean complete,boolean holdoutReady,Diagnostics diagnostics){}
@@ -84,7 +90,14 @@ public class BudgetBatchEvidence {
         boolean ready=checks.stream().allMatch(GateCheck::passed);
         Double percent=known==rows.size()&&ta.signum()>0?new java.math.BigDecimal(ta.subtract(tb)).multiply(java.math.BigDecimal.valueOf(100))
             .divide(new java.math.BigDecimal(ta),java.math.MathContext.DECIMAL64).doubleValue():null;
-        var diagnostics=new Diagnostics(improvements,regressions,percent,valid==rows.size()&&rows.size()<=10?exactPairedP(improvements,regressions):null,checks);
+        // Include all paired attempt usage, including wrong answers, in unit-success cost.
+        // Suppress the metric unless the entire batch has finished with known paired usage.
+        boolean fullUsage=complete&&known==rows.size();
+        Double unitA=fullUsage&&a>0?ta.doubleValue()/a:null;
+        Double unitB=fullUsage&&b>0?tb.doubleValue()/b:null;
+        Double unitSavings=unitA!=null&&unitB!=null&&unitA>0?100.0*(1-unitB/unitA):null;
+        var efficiency=new Efficiency(latencies,unitA,unitB,unitSavings);
+        var diagnostics=new Diagnostics(improvements,regressions,percent,valid==rows.size()&&rows.size()<=10?exactPairedP(improvements,regressions):null,checks,efficiency);
         return new Report(first.batchId(),first.policyId(),first.modelId(),first.fingerprint(),first.split(),first.offset(),first.state(),
             rows.size(),valid,known,a,b,regressions,known==0?null:ta.doubleValue()/known,known==0?null:tb.doubleValue()/known,latencies==0?null:lat/latencies,complete,ready,diagnostics);
     }
