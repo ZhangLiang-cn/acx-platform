@@ -89,4 +89,23 @@ class EvaluationBatchDatabaseTest {
             assertEquals("FAILED",jdbc.queryForObject("SELECT state FROM acx_eval_batch_items WHERE batch_id=? AND item_no=1",String.class,id));
         }finally{jdbc.update("DELETE FROM acx_eval_batches WHERE id=?",id);}
     }
+
+    @Test void recoveryProcessesOnlyRemainingItemsAndRetainsFailure(){
+        var s=service();var id=create(s);
+        try{
+            s.start(id);var first=s.claim();
+            assertNotNull(first);assertEquals(id,first.batchId());
+            s.finish(first,null,"provider result unknown");
+            assertEquals("FAILED",state(id));
+            s.resumeRemaining(id);
+            assertEquals("READY",state(id));
+            var next=s.claim();
+            assertNotNull(next);assertEquals(id,next.batchId());assertEquals(2,next.itemNo());
+            s.finish(next,null,null);
+            assertEquals("FAILED",state(id));
+            assertEquals("FAILED",jdbc.queryForObject("SELECT state FROM acx_eval_batch_items WHERE batch_id=? AND item_no=1",String.class,id));
+            assertEquals("DONE",jdbc.queryForObject("SELECT state FROM acx_eval_batch_items WHERE batch_id=? AND item_no=2",String.class,id));
+            assertThrows(ResponseStatusException.class,()->s.resumeRemaining(id));
+        }finally{jdbc.update("DELETE FROM acx_eval_batches WHERE id=?",id);}
+    }
 }
