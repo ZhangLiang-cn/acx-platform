@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {ref,onUnmounted} from 'vue'
 import type {TaskArtifact,TaskArtifactAccess,ArtifactFormat} from '../task-artifact'
+import {artifactFormats} from '../task-artifact'
 import {validArtifact,verifyArtifact,saveArtifact} from '../artifact-download'
 const props=defineProps<{taskId:string,busy:boolean,access:TaskArtifactAccess}>()
 const meta=ref<TaskArtifact|null>(null),working=ref(false),issue=ref('')
@@ -30,10 +31,10 @@ async function download(){
 </script>
 <template>
 <div class="artifact-panel">
- <div class="export-bar"><label class="format-label">交付格式<select v-model="format" aria-label="任务交付格式" :disabled="busy||working" @change="meta=null;verification=null;issue=''"><option value="TXT">TXT · 原始文本</option><option value="DOCX">Word · DOCX</option><option value="XLSX">Excel · XLSX</option></select></label><button type="button" class="primary" :disabled="busy||working" @click="download">{{working?'正在校验…':'下载已归档 '+format}}</button></div>
+ <div class="export-bar"><label class="format-label">交付格式<select v-model="format" aria-label="任务交付格式" :disabled="busy||working" @change="meta=null;verification=null;issue=''"><option v-for="item in artifactFormats" :key="item.value" :value="item.value">{{item.label}}</option></select></label><button type="button" class="primary" :disabled="busy||working" @click="download">{{working?'正在校验…':'下载已归档 '+format}}</button></div>
  <p v-if="issue" class="error" role="alert">{{issue}}</p>
  <div v-if="meta" class="artifact-meta"><strong>{{meta.filename}}</strong><small>{{meta.bytes}} 字节 · 节点 {{meta.stepNo}} · {{format}}</small><small role="status" class="download-verification">{{verification==='sha256'?'SHA-256 校验通过，已发起下载':'字节数校验通过，已发起下载（浏览器不支持 SHA-256）'}}</small><details><summary>归档文件指纹</summary><code>{{meta.sha256}}</code></details></div>
- <small>原文归档不变；Word 为纯文本段落，Excel 每行一个文本单元格。转换不调用模型。旧任务首次下载时补建。</small>
+ <small>原文归档不变；Word 为纯文本段落，Excel 每行一个文本单元格，ZIP 包含原文与 SHA-256 清单。Markdown 是未经 HTML 清理的原始内容，请以文本方式打开。转换不调用模型。</small>
 </div>
 </template>
 <style scoped>

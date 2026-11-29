@@ -1,11 +1,13 @@
 import type {TaskArtifact,ArtifactFormat} from './task-artifact'
 export function validArtifact(a:TaskArtifact,id:string,format:ArtifactFormat='TXT'){
- return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)&&a.taskId===id&&a.filename==='acx-result-'+id+'.'+format.toLowerCase()&&Number.isSafeInteger(a.bytes)&&a.bytes>=1&&a.bytes<=(format==='TXT'?64000:2000000)&&/^[0-9a-f]{64}$/.test(a.sha256)
+ return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)&&a.taskId===id&&a.filename==='acx-result-'+id+'.'+format.toLowerCase()&&Number.isSafeInteger(a.bytes)&&a.bytes>=1&&a.bytes<=(['TXT','MD'].includes(format)?64000:2000000)&&Number.isSafeInteger(a.stepNo)&&a.stepNo>=1&&typeof a.createdAt==='string'&&a.createdAt.length>0&&/^[0-9a-f]{64}$/.test(a.sha256)
 }
 export function artifactFormat(filename:string):ArtifactFormat{
  if(filename.endsWith('.txt'))return 'TXT'
  if(filename.endsWith('.docx'))return 'DOCX'
  if(filename.endsWith('.xlsx'))return 'XLSX'
+ if(filename.endsWith('.md'))return 'MD'
+ if(filename.endsWith('.zip'))return 'ZIP'
  throw Error('不支持的交付文件格式')
 }
 export async function verifyArtifact(a:TaskArtifact,blob:Blob){

@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import {ref,watch,onUnmounted} from 'vue'
 import type {ArtifactLibraryAccess,TaskArtifactEntry,TaskArtifactPage,ArtifactFormat} from '../task-artifact'
+import {artifactFormats} from '../task-artifact'
 import {validArtifact,verifyArtifact,saveArtifact} from '../artifact-download'
 const props=defineProps<{busy:boolean,access:ArtifactLibraryAccess}>()
 const query=ref(''),submitted=ref(''),result=ref<TaskArtifactPage|null>(null),working=ref(false),issue=ref(''),active=ref('')
 const format=ref<ArtifactFormat>('TXT')
-const attempted=ref(false),stale=ref(false)
+const attempted=ref(false),stale=ref(false),downloadStatus=ref('')
 const preview=ref<{title:string,text:string,sha:string,bytes:number,verification:'sha256'|'bytes'}|null>(null)
 const activeAction=ref<'preview'|'download'|''>('')
 let generation=0
@@ -13,7 +14,7 @@ onUnmounted(()=>generation++)
 async function search(page=0){
  if(props.busy||working.value||active.value||page<0||page>1000)return
  const ticket=++generation,term=page===0?query.value.trim():submitted.value
- attempted.value=true;working.value=true;issue.value='';preview.value=null
+ attempted.value=true;working.value=true;issue.value='';downloadStatus.value='';preview.value=null
  try{
   const data=await props.access.list(term,page)
   if(ticket===generation){if(data.page!==page||!Array.isArray(data.items)||data.items.length>20||typeof data.more!=='boolean'||data.items.some(e=>!e?.artifact||!validArtifact(e.artifact,e.artifact.taskId)||typeof e.title!=='string'||typeof e.modelName!=='string'))throw Error('文件列表响应异常');result.value=data;submitted.value=term;stale.value=false}
@@ -24,15 +25,15 @@ watch(()=>props.busy, busy=>{if(!busy&&!attempted.value)void search(0)},{immedia
 function reset(){query.value='';void search(0)}
 async function download(entry:TaskArtifactEntry){
  if(props.busy||working.value||active.value)return
- const ticket=++generation,source=entry.artifact,selected=format.value;active.value=source.taskId;activeAction.value='download';issue.value=''
+ const ticket=++generation,source=entry.artifact,selected=format.value;active.value=source.taskId;activeAction.value='download';issue.value='';downloadStatus.value=''
  try{
   if(!validArtifact(source,source.taskId))throw Error('交付元数据不合法')
   const a=selected==='TXT'?source:await props.access.variant(source.taskId,selected)
   if(ticket!==generation)return
   if(!validArtifact(a,source.taskId,selected))throw Error('导出元数据不合法')
   const blob=await props.access.download(a)
-  await verifyArtifact(a,blob)
-  if(ticket===generation)saveArtifact(blob,a.filename)
+  const verified=await verifyArtifact(a,blob)
+  if(ticket===generation){saveArtifact(blob,a.filename);downloadStatus.value=selected+' · '+(verified==='sha256'?'SHA-256 校验通过':'仅字节数校验通过')+'，已发起下载。'}
  }catch(e){if(ticket===generation)issue.value=e instanceof Error?e.message:'下载失败'}
  finally{if(ticket===generation){active.value='';activeAction.value=''}}
 }
@@ -54,8 +55,10 @@ function date(value:string){const d=new Date(value);return Number.isNaN(d.getTim
 <section class="artifact-library" aria-label="交付文件库">
  <header class="library-header"><div class="library-icon"><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z"/><path d="M8 13h8m-8 3h5"/></svg></div><div><h3>交付文件库</h3><p>已归档的任务成果 · 独立于任务列表</p></div><button class="secondary library-refresh" type="button" :disabled="busy||working||!!active" @click="search(0)" aria-label="刷新交付文件">刷新</button></header>
  <form class="library-search" @submit.prevent="search(0)"><input aria-label="搜索交付文件" placeholder="任务名称或 ID" v-model="query" maxlength="120" :disabled="busy||working||!!active"><button type="submit" class="secondary" :disabled="busy||working||!!active">{{working?'读取中…':'查找文件'}}</button><button v-if="query||submitted" class="secondary" type="button" :disabled="busy||working||!!active" @click="reset">清除</button></form>
- <label class="library-format">下载格式<select aria-label="文件库下载格式" v-model="format" :disabled="busy||working||!!active"><option value="TXT">TXT · 原始文本</option><option value="DOCX">Word · DOCX</option><option value="XLSX">Excel · XLSX</option></select></label>
+ <label class="library-format">下载格式<select aria-label="文件库下载格式" v-model="format" :disabled="busy||working||!!active"><option v-for="item in artifactFormats" :key="item.value" :value="item.value">{{item.label}}</option></select></label>
  <p v-if="issue" role="alert" class="error">{{issue}}</p>
+ <p v-if="downloadStatus" role="status" class="library-download-status">{{downloadStatus}}</p>
+ <p v-if="format==='MD'" class="library-caption">原始内容未经 HTML 清理，请使用可信编辑器以文本方式打开。</p>
  <div v-if="!result" class="library-empty" role="status">{{working||!attempted?'正在读取归档文件…':issue?'文件列表暂不可用，请刷新重试。':'尚未读取归档文件。'}}</div>
  <template v-else>
  <p v-if="stale" class="library-stale" role="status">刷新失败，以下为上次成功读取的列表。</p>
@@ -73,4 +76,5 @@ function date(value:string){const d=new Date(value);return Number.isNaN(d.getTim
 .file-actions{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}.file-type.docx{background:#e8effc;color:#2455a6}.file-type.xlsx{background:#e7f3eb;color:#217346}.file-preview{margin:14px 0;padding:12px;border:1px solid var(--border,#dce5f0);border-radius:10px;background:#fff;min-width:0}.preview-header{display:flex;align-items:center;justify-content:space-between;gap:10px}.preview-header strong,.preview-header small{display:block;overflow-wrap:anywhere}.preview-header small{color:#65758b;font-size:11px;margin-top:4px}.file-preview pre{max-height:280px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#f7f9fc;border-radius:6px;padding:12px;font-size:12px;line-height:1.6;margin:10px 0 0}
  .file-preview{padding:16px;border-radius:12px;box-shadow:0 2px 8px #1b2f4c08}.preview-header{padding-bottom:12px;border-bottom:1px solid var(--border,#dce5f0)}.preview-verification{display:flex;align-items:center;gap:8px;font-size:12px;color:#536784;margin:12px 0;overflow-wrap:anywhere}.verification-dot{width:8px;height:8px;border-radius:50%;background:#a07834;flex-shrink:0}.verification-dot.sha256{background:#268660}.preview-fingerprint{font-size:12px;color:#536784}.preview-fingerprint summary{cursor:pointer}.preview-fingerprint code{display:block;overflow-wrap:anywhere;padding:8px 0}.file-preview pre{max-height:360px;line-height:1.75;font-size:13px}.file-actions button{min-height:36px;padding:7px 12px}.file-row:hover{background:#f8fafc}.file-row{padding:12px 8px;border-radius:6px}.preview-header>div{min-width:0;flex:1}.preview-header button{flex-shrink:0}@media(max-width:450px){.file-actions{width:100%;justify-content:flex-end}.library-search input{flex-basis:100%}.preview-header{align-items:flex-start}.file-preview{padding:12px}}
  .library-header>div:nth-child(2){min-width:0;flex:1}.library-refresh{padding:6px 12px;min-height:34px;font-size:12px}.library-stale{font-size:12px;padding:8px 10px;border:1px solid #e6d5ae;border-radius:6px;background:#fffaf0;color:#805d23}.library-search button{font-size:12px;padding:8px 12px}.library-search input{font-size:13px}.library-caption{font-variant-numeric:tabular-nums}
+.library-download-status{font-size:12px;border-left:3px solid #6b87a8;padding:8px 10px;background:#f5f8fc;color:#425d7d;overflow-wrap:anywhere}.library-format select{font-size:13px}
 </style>

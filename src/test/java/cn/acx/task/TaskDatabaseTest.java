@@ -69,6 +69,13 @@ class TaskDatabaseTest {
             assertTrue(excel.metadata().filename().endsWith(".xlsx"));
             assertEquals(TaskArtifactStore.sha256(excel.content()),excel.metadata().sha256());
             assertArrayEquals(excel.content(),artifacts.export(id,"XLSX").content());
+            var md=artifacts.export(id,"MD");
+            assertTrue(md.metadata().filename().endsWith(".md"));
+            assertArrayEquals(file.content(),md.content());
+            var bundle=artifacts.export(id,"ZIP");
+            assertTrue(bundle.metadata().filename().endsWith(".zip"));
+            assertEquals(TaskArtifactStore.sha256(bundle.content()),bundle.metadata().sha256());
+            assertArrayEquals(bundle.content(),artifacts.export(id,"ZIP").content());
             assertThrows(org.springframework.web.server.ResponseStatusException.class,()->artifacts.export(id,"HTML"));
             var library=artifacts.list("checkpoint test",0);
             assertEquals(1,library.items().size());assertEquals(file.metadata(),library.items().getFirst().artifact());
@@ -78,6 +85,8 @@ class TaskDatabaseTest {
             assertThrows(org.springframework.web.server.ResponseStatusException.class,()->artifacts.read(id));
             assertThrows(org.springframework.web.server.ResponseStatusException.class,()->artifacts.ensure(id));
             assertThrows(org.springframework.web.server.ResponseStatusException.class,()->artifacts.export(id,"DOCX"));
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,()->artifacts.export(id,"ZIP"));
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,()->artifacts.export(id,"MD"));
             jdbc.update("DELETE FROM acx_task_artifacts WHERE task_id=?",id);
             assertEquals(file.metadata().sha256(),artifacts.ensure(id).sha256());
         }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}

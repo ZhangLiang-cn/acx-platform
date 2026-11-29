@@ -61,11 +61,17 @@ public class TaskArtifactStore {
     }
     /** Derived formats are generated from a verified immutable source, never from model-supplied package parts. */
     public Download export(UUID id,String format){
-        if(!"TXT".equals(format)&&!"DOCX".equals(format)&&!"XLSX".equals(format))
+        if(!java.util.Set.of("TXT","DOCX","XLSX","MD","ZIP").contains(format==null?"":format))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"不支持的交付格式");
         var source=read(id);
         if("TXT".equals(format))return source;
-        byte[] bytes="DOCX".equals(format)?TextDocumentExport.docx(source.content()):TextDocumentExport.xlsx(source.content());
+        byte[] bytes=switch(format){
+            case "DOCX" -> TextDocumentExport.docx(source.content());
+            case "XLSX" -> TextDocumentExport.xlsx(source.content());
+            case "MD" -> source.content();
+            case "ZIP" -> ArtifactEvidenceExport.zip(source);
+            default -> throw new IllegalStateException("Unexpected format");
+        };
         var m=source.metadata();
         return new Download(new Metadata(id,m.stepNo(),"acx-result-"+id+"."+format.toLowerCase(java.util.Locale.ROOT),bytes.length,sha256(bytes),m.createdAt()),bytes);
     }

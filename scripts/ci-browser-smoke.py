@@ -80,6 +80,20 @@ def main():
             assert excel_event.value.suggested_filename.endswith(".xlsx")
             with zipfile.ZipFile(excel_event.value.path()) as package:
                 assert b"CI artifact content" in package.read("xl/worksheets/sheet1.xml")
+            page.get_by_role("combobox", name="文件库下载格式").select_option("MD")
+            with page.expect_download() as markdown_event:
+                library_download.click()
+            assert markdown_event.value.suggested_filename.endswith(".md")
+            assert markdown_event.value.path().read_bytes() == b"CI artifact content"
+            page.get_by_role("combobox", name="文件库下载格式").select_option("ZIP")
+            with page.expect_download() as bundle_event:
+                library_download.click()
+            import hashlib
+            with zipfile.ZipFile(bundle_event.value.path()) as package:
+                assert set(package.namelist()) == {"result.txt", "manifest-sha256.txt"}
+                payload = package.read("result.txt")
+                assert payload == b"CI artifact content"
+                assert package.read("manifest-sha256.txt").decode() == hashlib.sha256(payload).hexdigest() + "  result.txt\n"
             page.get_by_role("button", name="预览文件 CI artifact fixture", exact=True).click()
             expect(page.get_by_role("region", name="归档原文预览").locator("pre")).to_have_text("CI artifact content")
             expect(page.get_by_role("region", name="归档原文预览").get_by_role("status")).to_have_text("浏览器 SHA-256 校验通过")

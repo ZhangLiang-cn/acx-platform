@@ -3,9 +3,6 @@ package cn.acx.task;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
-import java.time.LocalDateTime;
-import java.util.zip.CRC32;
-import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
@@ -92,11 +89,6 @@ final class TextDocumentExport {
     }
     private static String escape(String text){return text.replace("&","&amp;").replace("<","&lt;").replace(">","&gt;");}
     private static void entry(ZipOutputStream zip,String name,String text)throws IOException{
-        byte[] data=text.getBytes(StandardCharsets.UTF_8);
-        var crc=new CRC32();crc.update(data);
-        var e=new ZipEntry(name);
-        e.setTimeLocal(LocalDateTime.of(2000,1,1,0,0));e.setMethod(ZipEntry.STORED);
-        e.setSize(data.length);e.setCompressedSize(data.length);e.setCrc(crc.getValue());
-        zip.putNextEntry(e);zip.write(data);zip.closeEntry();
+        DeterministicZip.entry(zip,name,text.getBytes(StandardCharsets.UTF_8));
     }
 }
