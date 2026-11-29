@@ -35,6 +35,12 @@ for i in $(seq 1 60); do
 done
 [[ "$ready" == true ]]
 jq -e 'type == "array" and length == 0' /tmp/acx-ci-models.json
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/tools/history/summary")" == 401 ]]
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/tools/history/summary?hours=0" "${auth[@]}")" == 400 ]]
+curl -fsS --max-time 10 "$base/api/v1/tools/history/summary" "${auth[@]}" | jq -e '.hours==24 and (.buckets|length==2) and ([.buckets[].total]|add==0)'
+curl -fsS --max-time 10 "$base/api/v1/tools/decimal-calculator/execute" "${auth[@]}" -H 'Content-Type: application/json' -d '{"operation":"ADD","left":"1","right":"2"}' | jq -e '.result.value=="3"'
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/tools/decimal-calculator/execute" "${auth[@]}" -H 'Content-Type: application/json' -d '{"operation":"DIVIDE","left":"1","right":"0"}')" == 400 ]]
+curl -fsS --max-time 10 "$base/api/v1/tools/history/summary?hours=168" "${auth[@]}" | jq -e '.hours==168 and any(.buckets[]; .kind=="LOCAL" and .total==2 and .completed==1 and .failed==1 and .p95Ms>=0) and any(.buckets[]; .kind=="MCP" and .total==0 and .p95Ms==null)'
 curl -fsS --max-time 10 "$base/" | grep -q 'ACX'
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/models")" == 401 ]]
 curl -fsS --max-time 10 "$base/api/v1/model-evaluation-evidence" "${auth[@]}" | jq -e 'type == "array" and length == 0'

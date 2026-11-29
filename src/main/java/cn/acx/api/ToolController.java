@@ -12,6 +12,7 @@ public class ToolController {
     public record Calculation(String operation,String left,String right){}
     @GetMapping public Object list(){return registry.list();}
     @GetMapping("/history") public Object history(){return audit.recent();}
+    @GetMapping("/history/summary") public ToolAuditService.AuditSummary summary(@RequestParam(defaultValue="24") int hours){return audit.summary(hours);}
     @PostMapping("/{id}/execute") public Object execute(@PathVariable String id,@RequestBody Map<String,String> arguments){
         return audit.execute(id,arguments);
     }
