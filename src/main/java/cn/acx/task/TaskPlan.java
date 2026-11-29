@@ -31,11 +31,23 @@ public final class TaskPlan {
             if(!cn.acx.cognitive.OutputVerification.hasVisibleOutput(instruction)||instruction.length()>1000)throw invalid();
             steps.add(new Step(n,List.copyOf(deps),instruction));
         }
-        if(steps.size()<2)throw invalid();
-        // The final node must transitively consume every earlier node.
+        try{return validateGraph(steps);}catch(IllegalArgumentException e){throw invalid();}
+    }
+    /** Reused for persisted plans, not just newly generated model text. */
+    static List<Step> validateGraph(List<Step> steps){
+        if(steps==null||steps.size()<2||steps.size()>4)throw new IllegalArgumentException("Invalid node count");
+        for(int i=0;i<steps.size();i++){
+            var step=steps.get(i);
+            if(step==null||step.number()!=i+1||step.dependencies()==null
+                ||step.dependencies().stream().anyMatch(d->d==null||d<1||d>=step.number())
+                ||new HashSet<>(step.dependencies()).size()!=step.dependencies().size()
+                ||!cn.acx.cognitive.OutputVerification.hasVisibleOutput(step.instruction())
+                ||cn.acx.cognitive.OutputVerification.hasInvalidEncoding(step.instruction())
+                ||step.instruction().length()>1000)throw new IllegalArgumentException("Invalid node");
+        }
         Set<Integer> reachable=new HashSet<>();
         collect(steps,steps.size(),reachable);
-        if(reachable.size()!=steps.size())throw invalid();
+        if(reachable.size()!=steps.size())throw new IllegalArgumentException("Disconnected graph");
         return List.copyOf(steps);
     }
     private static void collect(List<Step> steps,int n,Set<Integer> seen){

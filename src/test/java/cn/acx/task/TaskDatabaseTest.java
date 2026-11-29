@@ -27,6 +27,25 @@ class TaskDatabaseTest {
         jdbc=new JdbcTemplate(ds);tx=new TransactionTemplate(new DataSourceTransactionManager(ds));
     }
     static ModelGateway.Answer answer(String content){return new ModelGateway.Answer(content,10L,8L,2L,"stop",1);}
+    @Test void downstreamCorruptionBlocksAllDispatchAndApproval(){
+        var model=mock(ModelGateway.class);
+        when(model.modelName("fixture")).thenReturn("test-model");
+        when(model.generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(768))).thenReturn(answer("1|-|A\n2|1|B"));
+        var service=new TaskService(jdbc,tx,model);
+        UUID id=(UUID)((java.util.Map<?,?>)service.create(new TaskService.Create("full graph preflight","goal","fixture",null)).get("task")).get("id");
+        try{
+            jdbc.update("UPDATE acx_task_steps SET dependencies='' WHERE task_id=? AND step_no=2",id);
+            assertEquals(Boolean.TRUE,service.detail(id).get("structurallyInvalid"));
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.approve(id));
+            jdbc.update("UPDATE acx_task_steps SET dependencies='1' WHERE task_id=? AND step_no=2",id);
+            service.approve(id);
+            jdbc.update("UPDATE acx_task_steps SET dependencies='' WHERE task_id=? AND step_no=2",id);
+            assertNull(service.claim());
+            assertEquals("FAILED",jdbc.queryForObject("SELECT state FROM acx_tasks WHERE id=?",String.class,id));
+            assertEquals(1,jdbc.queryForObject("SELECT calls FROM acx_tasks WHERE id=?",Integer.class,id));
+            verify(model,never()).generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(1024));
+        }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}
+    }
     @Test void sameLeaseCannotDispatchTwiceAcrossServiceInstances() throws Exception {
         var model=mock(ModelGateway.class);
         when(model.modelName("fixture")).thenReturn("test-model");

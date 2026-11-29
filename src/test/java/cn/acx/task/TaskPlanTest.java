@@ -5,6 +5,13 @@ import static org.junit.jupiter.api.Assertions.*;
 import org.springframework.web.server.ResponseStatusException;
 
 class TaskPlanTest {
+    @Test void persistedGraphMustBeCompleteBeforeDispatch(){
+        var steps=TaskPlan.parse("1|-|分析\n2|-|设计\n3|1,2|综合");
+        assertEquals(steps,TaskPlan.validateGraph(steps));
+        assertThrows(IllegalArgumentException.class,()->TaskPlan.validateGraph(java.util.List.of(steps.getFirst(),steps.getLast())));
+        assertThrows(IllegalArgumentException.class,()->TaskPlan.validateGraph(java.util.List.of(steps.getFirst(),new TaskPlan.Step(2,java.util.List.of(),"无依赖"))));
+        assertThrows(IllegalArgumentException.class,()->TaskPlan.validateGraph(java.util.List.of(steps.getFirst(),new TaskPlan.Step(2,java.util.List.of(1),"bad"+(char)0))));
+    }
     @Test void acceptsBoundedDag(){
         var steps=TaskPlan.parse("1|-|分析\n2|-|设计\n3|1,2|综合");
         assertEquals(3,steps.size());

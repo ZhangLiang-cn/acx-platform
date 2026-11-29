@@ -18,7 +18,7 @@ public class TaskDispatchGate extends VersionedPausePolicy {
     static boolean hasCapacity(JdbcTemplate jdbc){
         return jdbc.queryForObject("""
             SELECT count(*) FROM acx_task_steps n JOIN acx_tasks t ON t.id=n.task_id
-            WHERE n.state='RUNNING' AND t.state='RUNNING' AND n.lease_id IS NOT NULL AND n.lease_until>now()
+            WHERE n.state='RUNNING' AND t.state='RUNNING' AND n.lease_id IS NOT NULL AND n.lease_until>clock_timestamp()
             """,Long.class)<GLOBAL_NODE_LIMIT;
     }
 }

@@ -144,6 +144,7 @@ def main():
             dispatch.get_by_role("button", name="恢复任务调度").click()
             expect(dispatch.get_by_text("未暂停", exact=True)).to_be_visible()
             queue = page.get_by_role("region", name="全量任务队列")
+            expect(queue.get_by_role("progressbar", name="任务节点租约容量")).to_be_visible()
             expect(queue.get_by_text("任务总数", exact=True)).to_be_visible()
             expect(queue.locator(".queue-kpis").get_by_text("1", exact=True)).to_have_count(2)
             page.screenshot(path=str(output / "task-queue.png"), full_page=True)

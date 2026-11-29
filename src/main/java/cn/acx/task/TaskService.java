@@ -50,7 +50,8 @@ public class TaskService {
         // Serialize the snapshot with task mutations so state, steps and events agree.
         return tx.execute(status->{
             var task=require(id,true);
-            boolean invalid=Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM acx_task_events WHERE task_id=? AND event_type='INVALID_STATE')",Boolean.class,id));
+            boolean invalid=Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM acx_task_events WHERE task_id=? AND event_type='INVALID_STATE')",Boolean.class,id))
+                ||(!Set.of("COMPLETED","CANCELLED").contains(task.get("state"))&&!validPersistedPlan(steps(id)));
             return Map.of("task",task,"structurallyInvalid",invalid,"steps",jdbc.queryForList(
                 "SELECT task_id,step_no,instruction,dependencies,state,attempt,output,error,tokens,completion_tokens,latency_ms FROM acx_task_steps WHERE task_id=? ORDER BY step_no",id),"attempts",jdbc.queryForList("SELECT step_no,attempt_no,state,tokens,completion_tokens,latency_ms,started_at,dispatched_at,finished_at FROM acx_task_attempts WHERE task_id=? ORDER BY step_no,attempt_no",id),"events",jdbc.queryForList(
                 "SELECT event_id,event_type,detail,created_at FROM acx_task_events WHERE task_id=? ORDER BY event_id DESC LIMIT 100",id));
@@ -93,6 +94,7 @@ public class TaskService {
         tx.executeWithoutResult(s->{
             var task=require(id,true);
             if(!"DRAFT".equals(task.get("state")))throw conflict("仅草稿可批准");
+            if(!validPersistedPlan(steps(id)))throw conflict("任务计划结构不完整或已损坏，请重新创建任务");
             assertModelAvailable(task);
             state(id,"READY");event(id,"APPROVED","管理员已批准计划，加入执行队列");
         });
@@ -131,7 +133,7 @@ public class TaskService {
             // Task locks still serialize cancel, finish and retry.
             var expired=jdbc.queryForList("""
                 SELECT t.id FROM acx_tasks t WHERE t.state='RUNNING' AND EXISTS
-                (SELECT 1 FROM acx_task_steps n WHERE n.task_id=t.id AND n.state='RUNNING' AND (n.lease_id IS NULL OR n.lease_until IS NULL OR n.lease_until<=now()))
+                (SELECT 1 FROM acx_task_steps n WHERE n.task_id=t.id AND n.state='RUNNING' AND (n.lease_id IS NULL OR n.lease_until IS NULL OR n.lease_until<=clock_timestamp()))
                 ORDER BY t.created_at,t.id LIMIT 10 FOR UPDATE OF t SKIP LOCKED
                 """);
             for(var row:expired){
@@ -152,20 +154,18 @@ public class TaskService {
             for(var t:rows){
             UUID id=(UUID)t.get("id");
             List<Map<String,Object>> nodes=steps(id);
+            List<TaskPlan.Step> graph;
+            try{graph=readPersistedPlan(nodes);}
+            catch(IllegalArgumentException e){
+                jdbc.update("UPDATE acx_task_steps SET state='FAILED',error='持久化计划结构异常' WHERE task_id=? AND state='PENDING'",id);
+                failInFlight(id);state(id,"FAILED");event(id,"INVALID_STATE","全图预检失败，已阻止新增模型调用；请重新创建任务");return null;
+            }
             boolean inFlight=nodes.stream().anyMatch(n->"RUNNING".equals(n.get("state")));
             var done=new HashMap<Integer,String>();
             for(var n:nodes)if("DONE".equals(n.get("state")))done.put((Integer)n.get("step_no"),(String)n.get("output"));
             for(var n:nodes){
                 if(!"PENDING".equals(n.get("state")))continue;
-                List<Integer> deps;
-                try{
-                    deps=TaskPlan.dependencies((String)n.get("dependencies"));
-                    int step=(Integer)n.get("step_no");
-                    if(deps.stream().anyMatch(d->d<1||d>=step)||new HashSet<>(deps).size()!=deps.size())throw new IllegalArgumentException("invalid dependencies");
-                }catch(RuntimeException e){
-                    jdbc.update("UPDATE acx_task_steps SET state='FAILED',error='持久化依赖格式异常' WHERE task_id=? AND step_no=?",id,n.get("step_no"));
-                    failInFlight(id);state(id,"FAILED");event(id,"INVALID_STATE","节点依赖格式异常，已停止调度；请重新创建任务");return null;
-                }
+                List<Integer> deps=graph.get((Integer)n.get("step_no")-1).dependencies();
                 if(!done.keySet().containsAll(deps))continue;
                 int number=(Integer)n.get("step_no");
                 if(((Number)t.get("calls")).intValue()>=((Number)t.get("max_calls")).intValue()){
@@ -173,7 +173,7 @@ public class TaskService {
                     failInFlight(id);state(id,"FAILED");event(id,"BUDGET_EXHAUSTED","没有剩余模型调用预算");return null;
                 }
                 UUID lease=UUID.randomUUID();
-                jdbc.update("UPDATE acx_task_steps SET state='RUNNING',attempt=attempt+1,lease_id=?,lease_until=now()+interval '360 seconds',error=NULL WHERE task_id=? AND step_no=?",lease,id,number);
+                jdbc.update("UPDATE acx_task_steps SET state='RUNNING',attempt=attempt+1,lease_id=?,lease_until=clock_timestamp()+interval '360 seconds',error=NULL WHERE task_id=? AND step_no=?",lease,id,number);
                 jdbc.update("UPDATE acx_tasks SET calls=calls+1,state='RUNNING',updated_at=now() WHERE id=?",id);
                 jdbc.update("INSERT INTO acx_task_attempts(task_id,step_no,attempt_no,lease_id,state) VALUES (?,?,?,?,'RESERVED')",
                     id,number,((Number)n.get("attempt")).intValue()+1,lease);
@@ -187,6 +187,14 @@ public class TaskService {
             return null;
         });
     }
+    private static List<TaskPlan.Step> readPersistedPlan(List<Map<String,Object>> nodes){
+        var plan=new ArrayList<TaskPlan.Step>(nodes.size());
+        for(var node:nodes)plan.add(new TaskPlan.Step((Integer)node.get("step_no"),TaskPlan.dependencies((String)node.get("dependencies")),(String)node.get("instruction")));
+        return TaskPlan.validateGraph(plan);
+    }
+    private static boolean validPersistedPlan(List<Map<String,Object>> nodes){
+        try{readPersistedPlan(nodes);return true;}catch(IllegalArgumentException e){return false;}
+    }
     private void markUnknownAttempts(UUID id){
         jdbc.update("UPDATE acx_task_attempts SET state='UNKNOWN',finished_at=now() WHERE task_id=? AND state='RESERVED'",id);
     }
@@ -198,10 +206,13 @@ public class TaskService {
     private enum DispatchDecision { START, STALE, EXPIRED }
     private DispatchDecision beginDispatch(Claim claim){
         return tx.execute(s->{
-            var lease=jdbc.queryForList("SELECT n.lease_until>now() AS valid FROM acx_task_steps n JOIN acx_tasks t ON t.id=n.task_id WHERE n.task_id=? AND n.step_no=? AND n.lease_id=? AND n.state='RUNNING' AND t.state='RUNNING' FOR UPDATE OF t",claim.taskId(),claim.number(),claim.lease());
+            // Read wall clock after the task lock is acquired, not at transaction start.
+            var task=jdbc.queryForList("SELECT state FROM acx_tasks WHERE id=? FOR UPDATE",claim.taskId());
+            if(task.isEmpty()||!"RUNNING".equals(task.getFirst().get("state")))return DispatchDecision.STALE;
+            var lease=jdbc.queryForList("SELECT lease_until>clock_timestamp() AS valid FROM acx_task_steps WHERE task_id=? AND step_no=? AND lease_id=? AND state='RUNNING'",claim.taskId(),claim.number(),claim.lease());
             if(lease.isEmpty())return DispatchDecision.STALE;
             if(!Boolean.TRUE.equals(lease.getFirst().get("valid")))return DispatchDecision.EXPIRED;
-            int changed=jdbc.update("UPDATE acx_task_attempts SET dispatched_at=now() WHERE task_id=? AND step_no=? AND lease_id=? AND state='RESERVED' AND dispatched_at IS NULL",claim.taskId(),claim.number(),claim.lease());
+            int changed=jdbc.update("UPDATE acx_task_attempts SET dispatched_at=clock_timestamp() WHERE task_id=? AND step_no=? AND lease_id=? AND state='RESERVED' AND dispatched_at IS NULL",claim.taskId(),claim.number(),claim.lease());
             // A legacy in-flight claim without a durable attempt is not automatically resent.
             return changed==1?DispatchDecision.START:DispatchDecision.STALE;
         });
@@ -231,7 +242,7 @@ public class TaskService {
     private void finish(Claim c,ModelGateway.Answer a,String error){
         tx.executeWithoutResult(s->{
             var task=require(c.taskId(),true);
-            var row=jdbc.queryForList("SELECT state,lease_id,lease_until>now() AS lease_valid FROM acx_task_steps WHERE task_id=? AND step_no=?",c.taskId(),c.number()).getFirst();
+            var row=jdbc.queryForList("SELECT state,lease_id,lease_until>clock_timestamp() AS lease_valid FROM acx_task_steps WHERE task_id=? AND step_no=?",c.taskId(),c.number()).getFirst();
             // Account for the late response of a cancelled task, without accepting its content.
             if("CANCELLED".equals(task.get("state"))){
                 jdbc.update("UPDATE acx_tasks SET tokens=NULL WHERE id=?",c.taskId());
