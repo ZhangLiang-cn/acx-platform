@@ -45,6 +45,7 @@ class MemoryExtractionServiceTest {
         assertEquals("INVALID_OUTPUT",invalid.status());assertTrue(invalid.candidates().isEmpty());
         assertEquals(10L,invalid.tokens());
         verify(gateway,times(2)).generateForConfiguration(eq("cloud"),same(identity),anyList(),eq(128));
+        verify(gateway,times(2)).configurationIdentity("cloud");
         verifyNoMoreInteractions(gateway);
     }
 }
