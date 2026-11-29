@@ -130,4 +130,13 @@ class ModelHealthServiceTest {
         assertEquals("RESPONDED",service.probe("local").get("state"));
         org.mockito.Mockito.verify(gateway,org.mockito.Mockito.times(2)).generateForConfiguration(org.mockito.ArgumentMatchers.eq("local"),org.mockito.ArgumentMatchers.same(identity),org.mockito.ArgumentMatchers.anyList(),org.mockito.ArgumentMatchers.eq(32));
     }
+    @Test void coolingDownModelsNeverWinAutomaticRoutes(){
+        var now=Instant.now();
+        var candidates=List.of(profile("local","LOCAL","COOLDOWN",1,now),profile("cloud","CLOUD","RESPONDED",20,now));
+        var tiers=List.of(capability("local","LIGHT"),capability("cloud","STANDARD"));
+        assertEquals("cloud",ModelHealthService.select(candidates,"LOCAL_FIRST").orElseThrow().modelId());
+        assertTrue(ModelHealthService.select(candidates,"LOCAL_ONLY").isEmpty());
+        assertEquals("cloud",ModelHealthService.selectByCapability(candidates,tiers,"LOW").orElseThrow().modelId());
+        assertEquals("cloud",ModelHealthService.selectLowestCost(candidates,List.of(price("local","CNY","0","0"),price("cloud","CNY","1","1")),"CNY",100,100).orElseThrow().modelId());
+    }
 }
