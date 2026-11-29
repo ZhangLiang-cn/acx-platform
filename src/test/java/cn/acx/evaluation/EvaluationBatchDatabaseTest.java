@@ -246,8 +246,16 @@ class EvaluationBatchDatabaseTest {
             var stage=new EqualBudgetExperiment.Stage("a","PASSED",true,10L,2L,1,null);
             var report=new BudgetPolicyExperiment.Report(BudgetPolicyExperiment.PROTOCOL,"fixture",claim.configFingerprint(),policy,cn.acx.cognitive.TaskComplexity.assess("q",0,0,false),512,64,"BASELINE_FIRST",2,stage,stage,20L,0L,"OBSERVED_PAIR");
             var archive=new BudgetTrialArchive(jdbc);
-            var stored=archive.save(new BudgetPolicyExperiment.Request(policy.id(),"fixture","q","a",true),report);
-            trialId=stored.id();batches.finishBudgetTrial(claim,trialId,null);
+            var request=new BudgetPolicyExperiment.Request(policy.id(),"fixture","q","a",true);
+            jdbc.update("UPDATE acx_eval_batch_items SET lease_until=now()-interval '1 second' WHERE batch_id=?",id);
+            assertThrows(ResponseStatusException.class,()->batches.commitBudgetTrial(claim,request,report,archive));
+            assertEquals(0,archive.list(policy.id(),0).size());
+            jdbc.update("UPDATE acx_eval_batch_items SET lease_until=now()+interval '1 minute' WHERE batch_id=?",id);
+            batches.commitBudgetTrial(claim,request,report,archive);
+            trialId=archive.list(policy.id(),0).getFirst().id();
+            var stored=archive.get(trialId);
+            assertThrows(ResponseStatusException.class,()->batches.commitBudgetTrial(claim,request,report,archive));
+            assertEquals(1,archive.list(policy.id(),0).size());
             assertEquals("COMPLETED",state(id));
             assertEquals(trialId,jdbc.queryForObject("SELECT budget_trial_id FROM acx_eval_batch_items WHERE batch_id=?",UUID.class,id));
             assertNull(jdbc.queryForObject("SELECT run_id FROM acx_eval_batch_items WHERE batch_id=?",UUID.class,id));
@@ -255,6 +263,13 @@ class EvaluationBatchDatabaseTest {
             assertEquals(2,((List<?>)((java.util.Map<?,?>)items.getFirst()).get("results")).size());
             assertThrows(ResponseStatusException.class,()->archive.delete(stored.id()));
             assertTrue(new DatasetRepeatEvidence(jdbc).groups(d.id()).isEmpty());
+            var evidence=new BudgetBatchEvidence(jdbc);
+            assertEquals(1,evidence.reports(d.id()).size());
+            var summary=evidence.report(d.id(),id);
+            assertTrue(summary.complete());assertEquals(1,summary.valid());assertFalse(summary.holdoutReady());
+            jdbc.update("UPDATE acx_budget_trial_runs SET config_fingerprint=? WHERE id=?","f".repeat(64),trialId);
+            assertEquals(0,evidence.report(d.id(),id).valid());
+            assertTrue(evidence.recommend(d.id(),"fixture",claim.configFingerprint(),0,1).candidates().isEmpty());
         }finally{
             if(id!=null)jdbc.update("DELETE FROM acx_eval_batches WHERE id=?",id);
             if(trialId!=null)jdbc.update("DELETE FROM acx_budget_trial_runs WHERE id=?",trialId);

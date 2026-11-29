@@ -26,9 +26,7 @@ public class EvaluationBatchWorker {
                 return;
             }
             if(claim.budgetPolicyId()!=null){
-                var trial=evaluations.runBudgetTrialForFingerprint(new BudgetPolicyExperiment.Request(claim.budgetPolicyId(),claim.modelId(),claim.question(),claim.expected(),true),claim.configFingerprint());
-                String error="OBSERVED_PAIR".equals(trial.report().status())?null:"专项实验结果不可比较，已停止后续题目";
-                batches.finishBudgetTrial(claim,trial.id(),error);
+                evaluations.runBudgetBatchClaim(claim,batches);
                 return;
             }
             run=evaluations.runForFingerprint(new EvaluationService.Request(claim.modelId(),claim.question(),claim.expected(),claim.budget()),claim.configFingerprint());

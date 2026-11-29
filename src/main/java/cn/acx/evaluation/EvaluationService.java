@@ -65,14 +65,16 @@ public class EvaluationService {
         if(!runs.tryAcquire())throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"已有评测运行中");
         try{var report=BudgetPolicyExperiment.run(gateway,policies.get(request.policyId()),request);return budgetTrialArchive.save(request,report);}finally{runs.release();}
     }
-    public BudgetTrialArchive.Stored runBudgetTrialForFingerprint(BudgetPolicyExperiment.Request request,String fingerprint){
+    public void runBudgetBatchClaim(EvaluationBatchService.Claim claim,EvaluationBatchService batches){
+        var request=new BudgetPolicyExperiment.Request(claim.budgetPolicyId(),claim.modelId(),claim.question(),claim.expected(),true);
+        String fingerprint=claim.configFingerprint();
         BudgetPolicyExperiment.validate(request);
         if(fingerprint==null)throw new ResponseStatusException(HttpStatus.CONFLICT,"专项批次缺少固定配置指纹");
         if(!runs.tryAcquire())throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"已有评测运行中");
         try{
             var policy=new cn.acx.cognitive.BudgetPolicyService(jdbc).get(request.policyId());
             var report=BudgetPolicyExperiment.runPinned(gateway,policy,request,java.util.concurrent.ThreadLocalRandom.current().nextBoolean(),fingerprint);
-            return budgetTrialArchive.save(request,report);
+            batches.commitBudgetTrial(claim,request,report,budgetTrialArchive);
         }finally{runs.release();}
     }
     public List<BudgetTrialArchive.Summary> budgetTrialHistory(UUID policyId,int page){return budgetTrialArchive.list(policyId,page);}

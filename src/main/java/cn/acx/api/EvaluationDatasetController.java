@@ -9,7 +9,8 @@ public class EvaluationDatasetController {
     private final EvaluationDatasetService service;
     private final cn.acx.evaluation.DatasetRepeatEvidence evidence;
     private final cn.acx.evaluation.EvidenceReviewService reviews;
-    public EvaluationDatasetController(EvaluationDatasetService service,cn.acx.evaluation.DatasetRepeatEvidence evidence,cn.acx.evaluation.EvidenceReviewService reviews){this.service=service;this.evidence=evidence;this.reviews=reviews;}
+    private final cn.acx.evaluation.BudgetBatchEvidence budgetEvidence;
+    public EvaluationDatasetController(EvaluationDatasetService service,cn.acx.evaluation.DatasetRepeatEvidence evidence,cn.acx.evaluation.EvidenceReviewService reviews,cn.acx.evaluation.BudgetBatchEvidence budgetEvidence){this.service=service;this.evidence=evidence;this.reviews=reviews;this.budgetEvidence=budgetEvidence;}
     @GetMapping public Object list(){return service.list();}
     @PostMapping public Object create(@RequestBody EvaluationDatasetService.Create request){return service.create(request);}
     @PostMapping("/{id}/batches") public Object batches(@PathVariable UUID id,@RequestBody EvaluationDatasetService.BatchRequest request){return service.createBatches(id,request);}
@@ -19,5 +20,8 @@ public class EvaluationDatasetController {
     @GetMapping("/{id}/groups/{groupId}/reviews") public Object reviews(@PathVariable UUID id,@PathVariable UUID groupId){return reviews.history(id,groupId);}
     @PostMapping("/{id}/groups/{groupId}/reviews") public Object review(@PathVariable UUID id,@PathVariable UUID groupId,@RequestBody cn.acx.evaluation.EvidenceReviewService.Request request){return reviews.review(id,groupId,request);}
     @PostMapping("/{id}/budget-batch") public Object budgetBatch(@PathVariable UUID id,@RequestBody EvaluationDatasetService.BudgetBatchRequest request){return service.createBudgetBatch(id,request);}
+    @GetMapping("/{id}/budget-batches") public Object budgetBatches(@PathVariable UUID id){return budgetEvidence.reports(id);}
+    @GetMapping("/{id}/budget-batches/{batchId}") public Object budgetReport(@PathVariable UUID id,@PathVariable UUID batchId){return budgetEvidence.report(id,batchId);}
+    @GetMapping("/{id}/budget-recommendations") public Object recommendations(@PathVariable UUID id,@RequestParam String modelId,@RequestParam String fingerprint,@RequestParam int offset,@RequestParam int count){return budgetEvidence.recommend(id,modelId,fingerprint,offset,count);}
     @PostMapping("/{id}/delete") public Object delete(@PathVariable UUID id){service.delete(id);return Map.of("deleted",true);}
 }

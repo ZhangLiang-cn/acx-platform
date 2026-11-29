@@ -47,14 +47,10 @@ class EvaluationBatchWorkerTest {
     @Test void budgetClaimDispatchesOnlySpecializedProtocol(){
         UUID policy=UUID.randomUUID(),trialId=UUID.randomUUID();
         var c=new EvaluationBatchService.Claim(claim.batchId(),1,"model-id","model-name",512,"question","answer","pinned-fingerprint",policy);
-        var request=new BudgetPolicyExperiment.Request(policy,"model-id","question","answer",true);
-        var report=mock(BudgetPolicyExperiment.Report.class);
-        when(report.status()).thenReturn("OBSERVED_PAIR");
         when(batches.claim()).thenReturn(c);when(gateway.modelName("model-id")).thenReturn("model-name");
-        when(evaluations.runBudgetTrialForFingerprint(request,"pinned-fingerprint")).thenReturn(new BudgetTrialArchive.Stored(trialId,"now","question","answer",report));
         worker.tick();
-        verify(evaluations).runBudgetTrialForFingerprint(request,"pinned-fingerprint");
+        verify(evaluations).runBudgetBatchClaim(c,batches);
         verifyNoMoreInteractions(evaluations);
-        verify(batches).finishBudgetTrial(c,trialId,null);
+        verify(batches,never()).finishBudgetTrial(any(),any(),any());
     }
 }

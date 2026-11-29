@@ -156,6 +156,24 @@ public class EvaluationBatchService {
     }
     public void finish(Claim c,UUID runId,String error){finishResult(c,runId,null,error);}
     public void finishBudgetTrial(Claim c,UUID trialId,String error){finishResult(c,null,trialId,error);}
+    /** Only the database write phase is transactional. Never hold a lock during a provider call. */
+    public void commitBudgetTrial(Claim c,BudgetPolicyExperiment.Request request,BudgetPolicyExperiment.Report report,BudgetTrialArchive archive){
+        transactions.executeWithoutResult(status->{
+            jdbc.queryForList("SELECT id FROM acx_eval_batches WHERE id=? FOR UPDATE",c.batchId());
+            if(!Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM acx_eval_batch_items i JOIN acx_eval_batches b ON b.id=i.batch_id
+                WHERE i.batch_id=? AND i.item_no=? AND i.state='RUNNING' AND i.lease_until>now()
+                  AND b.budget_policy_id=? AND b.config_fingerprint=? AND b.model_id=? AND i.question=? AND i.expected=?)
+                """,Boolean.class,c.batchId(),c.itemNo(),c.budgetPolicyId(),c.configFingerprint(),c.modelId(),c.question(),c.expected())))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"专项批次租约或来源已失效；模型费用可能已产生");
+            if(!Objects.equals(c.budgetPolicyId(),request.policyId())||!Objects.equals(c.budgetPolicyId(),report.policy().id())||
+                !Objects.equals(c.configFingerprint(),report.configurationFingerprint())||!Objects.equals(c.modelId(),request.modelId())||
+                !Objects.equals(c.modelId(),report.modelId())||!Objects.equals(c.question(),request.question())||!Objects.equals(c.expected(),request.expected()))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"专项结果与固定来源不一致");
+            var saved=archive.save(request,report);
+            finishBudgetTrial(c,saved.id(),"OBSERVED_PAIR".equals(report.status())?null:"专项实验结果不可比较，已停止后续题目");
+        });
+    }
     private void finishResult(Claim c,UUID runId,UUID trialId,String error){
         transactions.executeWithoutResult(status->{
             jdbc.queryForList("SELECT id FROM acx_eval_batches WHERE id=? FOR UPDATE",c.batchId());
