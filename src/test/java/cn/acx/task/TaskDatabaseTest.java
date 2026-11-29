@@ -27,6 +27,53 @@ class TaskDatabaseTest {
         jdbc=new JdbcTemplate(ds);tx=new TransactionTemplate(new DataSourceTransactionManager(ds));
     }
     static ModelGateway.Answer answer(String content){return new ModelGateway.Answer(content,10L,8L,2L,"stop",1);}
+    @Test void sameLeaseCannotDispatchTwiceAcrossServiceInstances() throws Exception {
+        var model=mock(ModelGateway.class);
+        when(model.modelName("fixture")).thenReturn("test-model");
+        when(model.generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(768))).thenReturn(answer("1|-|分析\n2|1|综合"));
+        var entered=new java.util.concurrent.CountDownLatch(1);
+        var release=new java.util.concurrent.CountDownLatch(1);
+        when(model.generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(1024))).thenAnswer(c->{
+            entered.countDown();
+            if(!release.await(10,java.util.concurrent.TimeUnit.SECONDS))throw new IllegalStateException("fixture timeout");
+            return answer("analysis");
+        });
+        var service=new TaskService(jdbc,tx,model);
+        UUID id=(UUID)((java.util.Map<?,?>)service.create(new TaskService.Create("single dispatch","Analyze","fixture",null)).get("task")).get("id");
+        try(var pool=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()){
+            service.approve(id);var claim=service.claim();
+            var first=pool.submit(()->service.execute(claim));
+            try{
+                assertTrue(entered.await(5,java.util.concurrent.TimeUnit.SECONDS));
+                var duplicate=pool.submit(()->new TaskService(jdbc,tx,model).execute(claim));
+                duplicate.get(5,java.util.concurrent.TimeUnit.SECONDS);
+                assertEquals(1,jdbc.queryForObject("SELECT count(*) FROM acx_task_attempts WHERE task_id=? AND dispatched_at IS NOT NULL",Integer.class,id));
+                verify(model,times(1)).generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(1024));
+            }finally{release.countDown();}
+            first.get(5,java.util.concurrent.TimeUnit.SECONDS);
+            assertEquals("DONE",jdbc.queryForObject("SELECT state FROM acx_task_attempts WHERE task_id=? AND step_no=1",String.class,id));
+        }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}
+    }
+    @Test void sharedDatabaseLimitsConcurrentLeasesAcrossTasks() throws Exception {
+        var model=mock(ModelGateway.class);
+        when(model.modelName("fixture")).thenReturn("test-model");
+        when(model.generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(768))).thenReturn(answer("1|-|分析\n2|1|综合"));
+        var service=new TaskService(jdbc,tx,model);
+        var ids=new java.util.ArrayList<UUID>();
+        try(var pool=java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()){
+            for(int i=0;i<3;i++){
+                UUID id=(UUID)((java.util.Map<?,?>)service.create(new TaskService.Create("capacity "+i,"Analyze","fixture",null)).get("task")).get("id");
+                ids.add(id);service.approve(id);
+            }
+            var claims=new java.util.ArrayList<java.util.concurrent.Future<TaskService.Claim>>();
+            for(int i=0;i<3;i++)claims.add(pool.submit(()->new TaskService(jdbc,tx,model).claim()));
+            var observed=new java.util.ArrayList<TaskService.Claim>();
+            for(var c:claims){var claim=c.get(5,java.util.concurrent.TimeUnit.SECONDS);if(claim!=null)observed.add(claim);}
+            assertEquals(2,observed.size());
+            assertEquals(2,service.queueSummary().nodeLimit());assertEquals(2,service.queueSummary().activeNodes());
+            assertNull(service.claim());service.cancel(observed.getFirst().taskId());assertNotNull(service.claim());
+        }finally{for(var id:ids)jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}
+    }
     @Test void customBudgetSurvivesRestartAndRejectsOverCapCheckpoint(){
         var model=mock(ModelGateway.class);
         when(model.modelName("fixture")).thenReturn("test-model");

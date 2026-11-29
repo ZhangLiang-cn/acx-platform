@@ -14,9 +14,9 @@ const fmt=(n:number|null)=>n==null?'—':n.toLocaleString('zh-CN')
  <p v-if="!valid" class="attempt-note">当前服务未提供可核验的尝试历史。</p>
  <template v-else>
   <p v-if="rows.length<calls-1" class="attempt-note">部分早期尝试未记录，不补造历史用量。规划调用不在此表。</p>
-  <div v-if="rows.length" class="attempt-table"><table><thead><tr><th>节点 / 尝试</th><th>结果</th><th>总 Token</th><th>输出 Token</th><th>耗时</th></tr></thead><tbody><tr v-for="a in rows" :key="a.step_no+':'+a.attempt_no"><td>{{a.step_no}} / {{a.attempt_no}}</td><td><span :class="a.state.toLowerCase()">{{labels[a.state]}}</span></td><td>{{fmt(a.tokens)}}</td><td>{{fmt(a.completion_tokens)}}</td><td>{{a.latency_ms==null?'—':fmt(a.latency_ms)+' ms'}}</td></tr></tbody></table></div>
+  <div v-if="rows.length" class="attempt-table"><table><thead><tr><th>节点 / 尝试</th><th>结果</th><th>总 Token</th><th>输出 Token</th><th>耗时</th></tr></thead><tbody><tr v-for="a in rows" :key="a.step_no+':'+a.attempt_no"><td>{{a.step_no}} / {{a.attempt_no}}</td><td><span :class="a.state.toLowerCase()">{{a.state==='RESERVED'&&a.dispatched_at?'已获派发许可':labels[a.state]}}</span></td><td>{{fmt(a.tokens)}}</td><td>{{fmt(a.completion_tokens)}}</td><td>{{a.latency_ms==null?'—':fmt(a.latency_ms)+' ms'}}</td></tr></tbody></table></div>
   <p v-else class="attempt-note">尚无节点尝试记录。</p>
-  <p class="attempt-note">已预占不证明供应商收到请求；未知结果仍可能产生费用。此记录不等于供应商账单。</p>
+  <p class="attempt-note">已获派发许可只代表服务端取得一次性派发权限，不证明供应商收到请求；未知结果仍可能产生费用。此记录不等于供应商账单。</p>
  </template>
 </section>
 </template>

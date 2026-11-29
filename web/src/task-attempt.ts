@@ -1,1 +1,1 @@
-export type TaskAttempt={step_no:number,attempt_no:number,state:'RESERVED'|'DONE'|'FAILED'|'UNKNOWN',tokens:number|null,completion_tokens:number|null,latency_ms:number|null,started_at:string,finished_at:string|null}
+export type TaskAttempt={step_no:number,attempt_no:number,state:'RESERVED'|'DONE'|'FAILED'|'UNKNOWN',tokens:number|null,completion_tokens:number|null,latency_ms:number|null,started_at:string,dispatched_at?:string|null,finished_at:string|null}

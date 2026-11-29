@@ -110,7 +110,7 @@ curl -fsS --max-time 10 "$base/api/v1/budget-policies/trials?policyId=00000000-0
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/budget-policies/trials/00000000-0000-0000-0000-000000000000" "${auth[@]}")" == 404 ]]
 # Seed a finished legacy task in the disposable fixture only; no provider call or claimed model output.
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/tasks/queue-summary")" == 401 ]]
-curl -fsS --max-time 10 "$base/api/v1/tasks/queue-summary" "${auth[@]}" | jq -e '.total==0 and .activeNodes==0 and .expiredNodes==0'
+curl -fsS --max-time 10 "$base/api/v1/tasks/queue-summary" "${auth[@]}" | jq -e '.total==0 and .activeNodes==0 and .expiredNodes==0 and .nodeLimit==2'
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/tasks" "${auth[@]}" -H 'Content-Type: application/json' -d '{"title":"bad budget","goal":"test","modelId":"fixture","maxCalls":4,"nodeOutputTokens":256}')" == 400 ]]
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/tasks/dispatch-policy")" == 401 ]]
 curl -fsS --max-time 10 "$base/api/v1/tasks/dispatch-policy" "${auth[@]}" | jq -e '.paused==false and .revision==1'

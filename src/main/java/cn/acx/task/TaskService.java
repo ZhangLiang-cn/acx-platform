@@ -26,7 +26,7 @@ public class TaskService {
     public List<Map<String,Object>> list(){
         return jdbc.queryForList("SELECT id,title,model_id,model_name,state,calls,max_calls,node_output_tokens,tokens,created_at,updated_at FROM acx_tasks ORDER BY created_at DESC,id DESC LIMIT 100");
     }
-    public record QueueSummary(long total,long draft,long ready,long running,long completed,long failed,long cancelled,long activeNodes,long expiredNodes,String asOf){}
+    public record QueueSummary(long total,long draft,long ready,long running,long completed,long failed,long cancelled,long activeNodes,long expiredNodes,String asOf,int nodeLimit){}
     public QueueSummary queueSummary(){
         return jdbc.queryForObject("""
             WITH tasks AS (
@@ -44,7 +44,7 @@ public class TaskService {
                 FROM acx_task_steps n JOIN acx_tasks t ON t.id=n.task_id WHERE n.state='RUNNING'
             )
             SELECT tasks.*,nodes.*,now()::text FROM tasks CROSS JOIN nodes
-            """,(rs,n)->new QueueSummary(rs.getLong(1),rs.getLong(2),rs.getLong(3),rs.getLong(4),rs.getLong(5),rs.getLong(6),rs.getLong(7),rs.getLong(8),rs.getLong(9),rs.getString(10)));
+            """,(rs,n)->new QueueSummary(rs.getLong(1),rs.getLong(2),rs.getLong(3),rs.getLong(4),rs.getLong(5),rs.getLong(6),rs.getLong(7),rs.getLong(8),rs.getLong(9),rs.getString(10),TaskDispatchGate.GLOBAL_NODE_LIMIT));
     }
     public Map<String,Object> detail(UUID id){
         // Serialize the snapshot with task mutations so state, steps and events agree.
@@ -52,7 +52,7 @@ public class TaskService {
             var task=require(id,true);
             boolean invalid=Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM acx_task_events WHERE task_id=? AND event_type='INVALID_STATE')",Boolean.class,id));
             return Map.of("task",task,"structurallyInvalid",invalid,"steps",jdbc.queryForList(
-                "SELECT task_id,step_no,instruction,dependencies,state,attempt,output,error,tokens,completion_tokens,latency_ms FROM acx_task_steps WHERE task_id=? ORDER BY step_no",id),"attempts",jdbc.queryForList("SELECT step_no,attempt_no,state,tokens,completion_tokens,latency_ms,started_at,finished_at FROM acx_task_attempts WHERE task_id=? ORDER BY step_no,attempt_no",id),"events",jdbc.queryForList(
+                "SELECT task_id,step_no,instruction,dependencies,state,attempt,output,error,tokens,completion_tokens,latency_ms FROM acx_task_steps WHERE task_id=? ORDER BY step_no",id),"attempts",jdbc.queryForList("SELECT step_no,attempt_no,state,tokens,completion_tokens,latency_ms,started_at,dispatched_at,finished_at FROM acx_task_attempts WHERE task_id=? ORDER BY step_no,attempt_no",id),"events",jdbc.queryForList(
                 "SELECT event_id,event_type,detail,created_at FROM acx_task_events WHERE task_id=? ORDER BY event_id DESC LIMIT 100",id));
         });
     }
@@ -126,7 +126,9 @@ public class TaskService {
     }
     public Claim claim(){
         return tx.execute(s->{
-            // Lock task first, consistently with cancel, finish and retry.
+            // Admission lock precedes task locks; all claims share it across service instances.
+            boolean open=TaskDispatchGate.canClaim(jdbc);
+            // Task locks still serialize cancel, finish and retry.
             var expired=jdbc.queryForList("""
                 SELECT t.id FROM acx_tasks t WHERE t.state='RUNNING' AND EXISTS
                 (SELECT 1 FROM acx_task_steps n WHERE n.task_id=t.id AND n.state='RUNNING' AND (n.lease_id IS NULL OR n.lease_until IS NULL OR n.lease_until<=now()))
@@ -140,7 +142,7 @@ public class TaskService {
                 state(id,"FAILED");event(id,"LEASE_EXPIRED","结果不确定，须人工批准重试以避免重复调用");
             }
             // Recover invalid leases even while new dispatch is paused.
-            if(!TaskDispatchGate.canClaim(jdbc))return null;
+            if(!open||!TaskDispatchGate.hasCapacity(jdbc))return null;
             var rows=jdbc.queryForList("""
                 SELECT t.* FROM acx_tasks t WHERE t.state IN ('READY','RUNNING')
                   AND EXISTS (SELECT 1 FROM acx_task_steps n WHERE n.task_id=t.id AND n.state='PENDING')
@@ -193,10 +195,21 @@ public class TaskService {
         if(jdbc.update("UPDATE acx_task_steps SET state='FAILED',error='并行节点终止，供应商费用或结果未知',lease_id=NULL,lease_until=NULL WHERE task_id=? AND state='RUNNING'",id)>0)
             jdbc.update("UPDATE acx_tasks SET tokens=NULL WHERE id=?",id);
     }
+    private enum DispatchDecision { START, STALE, EXPIRED }
+    private DispatchDecision beginDispatch(Claim claim){
+        return tx.execute(s->{
+            var lease=jdbc.queryForList("SELECT n.lease_until>now() AS valid FROM acx_task_steps n JOIN acx_tasks t ON t.id=n.task_id WHERE n.task_id=? AND n.step_no=? AND n.lease_id=? AND n.state='RUNNING' AND t.state='RUNNING' FOR UPDATE OF t",claim.taskId(),claim.number(),claim.lease());
+            if(lease.isEmpty())return DispatchDecision.STALE;
+            if(!Boolean.TRUE.equals(lease.getFirst().get("valid")))return DispatchDecision.EXPIRED;
+            int changed=jdbc.update("UPDATE acx_task_attempts SET dispatched_at=now() WHERE task_id=? AND step_no=? AND lease_id=? AND state='RESERVED' AND dispatched_at IS NULL",claim.taskId(),claim.number(),claim.lease());
+            // A legacy in-flight claim without a durable attempt is not automatically resent.
+            return changed==1?DispatchDecision.START:DispatchDecision.STALE;
+        });
+    }
     public void execute(Claim claim){
-        var lease=jdbc.queryForList("SELECT n.lease_until>now() AS valid FROM acx_task_steps n JOIN acx_tasks t ON t.id=n.task_id WHERE n.task_id=? AND n.step_no=? AND n.lease_id=? AND n.state='RUNNING' AND t.state='RUNNING'",claim.taskId(),claim.number(),claim.lease());
-        if(lease.isEmpty())return;
-        if(!Boolean.TRUE.equals(lease.getFirst().get("valid"))){finish(claim,null,"执行租约已过期");return;}
+        var decision=beginDispatch(claim);
+        if(decision==DispatchDecision.STALE)return;
+        if(decision==DispatchDecision.EXPIRED){finish(claim,null,"执行租约已过期");return;}
         ModelGateway.Answer answer=null;
         String error=null;
         try{

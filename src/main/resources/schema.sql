@@ -154,6 +154,8 @@ CREATE TABLE IF NOT EXISTS acx_task_attempts (
  FOREIGN KEY(task_id,step_no) REFERENCES acx_task_steps(task_id,step_no) ON DELETE CASCADE,
  CHECK((state='RESERVED')=(finished_at IS NULL))
 );
+ALTER TABLE acx_task_attempts ADD COLUMN IF NOT EXISTS dispatched_at TIMESTAMPTZ;
+CREATE INDEX IF NOT EXISTS acx_task_active_leases_idx ON acx_task_steps(lease_until) WHERE state='RUNNING';
 CREATE TABLE IF NOT EXISTS acx_task_events (
  event_id BIGSERIAL PRIMARY KEY,
  task_id UUID NOT NULL REFERENCES acx_tasks(id) ON DELETE CASCADE,
