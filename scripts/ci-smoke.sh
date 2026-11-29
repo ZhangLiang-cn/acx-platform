@@ -1,7 +1,11 @@
 #!/usr/bin/env bash
 set -euo pipefail
 # CI-only ephemeral project. Never run this cleanup against an existing deployment.
-export COMPOSE_PROJECT_NAME="acx-ci-smoke"
+if [[ "${GITHUB_ACTIONS:-}" != "true" || -z "${GITHUB_RUN_ID:-}" ]]; then
+  echo "This destructive fixture cleanup is restricted to GitHub Actions." >&2
+  exit 1
+fi
+export COMPOSE_PROJECT_NAME="acx-ci-smoke-${GITHUB_RUN_ID}"
 override="$(mktemp)"
 cat > "$override" <<'YAML'
 services:
