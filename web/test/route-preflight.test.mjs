@@ -122,3 +122,12 @@ test('price exclusion issues are actionable and keep health exclusions separate'
  }
  assert.equal(run('LOW_COST',{a:price}).decisions.find(d=>d.modelId==='a').eligible,true);
 });
+
+test('local strategies sort eligible models in each tier by observed latency',()=>{
+ const records=[{id:'a-local',type:'LOCAL'},{id:'z-local',type:'LOCAL'},{id:'b-cloud',type:'CLOUD'}];
+ const samples=records.map((m,i)=>({modelId:m.id,state:'RESPONDED',latencyMs:[80,20,1][i],testedAt:new Date(now-1000).toISOString()}));
+ for(const strategy of ['LOCAL_FIRST','LOCAL_ONLY']){
+  const result=routePreflight(records,samples,{}, {},strategy,'CNY',now);
+  assert.deepEqual(sortRouteDecisions(result.decisions,samples,strategy,now).map(d=>d.modelId),['z-local','a-local','b-cloud']);
+ }
+});
