@@ -43,6 +43,7 @@ public class BudgetPilotService {
     @Transactional public State change(Change r){
         if(r==null||r.expectedRevision()<1||r.expectedRevision()==Integer.MAX_VALUE)throw bad("试点状态版本无效");
         EvaluationService.validateExactText(r.modelId(),200,"模型 ID");
+        if("acx-auto".equals(r.modelId()))throw bad("试点必须绑定明确模型");
         EvaluationService.validateExactText(r.note(),500,"变更说明");
         boolean revoke=r.datasetId()==null&&r.firstBatch()==null&&r.secondBatch()==null;
         if(!revoke&&(!r.consent()||r.datasetId()==null||r.firstBatch()==null||r.secondBatch()==null||r.firstBatch().equals(r.secondBatch())))

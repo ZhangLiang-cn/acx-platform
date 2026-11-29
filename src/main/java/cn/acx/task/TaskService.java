@@ -154,7 +154,9 @@ public class TaskService {
             jdbc.update("UPDATE acx_tasks SET tokens=NULL WHERE id=?",id);
     }
     public void execute(Claim claim){
-        if(!Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM acx_task_steps n JOIN acx_tasks t ON t.id=n.task_id WHERE n.task_id=? AND n.step_no=? AND n.lease_id=? AND n.state='RUNNING' AND n.lease_until>now() AND t.state='RUNNING')",Boolean.class,claim.taskId(),claim.number(),claim.lease())))return;
+        var lease=jdbc.queryForList("SELECT n.lease_until>now() AS valid FROM acx_task_steps n JOIN acx_tasks t ON t.id=n.task_id WHERE n.task_id=? AND n.step_no=? AND n.lease_id=? AND n.state='RUNNING' AND t.state='RUNNING'",claim.taskId(),claim.number(),claim.lease());
+        if(lease.isEmpty())return;
+        if(!Boolean.TRUE.equals(lease.getFirst().get("valid"))){finish(claim,null,"执行租约已过期");return;}
         ModelGateway.Answer answer=null;
         String error=null;
         try{

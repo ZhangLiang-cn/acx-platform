@@ -269,6 +269,7 @@ class TaskDatabaseTest {
         try{
             service.approve(id);var a=service.claim();var b=service.claim();
             service.execute(a);service.execute(b);
+            verify(model,times(1)).generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(1024));
             assertEquals("FAILED",jdbc.queryForObject("SELECT state FROM acx_tasks WHERE id=?",String.class,id));
             assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM acx_task_steps WHERE task_id=? AND state='FAILED'",Integer.class,id));
             assertNull(jdbc.queryForObject("SELECT tokens FROM acx_tasks WHERE id=?",Long.class,id));

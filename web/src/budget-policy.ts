@@ -12,3 +12,8 @@ export type BudgetTrialStored={id:string,createdAt:string,question:string,expect
 export type BudgetTrialSummary={id:string,createdAt:string,modelId:string,configurationFingerprint:string,status:string,baselineCap:number,candidateCap:number}
 export type BudgetTrialEvidence={attempts:number,observedPairs:number,inconclusive:number,distinctQuestions:number,conflictingQuestions:number,knownTokenPairs:number,candidateWins:number,baselineWins:number,accuracyDelta:number|null,meanTokenDelta:number|null,meanLatencyDelta:number|null,windowTruncated:boolean}
 export type BudgetTrialAccess={list:(id:string,page:number)=>Promise<BudgetTrialSummary[]>,read:(id:string)=>Promise<BudgetTrialStored>,remove:(id:string)=>Promise<unknown>,evidence:(id:string,model:string,fingerprint:string)=>Promise<BudgetTrialEvidence>}
+
+export type BudgetPilotState={modelId:string,policyId:string|null,fingerprint:string|null,revision:number}
+export type BudgetPilotEvent={revision:number,policyId:string|null,fingerprint:string|null,note:string,createdAt:string}
+export type BudgetPilotChange={modelId:string,expectedRevision:number,datasetId:string|null,firstBatch:string|null,secondBatch:string|null,consent:boolean,note:string}
+export type BudgetPilotAccess={current:(model:string)=>Promise<BudgetPilotState>,history:(model:string)=>Promise<BudgetPilotEvent[]>,change:(input:BudgetPilotChange)=>Promise<BudgetPilotState>,datasets:()=>Promise<import('./evaluation-dataset').DatasetSummary[]>,reports:(dataset:string)=>Promise<import('./evaluation-dataset').BudgetBatchEvidence[]>}

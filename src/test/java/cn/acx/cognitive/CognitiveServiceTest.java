@@ -619,4 +619,26 @@ class CognitiveServiceTest {
         verify(policies).allocate("LOW");verifyNoMoreInteractions(policies);
         verify(gateway).generate(eq("local"),anyList(),eq(96));verify(gateway).generate(eq("local"),anyList(),eq(128));
     }
+
+    @Test void scopedPilotPinsActualModelDispatchAndLeavesFixedBudgetUnchanged(){
+        var gateway=mock(ModelGateway.class);
+        var policies=mock(BudgetPolicyService.class);
+        var pilots=mock(cn.acx.evaluation.BudgetPilotService.class);
+        var real=new ModelGateway("","","","http://127.0.0.1:11434/v1","fixture","");
+        var identity=real.configurationIdentity("local");
+        String fp=ModelGateway.evaluationFingerprint(identity);
+        var state=new cn.acx.evaluation.BudgetPilotService.State("local",UUID.randomUUID(),fp,2);
+        when(pilots.current("local")).thenReturn(state);
+        when(gateway.configurationIdentity("local")).thenReturn(identity);
+        when(pilots.allocation(state,fp,"LOW")).thenReturn(new BudgetPolicyService.Allocation(64,"SCOPED_PILOT:"+state.policyId()));
+        when(gateway.generateForConfiguration(eq("local"),same(identity),anyList(),eq(64))).thenReturn(new ModelGateway.Answer("OK",3L,2L,1L,"stop",1));
+        when(gateway.generate(eq("local"),anyList(),eq(128))).thenReturn(new ModelGateway.Answer("OK",3L,2L,1L,"stop",1));
+        var service=new CognitiveService(gateway,mock(SkillRegistry.class),mock(ContextStore.class),mock(ModelHealthService.class),null,policies,pilots);
+        assertEquals(64,service.run(new CognitiveService.Request("local","hello",List.of(),false,false,false,0)).allocatedOutputTokens());
+        assertEquals("FIXED",service.run(new CognitiveService.Request("local","hello",List.of(),false,false,false,128)).outputBudgetStrategy());
+        verify(gateway).generateForConfiguration(eq("local"),same(identity),anyList(),eq(64));
+        verify(gateway).generate(eq("local"),anyList(),eq(128));
+        verifyNoInteractions(policies);
+        verify(pilots).current("local");
+    }
 }
