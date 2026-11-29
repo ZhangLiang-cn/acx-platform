@@ -16,6 +16,23 @@ public final class McpProtocol {
         if(cursor!=null&&(cursor.isBlank()||cursor.length()>4096))throw new IllegalArgumentException("无效分页游标");
         return request(id,"tools/list",cursor==null?Map.of():Map.of("cursor",cursor));
     }
+    public static Map<String,Object> callTool(String id,String name,Map<String,Object> arguments){
+        if(name==null||name.isBlank()||name.length()>256||arguments==null||arguments.size()>128)
+            throw new IllegalArgumentException("MCP 工具名称或参数无效");
+        return request(id,"tools/call",Map.of("name",name,"arguments",new LinkedHashMap<>(arguments)));
+    }
+    public record ToolResult(List<?> content,boolean error){}
+    public static ToolResult parseToolResult(Map<?,?> result){
+        if(result==null||!(result.get("content") instanceof List<?> content)||content.size()>256)
+            throw new IllegalArgumentException("MCP 工具结果结构无效");
+        Object error=result.get("isError");
+        if(error!=null&&!(error instanceof Boolean))throw new IllegalArgumentException("MCP 工具状态无效");
+        for(Object part:content){
+            if(!(part instanceof Map<?,?> item)||!(item.get("type") instanceof String type)||type.isBlank())
+                throw new IllegalArgumentException("MCP 工具内容结构无效");
+        }
+        return new ToolResult(Collections.unmodifiableList(new ArrayList<>(content)),Boolean.TRUE.equals(error));
+    }
     private static Map<String,Object> request(String id,String method,Map<String,Object> params){
         if(id==null||id.isBlank()||id.length()>128)throw new IllegalArgumentException("无效请求编号");
         return Map.of("jsonrpc","2.0","id",id,"method",method,"params",params);
