@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {routePreflight,healthStates} from '../src/route-preflight.mjs';
+import {routePreflight,healthStates,sortRouteDecisions} from '../src/route-preflight.mjs';
 const models=[{id:'a',type:'LOCAL'},{id:'b',type:'CLOUD'},{id:'c',type:'LOCAL'}];
 const now=Date.parse('2026-11-29T00:00:00Z');
 const profiles=[{modelId:'a',state:'RESPONDED',latencyMs:12,testedAt:'2026-11-28T23:00:00Z'},{modelId:'b',state:'RESPONDED',latencyMs:12,testedAt:'2026-11-28T23:00:00Z'},{modelId:'c',state:'STALE'}];
@@ -76,4 +76,15 @@ test('per-model decisions reconcile candidate counts and exclusion reasons',()=>
   for(const key of Object.keys(result.excluded))assert.equal(result.decisions.filter(d=>d.reason===key).length,result.excluded[key]);
  }
  assert.deepEqual(run('UNKNOWN').decisions,[]);
+});
+
+test('route presentation ordering prioritizes eligible models and fresh latency',()=>{
+ const decisions=[{modelId:'c',eligible:false},{modelId:'b',eligible:true},{modelId:'a',eligible:true}];
+ const samples=[{...profiles[0],latencyMs:50},{...profiles[1],latencyMs:10}];
+ assert.deepEqual(sortRouteDecisions(decisions,samples,'LOW_LATENCY',now).map(d=>d.modelId),['b','a','c']);
+ assert.deepEqual(sortRouteDecisions(decisions,samples,'LOCAL_FIRST',now).map(d=>d.modelId),['a','b','c']);
+ assert.deepEqual(sortRouteDecisions(decisions,samples,'LOW_LATENCY',now+86400000).map(d=>d.modelId),['a','b','c']);
+ assert.deepEqual(sortRouteDecisions(decisions,profiles,'LOW_LATENCY',now).map(d=>d.modelId),['a','b','c']);
+ assert.deepEqual(sortRouteDecisions(decisions,[samples[0],samples[1],samples[1]],'LOW_LATENCY',now).map(d=>d.modelId),['a','b','c']);
+ assert.deepEqual(decisions.map(d=>d.modelId),['c','b','a']);
 });
