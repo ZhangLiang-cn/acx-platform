@@ -41,6 +41,7 @@ curl -fsS --max-time 10 "$base/api/v1/model-evaluation-evidence" "${auth[@]}" | 
 memory='{"kind":"MEMORY","title":"CI fixture","source":"CI only","content":"ACX CI persistence fixture"}'
 id=$(curl -fsS --max-time 10 "$base/api/v1/context" "${auth[@]}" -H 'Content-Type: application/json' -d "$memory" | jq -er '.id')
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/context" "${auth[@]}" -H 'Content-Type: application/json' -d "$memory")" == 409 ]]
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/context/memory-extraction" "${auth[@]}" -H 'Content-Type: application/json' -d '{"modelId":"missing","text":"fixture","consent":false}')" == 400 ]]
 review='{"title":"CI fixture","content":"ACX CI persistence fixture"}'
 curl -fsS --max-time 10 "$base/api/v1/context/memory-review" "${auth[@]}" -H 'Content-Type: application/json' -d "$review" | jq -e --arg id "$id" '.matches[0].id == $id and .matches[0].reason == "EXACT_BODY" and .matching == 1'
 edit='{"title":"CI fixture","source":"CI only","content":"Updated CI fixture","revision":1}'

@@ -19,6 +19,7 @@ public class MemoryReviewService {
     public MemoryReviewService(JdbcTemplate jdbc){this.jdbc=jdbc;}
 
     public Report review(Request request){
+        if(request==null)throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"缺少记忆审查内容");
         EvaluationService.validate(request.title(),120,"标题");
         ContextStore.validateContent(request.content());
         var existing=jdbc.query("""
