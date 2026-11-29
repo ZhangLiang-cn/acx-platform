@@ -142,6 +142,18 @@ ALTER TABLE acx_eval_batch_items ADD COLUMN IF NOT EXISTS lease_until TIMESTAMPT
 CREATE INDEX IF NOT EXISTS acx_eval_batch_items_lease_idx ON acx_eval_batch_items(lease_until) WHERE state='RUNNING';
 CREATE INDEX IF NOT EXISTS acx_eval_batches_state_idx ON acx_eval_batches(state,created_at);
 
+-- Append-only recovery events; historical counters may predate this migration.
+CREATE TABLE IF NOT EXISTS acx_eval_batch_recoveries (
+ batch_id UUID NOT NULL REFERENCES acx_eval_batches(id) ON DELETE CASCADE,
+ recovery_no INTEGER NOT NULL CHECK(recovery_no>0),
+ pending_count INTEGER NOT NULL CHECK(pending_count BETWEEN 1 AND 10),
+ failed_count INTEGER NOT NULL CHECK(failed_count BETWEEN 1 AND 10),
+ recovered_at TIMESTAMPTZ NOT NULL,
+ PRIMARY KEY(batch_id,recovery_no),
+ CHECK(pending_count+failed_count<=10)
+);
+
+
 -- Explicit administrator-entered prices per million tokens; no implicit free tier.
 CREATE TABLE IF NOT EXISTS acx_model_prices (
  model_id TEXT PRIMARY KEY,
