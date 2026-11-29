@@ -151,4 +151,28 @@ class TaskDatabaseTest {
             assertEquals("DONE",jdbc.queryForObject("SELECT state FROM acx_task_steps WHERE task_id=? AND step_no=1",String.class,id));
         }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}
     }
+    @Test void retryRequiresBudgetForEveryRemainingNode(){
+        var model=mock(ModelGateway.class);
+        when(model.modelName("fixture")).thenReturn("test-model");
+        when(model.generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(768))).thenReturn(answer("1|-|分析\n2|1|综合"));
+        when(model.generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(1024))).thenReturn(answer(""),answer("analysis"),answer("done"));
+        var service=new TaskService(jdbc,tx,model);
+        UUID id=(UUID)((java.util.Map<?,?>)service.create(new TaskService.Create("retry budget test","Analyze","fixture",null)).get("task")).get("id");
+        try{
+            service.approve(id);
+            service.execute(service.claim());
+            jdbc.update("UPDATE acx_tasks SET max_calls=3 WHERE id=?",id);
+            var failure=assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.retry(id));
+            assertEquals(409,failure.getStatusCode().value());
+            assertEquals("FAILED",jdbc.queryForObject("SELECT state FROM acx_tasks WHERE id=?",String.class,id));
+            assertEquals("FAILED",jdbc.queryForObject("SELECT state FROM acx_task_steps WHERE task_id=? AND step_no=1",String.class,id));
+            assertEquals(2,jdbc.queryForObject("SELECT calls FROM acx_tasks WHERE id=?",Integer.class,id));
+            jdbc.update("UPDATE acx_tasks SET max_calls=4 WHERE id=?",id);
+            service.retry(id);
+            service.execute(service.claim());
+            service.execute(service.claim());
+            assertEquals("COMPLETED",jdbc.queryForObject("SELECT state FROM acx_tasks WHERE id=?",String.class,id));
+            assertEquals(4,jdbc.queryForObject("SELECT calls FROM acx_tasks WHERE id=?",Integer.class,id));
+        }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}
+    }
 }
