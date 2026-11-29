@@ -1,25 +1,34 @@
 <script setup lang="ts">
-import {ref,watch,onUnmounted,computed} from 'vue'
+import {ref,watch,onMounted,onUnmounted,computed} from 'vue'
+import {canPollResidency} from '../residency-refresh.mjs'
 import type {OllamaResidency,ReleaseResult} from '../ollama-residency'
 import {validResidency,residencyTotal} from '../residency-metrics.mjs'
 const props=defineProps<{busy:boolean,load:()=>Promise<OllamaResidency>,release:(name:string)=>Promise<ReleaseResult>}>()
 const snapshot=ref<OllamaResidency|null>(null),working=ref(false),issue=ref('')
 const selectedRelease=ref(''),releaseNote=ref(''),releasing=ref(false)
-let generation=0,attempted=false
-onUnmounted(()=>generation++)
+const autoRefresh=ref(false)
+let generation=0,attempted=false,timer:number|undefined
+function stopTimer(){if(timer!==undefined){window.clearInterval(timer);timer=undefined}}
+function poll(){
+ if(canPollResidency({enabled:autoRefresh.value,visible:document.visibilityState==='visible',busy:props.busy,working:working.value,confirming:!!selectedRelease.value}))void refresh(true)
+}
+onMounted(()=>{document.addEventListener('visibilitychange',poll)})
+watch(autoRefresh,enabled=>{stopTimer();if(enabled){timer=window.setInterval(poll,15000);poll()}})
+onUnmounted(()=>{generation++;stopTimer();document.removeEventListener('visibilitychange',poll)})
 const total=computed(()=>residencyTotal(snapshot.value,'bytes'))
 const vram=computed(()=>residencyTotal(snapshot.value,'vramBytes'))
 const status=computed(()=>releasing.value?'释放请求中':working.value?'读取中':issue.value?'读取失败':!snapshot.value?'尚未读取':snapshot.value.available?'运行时可用':'运行时不可用')
 function size(n:number|null){if(n===null||!Number.isSafeInteger(n))return '—';return n>=1024**3?(n/1024**3).toFixed(2)+' GiB':n>=1024**2?(n/1024**2).toFixed(1)+' MiB':n.toLocaleString()+' B'}
-async function refresh(){
- if(props.busy||working.value)return
- attempted=true;const id=++generation;working.value=true;issue.value='';releaseNote.value='';selectedRelease.value=''
+async function refresh(automatic=false){
+ if(props.busy||working.value||automatic&&selectedRelease.value)return
+ attempted=true;const id=++generation;working.value=true
+ if(!automatic){releaseNote.value='';selectedRelease.value=''}
  try{
   const data=await props.load()
   if(!validResidency(data))throw Error('驻留状态响应异常')
   if(id===generation){
    if(!data.available&&snapshot.value?.available){issue.value=data.message||'本地运行时不可用';return}
-   snapshot.value=data
+   snapshot.value=data;issue.value=''
   }
  }catch(e){if(id===generation)issue.value=e instanceof Error?e.message:'读取失败'}
  finally{if(id===generation)working.value=false}
@@ -48,7 +57,7 @@ watch(()=>props.busy,b=>{if(!b&&!attempted)void refresh()},{immediate:true})
 </script>
 <template>
 <section class="panel residency-panel" aria-label="本地模型驻留监控" :aria-busy="working">
- <div class="section-head"><div><h2>本地模型驻留监控</h2><p>Ollama 实际加载状态 · 只读监控与手动释放</p></div><div class="residency-actions"><span class="residency-status" :class="{unavailable:issue||snapshot&&!snapshot.available}" role="status">{{status}}</span><button type="button" class="secondary" :disabled="busy||working" @click="refresh">{{releasing?'释放中…':working?'读取中…':'刷新驻留状态'}}</button></div></div>
+ <div class="section-head"><div><h2>本地模型驻留监控</h2><p>Ollama 实际加载状态 · 只读监控与手动释放</p></div><div class="residency-actions"><span class="residency-status" :class="{unavailable:issue||snapshot&&!snapshot.available}" role="status">{{status}}</span><label class="residency-auto"><input v-model="autoRefresh" type="checkbox">每 15 秒刷新</label><button type="button" class="secondary" :disabled="busy||working" @click="refresh(false)">{{releasing?'释放中…':working?'读取中…':'刷新驻留状态'}}</button></div></div>
  <p v-if="issue" class="info" role="status">{{issue}}<span v-if="snapshot?.available"> · 下方为上次成功快照，不代表当前资源状态。</span></p>
  <p v-else-if="snapshot&&!snapshot.available" class="info" role="status">{{snapshot.message||'本地运行时不可用'}}</p>
  <p v-if="releaseNote" class="info" role="status">{{releaseNote}}</p>
@@ -62,6 +71,7 @@ watch(()=>props.busy,b=>{if(!b&&!attempted)void refresh()},{immediate:true})
   <div><strong>释放 {{selectedRelease}} 的驻留资源？</strong><p>不会删除模型文件或注册配置。ACX 网关本地推理期间拒绝释放；维护期间暂不接收新的本地推理。外部直连或其他服务的任务不受此保护，下次调用可能重新加载模型。</p></div>
   <div class="residency-actions"><button type="button" class="secondary" :disabled="busy||working" @click="selectedRelease=''">取消</button><button type="button" class="primary" :disabled="busy||working||!!issue" @click="confirmRelease">确认释放</button></div>
  </div>
+ <p v-if="autoRefresh" class="residency-note">自动刷新仅在页面可见且没有执行操作或待确认释放时运行，不触发模型调用。</p>
  <p v-if="snapshot" class="residency-note">快照时间：{{new Date(snapshot.asOf).toLocaleString('zh-CN',{hour12:false})}}</p>
  <p class="residency-note">容量由 Ollama 报告，不是宿主机总内存或显卡总容量，也不代表实际功耗、利用率或费用。缺失指标显示未知；外部云端与非内置 Ollama 模型不在此范围。</p>
 </section>
@@ -69,7 +79,7 @@ watch(()=>props.busy,b=>{if(!b&&!attempted)void refresh()},{immediate:true})
 <style scoped>
 .residency-panel .section-head{flex-wrap:wrap;gap:12px}
 .residency-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.residency-status{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid var(--border);border-radius:6px;font-size:12px;color:var(--muted);background:#f7f9fc}
+.residency-auto{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);white-space:nowrap}.residency-auto input{width:15px;height:15px;accent-color:#426fbb;flex:none}.residency-status{display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid var(--border);border-radius:6px;font-size:12px;color:var(--muted);background:#f7f9fc}
 .residency-status:before{content:'';width:6px;height:6px;border-radius:50%;background:currentColor}
 .residency-status.unavailable{color:#925c19;background:#fff8ed;border-color:#ecd9bd}
 .residency-kpis.stale{opacity:.78}
