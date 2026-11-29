@@ -1,0 +1,172 @@
+package cn.acx.model;
+
+import jakarta.annotation.PreDestroy;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicReference;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** Server-side lifecycle manager for the private, bundled Ollama runtime. */
+@Service
+public class OllamaService {
+    public record InstalledModel(String name,long size,String modifiedAt,String family,String parameterSize,String quantizationLevel) {}
+    public record RuntimeStatus(boolean available,String version,List<InstalledModel> models,String message) {}
+    public record PullView(String id,String model,String state,String stage,long completed,long total,String error,String updatedAt) {}
+    private static final Pattern MODEL_NAME=Pattern.compile("[A-Za-z0-9][A-Za-z0-9._:/-]{0,119}");
+    private final URI base;
+    private final HttpClient client;
+    private final JsonMapper json=JsonMapper.builder().build();
+    private final ExecutorService pullExecutor=Executors.newSingleThreadExecutor(r->{var t=new Thread(r,"acx-ollama-pull");t.setDaemon(true);return t;});
+    private final ConcurrentMap<String,PullJob> jobs=new ConcurrentHashMap<>();
+    private final AtomicReference<String> activePull=new AtomicReference<>();
+
+    public OllamaService(@Value("$"+"{ACX_OLLAMA_URL:http://ollama:11434}") String baseUrl) {
+        String value=Objects.requireNonNullElse(baseUrl,"").strip().replaceAll("/+$","");
+        URI uri=URI.create(value);
+        if(!"http".equals(uri.getScheme())||uri.getHost()==null||uri.getUserInfo()!=null||uri.getQuery()!=null||uri.getFragment()!=null)
+            throw new IllegalArgumentException("ACX_OLLAMA_URL must be a private HTTP service URL");
+        this.base=uri;
+        this.client=HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).followRedirects(HttpClient.Redirect.NEVER).build();
+    }
+
+    public RuntimeStatus status() {
+        try {
+            JsonNode tags=get("/api/tags",Duration.ofSeconds(5));
+            String version=null;
+            try { version=get("/api/version",Duration.ofSeconds(3)).path("version").asText(null); } catch(Exception ignored) {}
+            var models=new ArrayList<InstalledModel>();
+            JsonNode list=tags.path("models");
+            if(list.isArray())for(JsonNode item:list){
+                JsonNode details=item.path("details");
+                String name=item.path("name").asText("");
+                if(!name.isBlank())models.add(new InstalledModel(name,Math.max(0,item.path("size").asLong(0)),
+                    item.path("modified_at").asText(null),details.path("family").asText(null),
+                    details.path("parameter_size").asText(null),details.path("quantization_level").asText(null)));
+            }
+            models.sort(Comparator.comparing(InstalledModel::name));
+            return new RuntimeStatus(true,version,List.copyOf(models),null);
+        } catch(Exception e) {
+            return new RuntimeStatus(false,null,List.of(),"内置 Ollama 服务暂不可用。请检查容器状态与本机资源。");
+        }
+    }
+
+    public PullView startPull(String model) {
+        String name=validateModelName(model);
+        String id=UUID.randomUUID().toString();
+        if(!activePull.compareAndSet(null,id))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"已有一个本地模型下载任务正在运行，请等待完成后再下载。");
+        PullJob job=new PullJob(id,name);
+        jobs.put(id,job);
+        pruneJobs();
+        try { pullExecutor.execute(()->runPull(job)); }
+        catch(RejectedExecutionException e){activePull.compareAndSet(id,null);jobs.remove(id);throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"本地模型下载队列暂不可用");}
+        return job.view();
+    }
+
+    public PullView pullStatus(String id) {
+        PullJob job=jobs.get(id);
+        if(job==null)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"下载任务不存在或已过期");
+        return job.view();
+    }
+
+    public void deleteModel(String model) {
+        String name=validateModelName(model);
+        String active=activePull.get();
+        if(active!=null&&jobs.containsKey(active)&&jobs.get(active).model.equals(name))
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"模型仍在下载，不能删除。");
+        try {
+            HttpRequest request=HttpRequest.newBuilder(base.resolve("/api/delete"))
+                .timeout(Duration.ofSeconds(60)).header("Content-Type","application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"model\":\""+name+"\"}")).build();
+            HttpResponse<String> response=client.send(request,HttpResponse.BodyHandlers.ofString());
+            if(response.statusCode()==404)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"本地模型不存在");
+            if(response.statusCode()<200||response.statusCode()>=300)
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"Ollama 删除模型失败（HTTP "+response.statusCode()+"）");
+        } catch(ResponseStatusException e){throw e;}
+        catch(InterruptedException e){Thread.currentThread().interrupt();throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"删除请求已中断");}
+        catch(Exception e){throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"无法连接内置 Ollama 服务");}
+    }
+
+    static String validateModelName(String model) {
+        if(model==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"模型名称不能为空");
+        String name=model.strip();
+        if(!MODEL_NAME.matcher(name).matches()||name.contains("..")||name.contains("//")||name.startsWith("/")||name.endsWith("/")||name.endsWith(":"))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"模型名称格式无效，请使用 Ollama 模型标签，例如 qwen3:4b");
+        return name;
+    }
+
+    private JsonNode get(String path,Duration timeout) throws Exception {
+        HttpRequest request=HttpRequest.newBuilder(base.resolve(path)).timeout(timeout).GET().build();
+        HttpResponse<String> response=client.send(request,HttpResponse.BodyHandlers.ofString());
+        if(response.statusCode()<200||response.statusCode()>=300)throw new IllegalStateException("Ollama HTTP "+response.statusCode());
+        return json.readTree(response.body());
+    }
+
+    private void runPull(PullJob job) {
+        try {
+            String body="{\"model\":\""+job.model+"\",\"stream\":true}";
+            HttpRequest request=HttpRequest.newBuilder(base.resolve("/api/pull"))
+                .header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build();
+            HttpResponse<Stream<String>> response=client.send(request,HttpResponse.BodyHandlers.ofLines());
+            if(response.statusCode()<200||response.statusCode()>=300)throw new IllegalStateException("Ollama 下载请求失败（HTTP "+response.statusCode()+"）");
+            try(Stream<String> lines=response.body()){
+                Iterator<String> iterator=lines.iterator();
+                while(iterator.hasNext()){
+                    String line=iterator.next();
+                    if(line==null||line.isBlank())continue;
+                    JsonNode item=json.readTree(line);
+                    String error=item.path("error").asText(null);
+                    if(error!=null&&!error.isBlank())throw new IllegalStateException(error);
+                    job.stage=item.path("status").asText("处理中");
+                    job.completed=Math.max(0,item.path("completed").asLong(0));
+                    job.total=Math.max(0,item.path("total").asLong(0));
+                    job.updatedAt=Instant.now().toString();
+                    if("success".equalsIgnoreCase(job.stage)){job.state="SUCCEEDED";job.completed=job.total>0?job.total:job.completed;}
+                    else job.state="PULLING";
+                }
+            }
+            if(!"SUCCEEDED".equals(job.state))throw new IllegalStateException("下载连接提前结束，未收到 Ollama success 状态。");
+        } catch(InterruptedException e) {
+            Thread.currentThread().interrupt();job.fail("下载线程被中断。");
+        } catch(Exception e) {
+            String message=e.getMessage();
+            job.fail(message==null||message.isBlank()?"本地模型下载失败，请查看 Ollama 容器日志。":message.substring(0,Math.min(500,message.length())));
+        } finally {
+            job.updatedAt=Instant.now().toString();
+            activePull.compareAndSet(job.id,null);
+        }
+    }
+
+    private void pruneJobs() {
+        if(jobs.size()<=30)return;
+        jobs.values().stream().filter(j->"SUCCEEDED".equals(j.state)||"FAILED".equals(j.state))
+            .sorted(Comparator.comparing(j->j.updatedAt)).limit(Math.max(0,jobs.size()-20))
+            .forEach(j->jobs.remove(j.id,j));
+    }
+
+    @PreDestroy void close(){pullExecutor.shutdownNow();}
+
+    private static final class PullJob {
+        final String id,model;
+        volatile String state="QUEUED",stage="等待下载";
+        volatile long completed,total;
+        volatile String error;
+        volatile String updatedAt=Instant.now().toString();
+        PullJob(String id,String model){this.id=id;this.model=model;}
+        void fail(String message){state="FAILED";error=message;stage="下载失败";updatedAt=Instant.now().toString();}
+        PullView view(){return new PullView(id,model,state,stage,completed,total,error,updatedAt);}
+    }
+}
