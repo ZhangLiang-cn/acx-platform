@@ -4,7 +4,7 @@ services:
     environment:
       POSTGRES_USER: acx
       POSTGRES_DB: acx
-      POSTGRES_PASSWORD: \${POSTGRES_PASSWORD:?Run install.ps1 to generate secure database credentials}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Run install.ps1 to generate secure database credentials}
     volumes:
       - acx-db:/var/lib/postgresql/data
     healthcheck:
@@ -32,9 +32,9 @@ services:
       ACX_DB_USER: acx
       ACX_OLLAMA_URL: http://ollama:11434
       ACX_LOCAL_URL: http://ollama:11434/v1
-      ACX_ALLOWED_PROVIDER_URLS: \${ACX_ALLOWED_PROVIDER_URLS:-https://api.openai.com/v1,https://api.deepseek.com/v1,https://dashscope.aliyuncs.com/compatible-mode/v1,https://open.bigmodel.cn/api/paas/v4,https://api.moonshot.cn/v1,https://api.siliconflow.cn/v1,http://ollama:11434/v1}
+      ACX_ALLOWED_PROVIDER_URLS: ${ACX_ALLOWED_PROVIDER_URLS:-https://api.openai.com/v1,https://api.deepseek.com/v1,https://dashscope.aliyuncs.com/compatible-mode/v1,https://open.bigmodel.cn/api/paas/v4,https://api.moonshot.cn/v1,https://api.siliconflow.cn/v1,http://ollama:11434/v1}
     ports:
-      - "\${ACX_BIND_ADDRESS:-127.0.0.1}:18790:18790"
+      - "${ACX_BIND_ADDRESS:-127.0.0.1}:18790:18790"
     depends_on:
       postgres:
         condition: service_healthy
