@@ -34,6 +34,10 @@ INSERT INTO acx_skills(id,name,description,instructions,enabled) SELECT v.* FROM
  ('research-review','研究分析','研究 分析 报告 资料 证据','明确研究问题，区分证据、推断与未知信息。不得编造来源，缺乏证据时说明限制。',true),
  ('document-writing','文档写作','文档 公文 报告 总结 写作','保留用户提供的事实、格式和约束。组织结构，检查前后内容一致性，不编造数字。',true)) AS v(id,name,description,instructions,enabled) WHERE EXISTS (SELECT 1 FROM first_seed)
 ON CONFLICT(id) DO NOTHING;
+-- Preserve exact outcomes for new experiments; legacy rows remain distinguishable.
+ALTER TABLE acx_eval_results ADD COLUMN IF NOT EXISTS outcome TEXT;
+ALTER TABLE acx_eval_results DROP CONSTRAINT IF EXISTS acx_eval_results_outcome_check;
+ALTER TABLE acx_eval_results ADD CONSTRAINT acx_eval_results_outcome_check CHECK (outcome IN ('PASSED','ANSWER_MISMATCH','INVALID_ENCODING','EMPTY_OUTPUT','INCOMPLETE_OUTPUT','PROVIDER_ERROR','REQUEST_REJECTED'));
 ALTER TABLE acx_eval_results DROP CONSTRAINT IF EXISTS acx_eval_results_calls_check;
 ALTER TABLE acx_eval_results ADD CONSTRAINT acx_eval_results_calls_check CHECK (calls BETWEEN 0 AND 2);
 ALTER TABLE acx_eval_results DROP CONSTRAINT IF EXISTS acx_eval_results_mode_check;
