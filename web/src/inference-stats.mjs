@@ -2,15 +2,19 @@
 export function hasVisibleOutput(value){
  return typeof value==='string'&&/[^\p{White_Space}\p{Cf}\p{Cc}]/u.test(value)
 }
+// Mutually exclusive paths: reuse takes precedence over execution strategy.
+export function inferenceExecutionKind(r){
+ return r.cacheHit===true?'CACHE':r.coalesced===true?'COALESCED':r.outputBudgetStrategy==='DETERMINISTIC'?'LOCAL':'FRESH';
+}
 // Aggregate only known measurements; zero is valid, missing is not zero.
 export function summarizeInference(rows){
  const responses=rows.map(r=>r.response);
- const deterministic=responses.filter(r=>r.outputBudgetStrategy==='DETERMINISTIC').length;
- const cacheHits=responses.filter(r=>r.cacheHit===true).length;
- const coalesced=responses.filter(r=>r.coalesced===true&&r.cacheHit!==true).length;
+ const deterministic=responses.filter(r=>inferenceExecutionKind(r)==='LOCAL').length;
+ const cacheHits=responses.filter(r=>inferenceExecutionKind(r)==='CACHE').length;
+ const coalesced=responses.filter(r=>inferenceExecutionKind(r)==='COALESCED').length;
  const tokens=responses.map(r=>r.tokens).filter(v=>Number.isSafeInteger(v)&&v>=0);
  const sum=tokens.reduce((a,b)=>a+b,0);
- const reused=r=>r.cacheHit===true||r.coalesced===true;
+ const reused=r=>['CACHE','COALESCED'].includes(inferenceExecutionKind(r));
  const freshResponses=responses.filter(r=>!reused(r));
  const reusedResponses=responses.filter(reused);
  const validTokens=r=>Number.isSafeInteger(r.tokens)&&r.tokens>=0;
