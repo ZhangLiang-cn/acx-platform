@@ -998,3 +998,14 @@ pre,code{overflow-wrap:anywhere}
 .tool-history-table tbody tr:hover{background:#f8fafd}
 .tool-history-table td:nth-child(n+3){white-space:nowrap}
 .tool-history-table .state-chip{white-space:nowrap}
+
+.mcp-panel .section-head{flex-wrap:wrap;gap:12px}
+.mcp-meta{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:16px 0}
+.mcp-meta>span{padding:12px 14px;border:1px solid #dce5ef;border-radius:10px;background:#f7f9fc;color:#344a63;font-size:13px;overflow-wrap:anywhere}
+.mcp-discovery{margin-top:18px}
+.mcp-discovery h3{font-size:14px;font-weight:650;margin-bottom:12px}
+.mcp-discovery details{border:1px solid #dce5ef;border-radius:10px;margin:8px 0;overflow:hidden}
+.mcp-discovery summary{cursor:pointer;padding:13px 16px;font-weight:600;color:#304760;background:#f7f9fc;overflow-wrap:anywhere}
+.mcp-discovery details p{padding:0 16px;white-space:pre-wrap;overflow-wrap:anywhere}
+.mcp-discovery pre{margin:12px 16px;padding:14px;background:#edf2f8;color:#293c53;border-radius:8px;max-height:320px;overflow:auto;font-size:12px;line-height:1.6}
+@media(max-width:620px){.mcp-meta{grid-template-columns:1fr}.mcp-panel .actions{flex-wrap:wrap}}
