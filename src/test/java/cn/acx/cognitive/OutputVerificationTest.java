@@ -31,4 +31,14 @@ class OutputVerificationTest {
             assertTrue(report.findings().stream().anyMatch(f->f.code().equals("INVALID_AUDIT")));
         }
     }
+    @Test void sharedVisibilityGate(){
+        for(String value:new String[]{null,""," \t\n","\u200B\u200D\uFEFF","\u00A0\u0001"}){
+            org.junit.jupiter.api.Assertions.assertFalse(OutputVerification.hasVisibleOutput(value));
+            org.junit.jupiter.api.Assertions.assertFalse(CognitiveService.visibleOutput(value));
+            org.junit.jupiter.api.Assertions.assertFalse(CognitiveService.validOutput(value,"stop",java.util.List.of()));
+        }
+        org.junit.jupiter.api.Assertions.assertTrue(CognitiveService.validOutput("正常中文回答","stop",java.util.List.of()));
+        org.junit.jupiter.api.Assertions.assertFalse(CognitiveService.validOutput("回答","length",java.util.List.of()));
+        org.junit.jupiter.api.Assertions.assertFalse(CognitiveService.validOutput("回答 [S99]","stop",java.util.List.of()));
+    }
 }
