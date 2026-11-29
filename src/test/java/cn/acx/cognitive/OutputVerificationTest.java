@@ -18,6 +18,12 @@ class OutputVerificationTest {
         assertEquals("FAILED",OutputVerification.inspect(" ","stop",0,0,0).status());
         assertEquals("FAILED",OutputVerification.inspect("Answer [S9]","stop",0,1,0).status());
     }
+    @Test void invisibleOnlyOutputsFailButVisibleMultilingualTextPasses(){
+        for(String output:new String[]{"\u200B\uFEFF","\u00A0\u202F","\u0000\t\n","\u2060\u200D"})
+            assertEquals("FAILED",OutputVerification.inspect(output,"stop",0,0,0).status());
+        for(String output:new String[]{"中文","Hello \u200D world","👩‍💻","مرحبا"})
+            assertEquals("PASSED",OutputVerification.inspect(output,"stop",0,0,0).status());
+    }
     @Test void inconsistentMetadataFails(){
         for(int[] c:new int[][]{{-1,0,1},{0,-1,1},{0,0,-1},{2,0,1}}){
             var report=OutputVerification.inspect("Answer","stop",c[0],c[1],c[2]);
