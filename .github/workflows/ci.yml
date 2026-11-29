@@ -113,6 +113,7 @@ jobs:
           set -euo pipefail
           printf '%s\n' \
             'ACX_ADMIN_KEY=ci-only-admin-key-012345678901234567890123456789' \
+            'ACX_MONITOR_KEY=ci-only-monitor-key-012345678901234567890123456789' \
             'POSTGRES_PASSWORD=ci-only-database-password' \
             'ACX_CREDENTIAL_KEY=MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY=' \
             'ACX_BIND_ADDRESS=127.0.0.1' > .env

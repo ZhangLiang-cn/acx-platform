@@ -1,17 +1,14 @@
 package cn.acx.security;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import jakarta.servlet.*;
 import jakarta.servlet.http.*;
 import java.io.IOException;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 @Component
 public class ApiKeyFilter extends OncePerRequestFilter {
     private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(ApiKeyFilter.class);
-    private final byte[] key;
+    private final ApiAccessPolicy access;
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private org.springframework.jdbc.core.JdbcTemplate traceJdbc;
 
@@ -38,10 +35,7 @@ public class ApiKeyFilter extends OncePerRequestFilter {
             log.warn("Request trace finish unavailable: {}", e.getClass().getSimpleName());
         }
     }
-    public ApiKeyFilter(@Value("${ACX_ADMIN_KEY:}") String key) {
-        if (key.length() < 32) throw new IllegalArgumentException("ACX_ADMIN_KEY must contain at least 32 characters");
-        this.key = key.getBytes(StandardCharsets.UTF_8);
-    }
+    public ApiKeyFilter(ApiAccessPolicy access) { this.access=access; }
     @Override protected boolean shouldNotFilter(HttpServletRequest r) {
         String path = r.getServletPath();
         return !(path.startsWith("/api/") || path.startsWith("/v1/"));
@@ -55,11 +49,15 @@ public class ApiKeyFilter extends OncePerRequestFilter {
         String supplied = r.getHeader("X-ACX-Key");
         String bearer = r.getHeader("Authorization");
         if (supplied == null && bearer != null && bearer.startsWith("Bearer ")) supplied = bearer.substring(7);
-        if (supplied == null || !MessageDigest.isEqual(key, supplied.getBytes(StandardCharsets.UTF_8))) {
+        var role=access.authenticate(supplied);
+        if (role==ApiAccessPolicy.Role.NONE) {
             s.setStatus(401);
             s.setContentType("application/json;charset=UTF-8");
             s.getWriter().write("{\"error\":{\"code\":\"UNAUTHORIZED\",\"message\":\"无效的 ACX 管理密钥\"}}");
             return;
+        }
+        if(role==ApiAccessPolicy.Role.MONITOR&&!access.permitsMonitor(r.getMethod(),r.getServletPath(),r.getRequestURI(),r.getContextPath())){
+            rejectClaim(s,403,"FORBIDDEN","只读监控密钥无权访问该操作");return;
         }
         try (var context = org.slf4j.MDC.putCloseable("acxRequestId", requestId);
              var clientContext = org.slf4j.MDC.putCloseable("acxClientRequestId", clientId)) {

@@ -20,7 +20,7 @@ try {
     & docker compose exec -T postgres pg_restore --list $remote | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "Archive validation failed." }
     $remoteHash = & docker compose exec -T postgres sha256sum $remote
-    if ($LASTEXITCODE -ne 0 -or "$remoteHash" -notmatch '^([a-f0-9]{64})\s') { throw "Cannot compute source archive checksum." }
+    if ($LASTEXITCODE -ne 0 -or -not ("$remoteHash" -match '^([a-f0-9]{64})\s')) { throw "Cannot compute source archive checksum." }
     $expected = $Matches[1]
     & docker compose cp ("postgres:" + $remote) $local
     if ($LASTEXITCODE -ne 0 -or -not (Test-Path -LiteralPath $local -PathType Leaf)) { throw "Backup copy failed." }

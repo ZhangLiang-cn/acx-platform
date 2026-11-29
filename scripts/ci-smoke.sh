@@ -35,6 +35,17 @@ for i in $(seq 1 60); do
 done
 [[ "$ready" == true ]]
 jq -e 'type == "array" and length == 0' /tmp/acx-ci-models.json
+monitor=$(sed -n 's/^ACX_MONITOR_KEY=//p' .env)
+[[ -n "$monitor" && "$monitor" != "$admin" ]]
+mon=(-H "X-ACX-Key: $monitor")
+curl -fsS --max-time 10 "$base/api/v1/security/access-overview" "${auth[@]}" | jq -e '.monitoringConfigured==true and (.monitoringPaths|length==9)'
+curl -fsS --max-time 10 "$base/api/v1/tasks/queue-summary" "${mon[@]}" | jq -e '.total==0'
+curl -fsS --max-time 10 "$base/api/v1/model-runtime" "${mon[@]}" | jq -e '.concurrencyLimit>0'
+for path in /api/v1/models /api/v1/tasks /api/v1/context /api/v1/tasks/dispatch-policy /api/v1/security/access-overview /api/v1/request-traces /v1/models; do
+  [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base$path" "${mon[@]}")" == 403 ]]
+done
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/chat" "${mon[@]}" -H 'Content-Type: application/json' -d '{}')" == 403 ]]
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/tasks/queue-summary" "${mon[@]}" -X POST)" == 403 ]]
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/tools/history/summary")" == 401 ]]
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/tools/history/summary?hours=0" "${auth[@]}")" == 400 ]]
 curl -fsS --max-time 10 "$base/api/v1/tools/history/summary" "${auth[@]}" | jq -e '.hours==24 and (.buckets|length==2) and ([.buckets[].total]|add==0)'
