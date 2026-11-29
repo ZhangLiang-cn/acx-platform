@@ -40,3 +40,12 @@ test('duplicate request and unavailable claim preserve execution safety guidance
   assert.match(responseError(409,{error:{code:'DUPLICATE_REQUEST',message:'duplicate'}}),/不要直接重新提交/);
   assert.match(responseError(503,{error:{code:'CLAIM_UNAVAILABLE',message:'unavailable'}}),/未发起模型推理/);
 });
+
+test('unmapped 5xx with upstream detail still warns against blind retries',()=>{
+  for(const status of [501,505,507,529]){
+    const message=responseError(status,{error:{message:'  Upstream failure  '}});
+    assert.ok(message.includes('HTTP '+status));
+    assert.match(message,/核实操作结果/);
+    assert.ok(message.endsWith('Upstream failure'));
+  }
+});
