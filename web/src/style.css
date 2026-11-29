@@ -1016,3 +1016,11 @@ pre,code{overflow-wrap:anywhere}
 .mcp-search input{width:100%;min-height:38px;padding:8px 12px;border:1px solid #dce5ef;border-radius:8px;background:var(--surface,#fff);color:inherit}
 .mcp-search input:focus-visible{outline:2px solid #6289c5;outline-offset:2px}
 @media(max-width:620px){.mcp-directory-head{align-items:stretch;flex-direction:column;gap:10px}.mcp-search{width:100%;min-width:0}}
+
+.mcp-authorization{padding:14px 16px;border:1px solid #dce5ef;border-radius:10px;margin:12px 0;background:#f8fafc}
+.mcp-allowlist{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.mcp-allowlist span,.mcp-permission{font-size:12px;font-weight:500;padding:4px 8px;border-radius:6px;overflow-wrap:anywhere}
+.mcp-allowlist span,.mcp-permitted{background:#e8f1ec;color:#286044}
+.mcp-denied{background:#edf1f5;color:#58697b}
+.mcp-discovery summary>span:first-child{margin-right:12px}
+.mcp-permission{display:inline-block;vertical-align:middle}
