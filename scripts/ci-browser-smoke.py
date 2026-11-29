@@ -56,6 +56,9 @@ def main():
             download = pending_download.value
             assert download.suggested_filename == "acx-result-00000000-0000-0000-0000-000000000042.txt"
             assert download.path().read_bytes() == b"CI artifact content"
+            expect(page.get_by_role("button", name="下载文件 CI artifact fixture", exact=True)).to_be_visible()
+            page.get_by_role("button", name="刷新交付文件", exact=True).click()
+            expect(page.get_by_role("button", name="下载文件 CI artifact fixture", exact=True)).to_be_enabled()
             page.get_by_role("textbox", name="搜索交付文件").fill("CI artifact")
             page.get_by_role("button", name="查找文件", exact=True).click()
             library_download = page.get_by_role("button", name="下载文件 CI artifact fixture", exact=True)
