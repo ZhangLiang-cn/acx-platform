@@ -1093,3 +1093,8 @@ pre,code{overflow-wrap:anywhere}
 .local-route-hint strong{font-size:13px;font-weight:650}
 .local-route-hint span{font-size:12px;overflow-wrap:anywhere}
 @media(max-width:600px){.local-route-hint{flex-direction:column;gap:4px;padding:10px 12px}}
+
+.local-budget-summary{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;padding:12px 14px;margin:12px 0;border:1px solid #d5e0da;border-radius:9px;background:#f6f9f7;color:#315a49}
+.local-budget-summary strong{font-size:14px;font-weight:650;font-variant-numeric:tabular-nums}
+.local-budget-summary span{font-size:12px;line-height:1.6}
+@media(max-width:600px){.local-budget-summary{align-items:flex-start;flex-direction:column}}
