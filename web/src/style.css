@@ -1024,3 +1024,12 @@ pre,code{overflow-wrap:anywhere}
 .mcp-denied{background:#edf1f5;color:#58697b}
 .mcp-discovery summary>span:first-child{margin-right:12px}
 .mcp-permission{display:inline-block;vertical-align:middle}
+
+.mcp-execution{margin-top:20px;padding:20px;border:1px solid #dce5ef;border-radius:12px;background:var(--surface,#fff)}
+.mcp-execution h3{font-size:16px;font-weight:650;margin:0 0 8px;overflow-wrap:anywhere}
+.mcp-execution label{display:flex;flex-direction:column;gap:8px;margin:14px 0;color:#526781;font-size:13px}
+.mcp-execution textarea{width:100%;box-sizing:border-box;min-height:140px;padding:12px;border:1px solid #dce5ef;border-radius:8px;resize:vertical;font-family:ui-monospace,monospace;font-size:13px;line-height:1.65}
+.mcp-execution [role=status]{margin-top:16px;padding-top:16px;border-top:1px solid #dce5ef}
+.mcp-execution pre{max-height:360px;overflow:auto;padding:14px;background:#edf2f8;color:#293c53;border-radius:8px;font-size:12px;line-height:1.6}
+.mcp-discovery details>button{margin:0 16px 14px}
+@media(max-width:620px){.mcp-execution{padding:12px}.mcp-execution>button{width:100%}}
