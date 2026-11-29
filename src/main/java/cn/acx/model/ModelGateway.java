@@ -187,7 +187,9 @@ public class ModelGateway {
         }
         try{
         Answer answer=generate(model,List.of(message("user",prompt)),maxTokens);
-        if(!answer.content.isBlank()&&"stop".equals(answer.finishReason)&&answer.content.length()<=CACHE_MAX_TEXT){
+        if(cn.acx.cognitive.OutputVerification.hasVisibleOutput(answer.content)
+            &&!cn.acx.cognitive.OutputVerification.hasInvalidEncoding(answer.content)
+            &&"stop".equals(answer.finishReason)&&answer.content.length()<=CACHE_MAX_TEXT){
             synchronized(directCache){
                 if(generation==cacheGeneration&&models.get(id)==model){
                     directCache.put(key,new CacheEntry(answer.content,System.nanoTime()));
@@ -250,25 +252,29 @@ public class ModelGateway {
                 (System.nanoTime()-start)/1_000_000);
         } catch (RestClientResponseException e) {
             int status=e.getStatusCode().value();
-            long cooldown=cooldownSeconds(status);if(cooldown>0)recordRouteOutcome(m,cooldown);
-            String message=switch(status) {
-                case 400,422 -> "供应商不接受当前请求参数或模型配置";
-                case 401 -> "模型认证失败，请检查 API Key";
-                case 403 -> "模型访问权限不足";
-                case 402 -> "模型余额或支付异常";
-                case 404 -> "模型或接口地址不存在";
-                case 429 -> "供应商限流或配额不足";
-                case 408,504 -> "供应商请求超时";
-                case 500,502,503 -> "供应商服务暂时异常";
-                case 413 -> "供应商拒绝过大的请求，请缩减输入上下文";
-                case 415 -> "供应商不支持当前请求格式，请检查接口兼容性";
-                default -> status>=500&&status<600?"供应商服务暂时异常":"供应商请求失败";
-            };
-            throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,message+" (HTTP "+status+")");
+            throw providerFailure(m,status);
         } catch(RestClientException e) {
             recordRouteOutcome(m,60);
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"供应商连接、超时或响应解析异常");
         } finally { if(completed)succeeded.increment();else failed.increment();slots.release();if(local)localSlots.release(); }
+    }
+
+    private ResponseStatusException providerFailure(Model m,int status){
+        long cooldown=cooldownSeconds(status);if(cooldown>0)recordRouteOutcome(m,cooldown);
+        String message=switch(status) {
+            case 400,422 -> "供应商不接受当前请求参数或模型配置";
+            case 401 -> "模型认证失败，请检查 API Key";
+            case 403 -> "模型访问权限不足";
+            case 402 -> "模型余额或支付异常";
+            case 404 -> "模型或接口地址不存在";
+            case 429 -> "供应商限流或配额不足";
+            case 408,504 -> "供应商请求超时";
+            case 500,502,503 -> "供应商服务暂时异常";
+            case 413 -> "供应商拒绝过大的请求，请缩减输入上下文";
+            case 415 -> "供应商不支持当前请求格式，请检查接口兼容性";
+            default -> status>=500&&status<600?"供应商服务暂时异常":"供应商请求失败";
+        };
+        return new ResponseStatusException(HttpStatus.BAD_GATEWAY,message+" (HTTP "+status+")");
     }
     public record StreamAnswer(String content,Long tokens,Long promptTokens,Long completionTokens,String finishReason,long latencyMs,Long firstTextMs) {}
     public StreamAnswer stream(String id,List<Map<String,String>> messages,int maxTokens,java.util.function.Consumer<String> delta){
@@ -285,7 +291,7 @@ public class ModelGateway {
                 .body(Map.of("model",m.name,"messages",messages,"stream",true,"max_tokens",maxTokens));
             if(!m.secret.isBlank())request.header("Authorization","Bearer "+m.secret);
             StreamAnswer result=request.exchange((req,res)->{
-                if(!res.getStatusCode().is2xxSuccessful())throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"供应商流式请求失败 (HTTP "+res.getStatusCode().value()+")");
+                if(!res.getStatusCode().is2xxSuccessful())throw providerFailure(m,res.getStatusCode().value());
                 var type=res.getHeaders().getContentType();
                 if(type==null||!org.springframework.http.MediaType.TEXT_EVENT_STREAM.isCompatibleWith(type))
                     throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"供应商未返回 SSE 流，请使用非流式模式");
@@ -298,8 +304,9 @@ public class ModelGateway {
             });
             if(result.tokens()!=null){var amount=java.math.BigInteger.valueOf(result.tokens());observedTokens.updateAndGet(v->v.add(amount));knownUsageRequests.increment();}
             else unknownUsageRequests.increment();
-            completed=true;return result;
-        }catch(RestClientException e){throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"供应商流式连接、读取或协议解析异常");}
+            completed=true;recordRouteOutcome(m,0);return result;
+        }catch(RestClientResponseException e){throw providerFailure(m,e.getStatusCode().value());}
+        catch(RestClientException e){recordRouteOutcome(m,60);throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"供应商流式连接、读取或协议解析异常");}
         finally{if(completed)succeeded.increment();else failed.increment();slots.release();if(local)localSlots.release();}
     }
     static Long number(Object o) {

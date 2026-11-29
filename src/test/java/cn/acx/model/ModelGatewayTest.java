@@ -306,4 +306,33 @@ class ModelGatewayTest {
         assertNull(ModelGateway.evaluationFingerprint(null));
         assertNull(ModelGateway.evaluationFingerprint(new Object()));
     }
+
+    @Test void streamingUsesSameProviderFailurePolicyAsDirectInference(){
+        var messages=List.of(ModelGateway.message("user","test"));
+        for(int code:new int[]{400,401,402,403,404,429,503}){
+            status=code;response="{\"error\":\"private provider detail\"}";
+            var direct=assertThrows(ResponseStatusException.class,()->gateway.generate("local",messages,32));
+            var stream=assertThrows(ResponseStatusException.class,()->gateway.stream("local",messages,32,part->{}));
+            assertEquals(direct.getReason(),stream.getReason());
+            assertFalse(stream.getReason().contains("private provider detail"));
+            assertEquals(0,gateway.localRuntime().activeRequests());
+            if(code!=400)assertTrue(gateway.routingCooldownRemainingMs("local")>0);
+        }
+        status=200;contentType="text/event-stream";
+        response="data: {\"choices\":[{\"delta\":{\"content\":\"ok\"},\"finish_reason\":\"stop\"}]}\n\n"
+            +"data: [DONE]\n\n";
+        assertEquals("ok",gateway.stream("local",messages,32,part->{}).content());
+        assertEquals(0,gateway.routingCooldownRemainingMs("local"));
+        assertEquals(0,gateway.runtimeLimits().activeRequests());
+    }
+    @Test void directCacheRejectsInvisibleAndInvalidEncodedOutput(){
+        for(String jsonContent:List.of("\\u200b","bad\\u0000")){
+            response="{\"choices\":[{\"message\":{\"content\":\""+jsonContent+"\"},\"finish_reason\":\"stop\"}]}";
+            assertFalse(gateway.generateDirectCached("local","same",32).cacheHit());
+            assertFalse(gateway.generateDirectCached("local","same",32).cacheHit());
+            assertEquals(0,gateway.cacheStatus().entries());
+        }
+        assertEquals(4,gateway.runtimeCounters().accepted());
+    }
+
 }
