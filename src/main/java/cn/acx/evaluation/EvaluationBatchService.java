@@ -54,7 +54,7 @@ public class EvaluationBatchService {
     public Map<String,Object> detail(UUID id){
         var rows=jdbc.queryForList("SELECT * FROM acx_eval_batches WHERE id=?",id);
         if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"评测批次不存在");
-        return Map.of("batch",rows.getFirst(),"items",jdbc.queryForList("SELECT * FROM acx_eval_batch_items WHERE batch_id=? ORDER BY item_no",id));
+        return Map.of("batch",rows.getFirst(),"items",jdbc.queryForList("SELECT * FROM acx_eval_batch_items WHERE batch_id=? ORDER BY item_no",id),"recoveries",jdbc.queryForList("SELECT recovery_no,pending_count,failed_count,recovered_at FROM acx_eval_batch_recoveries WHERE batch_id=? ORDER BY recovery_no DESC",id));
     }
     public void start(UUID id){
         if(jdbc.update("UPDATE acx_eval_batches SET state='READY',updated_at=now() WHERE id=? AND state IN ('DRAFT','PAUSED') AND EXISTS (SELECT 1 FROM acx_eval_batch_items WHERE batch_id=? AND state='PENDING')",id,id)==0)
@@ -62,13 +62,24 @@ public class EvaluationBatchService {
     }
     /** Resume remaining items only; retain failed items and their uncertain billing history. */
     public void resumeRemaining(UUID id){
-        if(jdbc.update("""
-            UPDATE acx_eval_batches b SET state='READY',updated_at=now(),recovery_count=recovery_count+1,last_recovered_at=now()
-            WHERE id=? AND state='FAILED'
-            AND EXISTS (SELECT 1 FROM acx_eval_batch_items i WHERE i.batch_id=b.id AND i.state='PENDING')
-            AND NOT EXISTS (SELECT 1 FROM acx_eval_batch_items i WHERE i.batch_id=b.id AND i.state='RUNNING')
-            """,id)==0)
-            throw new ResponseStatusException(HttpStatus.CONFLICT,"批次当前不可恢复或没有剩余题目");
+        transactions.executeWithoutResult(status->{
+            if(jdbc.update("""
+                UPDATE acx_eval_batches b SET state='READY',updated_at=now(),recovery_count=recovery_count+1,last_recovered_at=now()
+                WHERE id=? AND state='FAILED'
+                AND EXISTS (SELECT 1 FROM acx_eval_batch_items i WHERE i.batch_id=b.id AND i.state='PENDING')
+                AND EXISTS (SELECT 1 FROM acx_eval_batch_items i WHERE i.batch_id=b.id AND i.state='FAILED')
+                AND NOT EXISTS (SELECT 1 FROM acx_eval_batch_items i WHERE i.batch_id=b.id AND i.state='RUNNING')
+                """,id)==0)
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"批次当前不可恢复或没有剩余题目");
+            jdbc.update("""
+                INSERT INTO acx_eval_batch_recoveries(batch_id,recovery_no,pending_count,failed_count,recovered_at)
+                SELECT b.id,b.recovery_count,
+                  (SELECT count(*) FROM acx_eval_batch_items i WHERE i.batch_id=b.id AND i.state='PENDING')::integer,
+                  (SELECT count(*) FROM acx_eval_batch_items i WHERE i.batch_id=b.id AND i.state='FAILED')::integer,
+                  b.last_recovered_at
+                FROM acx_eval_batches b WHERE b.id=?
+                """,id);
+        });
     }
     public void pause(UUID id){
         if(jdbc.update("UPDATE acx_eval_batches SET state='PAUSED',updated_at=now() WHERE id=? AND state IN ('READY','RUNNING')",id)==0)
