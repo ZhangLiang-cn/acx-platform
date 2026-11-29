@@ -98,10 +98,17 @@ public class EvaluationDatasetService {
                 """,(rs,n)->new EvaluationBatchService.Item(rs.getString(1),rs.getString(2)),id,partition,request.count(),request.offset());
             if(items.size()!=request.count())throw bad("所选范围超过分区题数");
             var ids=new ArrayList<UUID>();
+            Map<String,Object> pinned=null;
             for(int repeat=1;repeat<=request.repeats();repeat++){
                 String suffix=" / "+partition+" / "+(request.offset()+1)+"+"+request.count()+" / R"+repeat;
-                String name=dataset.title().substring(0,Math.min(dataset.title().length(),120-suffix.length()))+suffix;
+                int end=Math.min(dataset.title().length(),120-suffix.length());
+                if(end>0&&Character.isHighSurrogate(dataset.title().charAt(end-1)))end--;
+                String name=dataset.title().substring(0,end)+suffix;
                 UUID batch=batches.create(new EvaluationBatchService.Create(name,request.modelId(),request.maxOutputTokens(),items));
+                var configuration=jdbc.queryForMap("SELECT model_name,config_fingerprint FROM acx_eval_batches WHERE id=?",batch);
+                if(configuration.get("config_fingerprint")==null||pinned!=null&&!pinned.equals(configuration))
+                    throw new ResponseStatusException(HttpStatus.CONFLICT,"模型配置在创建重复批次期间发生变化，未保留任何草稿");
+                pinned=configuration;
                 jdbc.update("UPDATE acx_eval_batches SET dataset_id=?,dataset_fingerprint=?,dataset_split=?,dataset_offset=?,dataset_repeat=? WHERE id=?",id,dataset.fingerprint(),partition,request.offset(),repeat,batch);
                 ids.add(batch);
             }

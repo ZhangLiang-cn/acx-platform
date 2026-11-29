@@ -10,6 +10,8 @@ import type {MemoryReviewRequest,MemoryReviewReport} from "./memory-review"
 import type {ComparisonRequest,ComparisonResult} from "./cognitive-comparison"
 import ModelEvidencePanel from "./components/ModelEvidencePanel.vue"
 import EqualBudgetPanel from "./components/EqualBudgetPanel.vue"
+import EvaluationDatasetPanel from "./components/EvaluationDatasetPanel.vue"
+import type {DatasetItem,DatasetSummary,DatasetBatchRequest,DatasetBatchResult} from "./evaluation-dataset"
 import type {EqualBudgetRequest,EqualBudgetStored,EqualBudgetSummary} from "./equal-budget"
 import type {EvidenceProfile} from "./model-evidence"
 import {preflightMcp} from './mcp-preflight.mjs'
@@ -829,6 +831,10 @@ function useMemoryCandidate(candidate:MemoryCandidate){
  requestAnimationFrame(()=>document.getElementById('context-editor')?.scrollIntoView({block:'start'}))
 }
 function runEqualBudget(request:EqualBudgetRequest){return api<EqualBudgetStored>('/api/v1/evaluations/equal-budget',request)}
+function listEvaluationDatasets(){return api<DatasetSummary[]>('/api/v1/evaluation-datasets')}
+function createEvaluationDataset(input:{title:string,items:DatasetItem[]}){return api<DatasetSummary>('/api/v1/evaluation-datasets',input)}
+function createDatasetBatches(id:string,input:DatasetBatchRequest){return api<DatasetBatchResult>('/api/v1/evaluation-datasets/'+encodeURIComponent(id)+'/batches',input)}
+function deleteEvaluationDataset(id:string){return api('/api/v1/evaluation-datasets/'+encodeURIComponent(id)+'/delete',{})}
 function listEqualBudget(page:number){return api<EqualBudgetSummary[]>('/api/v1/evaluations/equal-budget?page='+page)}
 function readEqualBudget(id:string){return api<EqualBudgetStored>('/api/v1/evaluations/equal-budget/'+encodeURIComponent(id))}
 function deleteEqualBudget(id:string){return api('/api/v1/evaluations/equal-budget/'+encodeURIComponent(id)+'/delete',{})}
@@ -1128,7 +1134,7 @@ function traceOperation(op:string){return ({CHAT:'普通对话',CHAT_STREAM:'流
     </section>
    </template>
    <template v-if="tab==='lab'">
-    <EqualBudgetPanel :models="models" :busy="busy" :run="runEqualBudget" :list="listEqualBudget" :read="readEqualBudget" :remove="deleteEqualBudget"/>
+    <EvaluationDatasetPanel :models="models" :busy="busy" :list="listEvaluationDatasets" :create="createEvaluationDataset" :make-batches="createDatasetBatches" :remove="deleteEvaluationDataset"/><EqualBudgetPanel :models="models" :busy="busy" :run="runEqualBudget" :list="listEqualBudget" :read="readEqualBudget" :remove="deleteEqualBudget"/>
     <section class="panel"><div class="section-head"><div><h2>新建对照实验</h2><p>固定模型与测试题，比较四种运行策略。四种策略共用相同单次输出预算。</p></div><span class="tag">精确答案验证</span></div><div class="evaluation-integrity-note"><strong>实验一致性保护</strong><p>单次实验固定模型配置及输出预算。运行期间如模型配置发生变化，后续调用将被拒绝，异常结果不会计入有效对照统计。配置锁定不等同于供应商版本锁定。</p></div>
     <div class="experiment-steps"><div v-for="(label,id) in modes" :key="id"><span>{{id==='DIRECT'?'01':id==='SKILL'?'02':id==='ACX'?'03':'04'}}</span>{{label}}</div></div>
     <label>基础模型<select v-model="selected"><option disabled value="">请选择模型</option><option v-for="m in models" :key="m.id" :value="m.id">{{m.name}}</option></select></label><label>测试题<textarea rows="4" v-model="question" maxlength="8000" :disabled="busy" placeholder="输入可独立验证的测试问题"></textarea><small class="evaluation-field-count">{{question.length.toLocaleString()}} / 8,000 字符</small></label><label>标准答案<input v-model="expected" maxlength="2000" :disabled="busy" placeholder="输入精确匹配的标准答案"><small class="evaluation-field-count">{{expected.length.toLocaleString()}} / 2,000 字符</small></label><div class="budget-box"><label>单次输出预算<select v-model.number="evaluationBudget"><option :value="32">32 Token</option><option :value="64">64 Token</option><option :value="128">128 Token</option><option :value="256">256 Token</option><option :value="512">512 Token</option></select></label><div><small>最多六次模型调用 · 理论输出上限</small><strong>{{evaluationBudget*6}} Token</strong><small>不含输入 Token；不是实际费用上限</small></div></div>

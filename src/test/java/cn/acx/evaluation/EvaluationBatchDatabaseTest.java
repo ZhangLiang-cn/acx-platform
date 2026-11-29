@@ -160,7 +160,11 @@ class EvaluationBatchDatabaseTest {
     }
 
     @Test void datasetCreatesPinnedRepeatedDraftsAndRejectsCrossSplitDuplicates(){
-        var datasets=new EvaluationDatasetService(jdbc,tx,service());
+        var gateway=mock(ModelGateway.class);
+        var real=new ModelGateway("","","","http://127.0.0.1:11434/v1","fixture","");
+        when(gateway.modelName("fixture")).thenReturn("test-model");
+        when(gateway.configurationIdentity("fixture")).thenReturn(real.configurationIdentity("local"));
+        var datasets=new EvaluationDatasetService(jdbc,tx,new EvaluationBatchService(jdbc,gateway,tx));
         var dev=new EvaluationDatasetService.Item("DEV","1+1","2");
         var holdout=new EvaluationDatasetService.Item("HOLDOUT","2+2","4");
         assertThrows(ResponseStatusException.class,()->datasets.create(new EvaluationDatasetService.Create("duplicate",List.of(dev,new EvaluationDatasetService.Item("HOLDOUT"," 1+1 ","2")))));
