@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {createPollGate,isActivePull} from '../src/ollama-poll.mjs'
+import {createPollGate,isActivePull,validPullView,layerProgress} from '../src/ollama-poll.mjs'
 
 test('single flight rejects overlapping queries and permits the next query',()=>{
  const gate=createPollGate(), first=gate.begin()
@@ -24,4 +24,13 @@ test('invalidating a session prevents stale results and stale cleanup',()=>{
 test('only active jobs can resume polling',()=>{
  for(const state of ['QUEUED','PULLING'])assert.equal(isActivePull(state),true)
  for(const state of ['SUCCEEDED','FAILED',undefined,null])assert.equal(isActivePull(state),false)
+})
+
+
+test('progress is current-layer only, never terminal or unknown',()=>{
+ const job={id:'x',model:'qwen:4b',state:'PULLING',stage:'下载',completed:999,total:1000,error:null,updatedAt:'2026-11-29T00:00:00Z'}
+ assert.equal(layerProgress(job),99)
+ assert.equal(layerProgress({...job,completed:0,total:0}),null)
+ assert.equal(layerProgress({...job,state:'SUCCEEDED'}),null)
+ for(const value of [null,{...job,completed:1001},{...job,total:2**53},{...job,state:'INVALID'},{...job,updatedAt:'bad'}])assert.equal(validPullView(value),false)
 })

@@ -222,52 +222,61 @@ public class OllamaService {
             HttpRequest request=HttpRequest.newBuilder(base.resolve("/api/pull"))
                 .header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build();
             HttpResponse<Stream<String>> response=client.send(request,HttpResponse.BodyHandlers.ofLines());
-            if(response.statusCode()<200||response.statusCode()>=300)throw new IllegalStateException("Ollama 下载请求失败（HTTP "+response.statusCode()+"）");
             try(Stream<String> lines=response.body()){
+                if(response.statusCode()<200||response.statusCode()>=300)throw new IllegalStateException("Ollama 下载请求未成功");
                 Iterator<String> iterator=lines.iterator();
                 while(iterator.hasNext()){
                     String line=iterator.next();
                     if(line==null||line.isBlank())continue;
                     JsonNode item=json.readTree(line);
-                    String error=item.path("error").asText(null);
-                    if(error!=null&&!error.isBlank())throw new IllegalStateException(error);
-                    job.stage=item.path("status").asText("处理中");
-                    job.completed=Math.max(0,item.path("completed").asLong(0));
-                    job.total=Math.max(0,item.path("total").asLong(0));
-                    job.updatedAt=Instant.now().toString();
-                    if("success".equalsIgnoreCase(job.stage)){job.state="SUCCEEDED";job.completed=job.total>0?job.total:job.completed;}
-                    else job.state="PULLING";
+                    if(job.accept(item))break;
                 }
             }
-            if(!"SUCCEEDED".equals(job.state))throw new IllegalStateException("下载连接提前结束，未收到 Ollama success 状态。");
+            if(!"SUCCEEDED".equals(job.view().state()))throw new IllegalStateException("下载连接提前结束，未收到 Ollama success 状态。");
         } catch(InterruptedException e) {
             Thread.currentThread().interrupt();job.fail("下载线程被中断。");
         } catch(Exception e) {
-            String message=e.getMessage();
-            job.fail(message==null||message.isBlank()?"本地模型下载失败，请查看 Ollama 容器日志。":message.substring(0,Math.min(500,message.length())));
+            job.fail("本地模型下载失败或响应异常，请查看 Ollama 容器日志。");
         } finally {
-            job.updatedAt=Instant.now().toString();
             activePull.compareAndSet(job.id,null);
         }
     }
 
     private void pruneJobs() {
         if(jobs.size()<=30)return;
-        jobs.values().stream().filter(j->"SUCCEEDED".equals(j.state)||"FAILED".equals(j.state))
-            .sorted(Comparator.comparing(j->j.updatedAt)).limit(Math.max(0,jobs.size()-20))
+        jobs.values().stream().filter(j->"SUCCEEDED".equals(j.view().state())||"FAILED".equals(j.view().state()))
+            .sorted(Comparator.comparing(j->j.view().updatedAt())).limit(Math.max(0,jobs.size()-20))
             .forEach(j->jobs.remove(j.id,j));
     }
 
     @PreDestroy void close(){pullExecutor.shutdownNow();}
 
-    private static final class PullJob {
+    /** Publish immutable snapshots atomically; byte counters are for the current layer only. */
+    static final class PullJob {
         final String id,model;
-        volatile String state="QUEUED",stage="等待下载";
-        volatile long completed,total;
-        volatile String error;
-        volatile String updatedAt=Instant.now().toString();
-        PullJob(String id,String model){this.id=id;this.model=model;}
-        void fail(String message){state="FAILED";error=message;stage="下载失败";updatedAt=Instant.now().toString();}
-        PullView view(){return new PullView(id,model,state,stage,completed,total,error,updatedAt);}
+        private volatile PullView snapshot;
+        PullJob(String id,String model){
+            this.id=id;this.model=model;
+            snapshot=new PullView(id,model,"QUEUED","等待下载",0,0,null,Instant.now().toString());
+        }
+        boolean accept(JsonNode item){
+            if(!item.isObject()||!item.path("error").isMissingNode()&&!item.path("error").isNull())
+                throw new IllegalArgumentException("Invalid download response");
+            String raw=optionalText(item,"status",256);
+            if(raw==null||raw.isBlank()||raw.codePoints().anyMatch(Character::isISOControl))throw new IllegalArgumentException("Invalid status");
+            boolean success="success".equalsIgnoreCase(raw);
+            Long done=nonnegative(item,"completed",false),total=nonnegative(item,"total",false);
+            long d=0,t=0;
+            if(!success&&done!=null&&total!=null){
+                if(done>total||total>9007199254740991L)throw new IllegalArgumentException("Invalid download size");
+                d=done;t=total;
+            }
+            // Use generic status, not untrusted upstream text or layer identifiers.
+            String phase=success?"下载完成":t>0?"下载模型文件层":"准备、校验或写入模型";
+            snapshot=new PullView(id,model,success?"SUCCEEDED":"PULLING",phase,d,t,null,Instant.now().toString());
+            return success;
+        }
+        void fail(String message){snapshot=new PullView(id,model,"FAILED","下载失败",0,0,message,Instant.now().toString());}
+        PullView view(){return snapshot;}
     }
 }

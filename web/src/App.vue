@@ -46,7 +46,7 @@ import {summarizeEvaluation,compareEvaluationRun} from './evaluation-stats.mjs'
 import {parseDataset,isBatchQueueStale} from './batch-dataset.mjs'
 import {parseSkillMarkdown,exportSkillMarkdown} from './skill-markdown.mjs'
 import {ref,computed,onUnmounted,watch} from 'vue'
-import {createPollGate, isActivePull} from './ollama-poll.mjs'
+import {createPollGate, isActivePull, validPullView, layerProgress} from './ollama-poll.mjs'
 import {filterInstalledModels,validInstalledRuntime} from './ollama-library.mjs'
 type TaskRow={id:string,title:string,model_id:string,model_name:string,state:string,calls:number,max_calls:number,tokens:number|null,created_at:string,updated_at:string,goal?:string,expected?:string}
 type TaskStep={step_no:number,instruction:string,dependencies:string,state:string,attempt:number,output?:string,error?:string,tokens?:number,latency_ms?:number}
@@ -243,7 +243,7 @@ let ollamaPollTimer:number|undefined
 const ollamaPollGate=createPollGate()
 let ollamaSessionGeneration=0
 const ollamaPollIssue=ref('')
-const ollamaPullPercent=computed(()=>{const j=ollamaPullJob.value;return j&&j.total>0?Math.min(100,Math.round(j.completed/j.total*100)):0})
+const ollamaPullPercent=computed(()=>layerProgress(ollamaPullJob.value))
 function formatModelSize(bytes:number){if(!Number.isSafeInteger(bytes)||bytes<0)return '未知';if(bytes<1024**2)return bytes.toLocaleString()+' B';if(bytes<1024**3)return (bytes/1024**2).toFixed(1)+' MiB';return (bytes/1024**3).toFixed(2)+' GiB'}
 function stopOllamaPolling(){ollamaPollGate.invalidate();if(ollamaPollTimer!==undefined){window.clearInterval(ollamaPollTimer);ollamaPollTimer=undefined}}
 function resetOllamaSession(){ollamaSessionGeneration++;ollamaRecoveryGeneration++;ollamaRecoveryChecked.value=false;ollamaRecoveryIssue.value='';stopOllamaPolling();ollamaPullJob.value=null;ollamaRuntime.value=null;ollamaLibraryQuery.value='';ollamaLibrarySort.value='NAME';ollamaLibraryPage.value=0;ollamaReadIssue.value='';ollamaPollIssue.value='';ollamaPullName.value='qwen3:4b'}
@@ -257,7 +257,7 @@ async function recoverOllamaDownload(){
  try{
   const result=await api<{job:OllamaPull|null}>('/api/v1/ollama/pulls/active')
   if(!current())return
-  if(!result||typeof result!=='object'||!('job' in result)||result.job!==null&&(!result.job||typeof result.job.id!=='string'||!result.job.id||!isActivePull(result.job.state)))throw Error('下载任务恢复响应异常')
+  if(!result||typeof result!=='object'||!('job' in result)||result.job!==null&&(!validPullView(result.job)||!isActivePull(result.job.state)))throw Error('下载任务恢复响应异常')
   if(result.job&&!isActivePull(ollamaPullJob.value?.state)){ollamaPullJob.value=result.job;resumeOllamaPolling()}
   ollamaRecoveryChecked.value=true
  }catch(e){if(current())ollamaRecoveryIssue.value=e instanceof Error?e.message:'下载任务恢复失败'}
@@ -276,7 +276,7 @@ async function pollOllamaPull(id:string){
  try{
   const job=await api<OllamaPull>('/api/v1/ollama/pulls/'+encodeURIComponent(id))
   if(!current())return
-  if(job.id!==id)throw Error('下载任务编号不匹配')
+  if(!validPullView(job)||job.id!==id||job.model!==ollamaPullJob.value?.model)throw Error('下载任务响应异常或编号不匹配')
   ollamaPullJob.value=job;ollamaPollIssue.value=''
   if(!isActivePull(job.state)){stopOllamaPolling();await loadOllamaRuntime()}
  }catch(e){if(!current())return;ollamaPollIssue.value=e instanceof Error?e.message:'下载状态读取失败';stopOllamaPolling()}
@@ -297,7 +297,7 @@ function startOllamaPull(){
   stopOllamaPolling();ollamaPollIssue.value=''
   ollamaRecoveryGeneration++
   let job:OllamaPull
-  try{job=await api<OllamaPull>('/api/v1/ollama/pulls',{model:name})}
+  try{job=await api<OllamaPull>('/api/v1/ollama/pulls',{model:name});if(!validPullView(job)||job.model!==name)throw Error('下载创建响应异常，请核实任务状态')}
   catch(e){await recoverOllamaDownload();throw e}
   ollamaPullJob.value=job;notice.value='本地模型下载任务已创建。'
   if(isActivePull(job.state))resumeOllamaPolling();else await loadOllamaRuntime()
@@ -1233,7 +1233,7 @@ function traceOperation(op:string){return ({CHAT:'普通对话',CHAT_STREAM:'流
       <p v-if="!ollamaRuntime?.available" class="info" role="status">{{ollamaRuntime?.message||'正在检查本地模型引擎。'}} {{ollamaReadIssue}}</p>
       <form v-else class="ollama-pull-form" @submit.prevent="startOllamaPull"><label>模型名称 / 标签<input v-model="ollamaPullName" list="ollama-model-suggestions" maxlength="120" :disabled="busy" placeholder="例如 qwen3:4b、deepseek-r1:8b" required><datalist id="ollama-model-suggestions"><option value="qwen3:4b"/><option value="qwen3:8b"/><option value="qwen2.5:7b"/><option value="deepseek-r1:8b"/><option value="llama3.2:3b"/></datalist></label><button class="primary" :disabled="busy||!ollamaRecoveryChecked||!ollamaPullName.trim()||ollamaPullJob?.state==='QUEUED'||ollamaPullJob?.state==='PULLING'">下载模型</button></form>
       <div v-if="ollamaRuntime?.available&&!ollamaRecoveryChecked" class="info" role="status"><strong>{{ollamaRecoveryIssue?'下载任务状态待核实':'正在同步下载任务…'}}</strong><p>{{ollamaRecoveryIssue||'检查服务端是否有未完成的下载，避免重复创建。'}}</p><button v-if="ollamaRecoveryIssue" type="button" class="secondary" :disabled="busy" @click="action('恢复下载任务',recoverOllamaDownload)">重新检查</button></div>
-      <div v-if="ollamaPullJob" class="ollama-download-job" role="status"><div class="ollama-job-head"><div><strong>{{ollamaPullJob.model}}</strong><small>{{ollamaPullJob.stage||ollamaPullJob.state}} · {{ollamaPullJob.state==='SUCCEEDED'?'下载完成':ollamaPullJob.state==='FAILED'?'下载失败':ollamaPollIssue?'状态待核实':'正在下载'}}</small></div><b v-if="ollamaPullJob.total">{{ollamaPullPercent}}%</b><span v-else class="state-chip">{{ollamaPullJob.state}}</span></div><progress v-if="ollamaPullJob.total" :value="ollamaPullJob.completed" :max="ollamaPullJob.total" aria-label="本地模型下载进度"></progress><small v-if="ollamaPullJob.total">{{formatModelSize(ollamaPullJob.completed)}} / {{formatModelSize(ollamaPullJob.total)}}</small><p v-if="ollamaPullJob.error" class="error">{{ollamaPullJob.error}}</p><div v-if="ollamaPollIssue" class="info"><p>下载状态暂不可读取，服务端可能仍在下载。{{ollamaPollIssue}}</p><button type="button" class="secondary" :disabled="busy" @click="resumeOllamaPolling">恢复状态查询</button></div></div>
+      <div v-if="ollamaPullJob" class="ollama-download-job" role="status"><div class="ollama-job-head"><div><strong>{{ollamaPullJob.model}}</strong><small>{{ollamaPullJob.stage||ollamaPullJob.state}} · {{ollamaPullJob.state==='SUCCEEDED'?'下载完成':ollamaPullJob.state==='FAILED'?'下载失败':ollamaPollIssue?'状态待核实':'正在下载'}}</small></div><b v-if="ollamaPullPercent!==null">{{ollamaPullPercent}}% <small>当前文件层</small></b><span v-else class="state-chip">{{ollamaPullJob.state==='SUCCEEDED'?'已完成':ollamaPullJob.state==='FAILED'?'失败':'处理中'}}</span></div><progress v-if="ollamaPullPercent!==null" :value="ollamaPullJob.completed" :max="ollamaPullJob.total" aria-label="当前文件层下载进度"></progress><small v-if="ollamaPullPercent!==null">{{formatModelSize(ollamaPullJob.completed)}} / {{formatModelSize(ollamaPullJob.total)}} · 不是整个模型的总进度</small><small v-else-if="isActivePull(ollamaPullJob.state)">当前阶段无可靠字节总量，等待运行时反馈。</small><p v-if="ollamaPullJob.error" class="error">{{ollamaPullJob.error}}</p><div v-if="ollamaPollIssue" class="info"><p>下载状态暂不可读取，服务端可能仍在下载。{{ollamaPollIssue}}</p><button type="button" class="secondary" :disabled="busy" @click="resumeOllamaPolling">恢复状态查询</button></div></div>
       <div v-if="ollamaRuntime?.available&&ollamaRuntime.models.length" class="ollama-model-list"><div class="ollama-model-list-head"><strong>本地模型库</strong><small>匹配 {{ollamaLibraryRows.length}} / {{ollamaRuntime.models.length}} 个</small></div><div class="ollama-library-toolbar"><label>搜索模型<input v-model="ollamaLibraryQuery" maxlength="120" placeholder="名称、模型系列或量化类型"></label><label>排序方式<select v-model="ollamaLibrarySort"><option value="NAME">名称顺序</option><option value="SIZE_DESC">容量从大到小</option><option value="SIZE_ASC">容量从小到大</option></select></label><button type="button" class="secondary" @click="ollamaLibraryQuery='';ollamaLibrarySort='NAME';ollamaLibraryPage=0">重置</button></div><p v-if="!ollamaLibraryRows.length" class="empty">未找到匹配模型，请调整搜索条件。</p><article v-for="m in ollamaLibraryVisible" :key="m.name" class="ollama-model-row"><div><strong>{{m.name}}</strong><small>{{m.family||'模型'}} · {{m.parameterSize||'参数规模未知'}} · {{m.quantizationLevel||'量化信息未知'}} · {{formatModelSize(m.size)}}</small><small>更新于 {{m.modifiedAt?formatDate(m.modifiedAt):'未知'}}</small></div><div class="actions"><span v-if="models.some(x=>x.name===m.name&&x.type==='LOCAL')" class="state-chip state-completed">已接入 ACX</span><button v-else class="secondary" :disabled="busy||!config.enabled" @click="registerOllamaModel(m.name)">接入模型</button><button v-if="models.some(x=>x.name===m.name&&x.type==='LOCAL')" class="secondary" :disabled="busy" @click="unregisterOllamaModel(m.name)">移除注册</button><button class="text-danger" :disabled="busy" @click="deleteOllamaModel(m.name)">删除文件</button></div></article><div v-if="ollamaLibraryPageCount>1" class="ollama-library-pager"><button type="button" class="secondary" :disabled="ollamaLibraryPage===0" @click="ollamaLibraryPage--">上一页</button><small>{{ollamaLibraryPage+1}} / {{ollamaLibraryPageCount}} 页</small><button type="button" class="secondary" :disabled="ollamaLibraryPage+1>=ollamaLibraryPageCount" @click="ollamaLibraryPage++">下一页</button></div></div>
       <div v-else-if="ollamaRuntime?.available" class="empty">本地尚未下载模型。输入模型标签即可开始下载。</div>
       <p class="gateway-note">本地模型下载需要网络与磁盘空间。默认使用 CPU；是否启用 GPU 取决于宿主机驱动和 Docker GPU 配置。删除模型前需先从 ACX 注册表移除。模型文件与 PostgreSQL 数据分别持久化。</p>

@@ -10,3 +10,11 @@ export function createPollGate(){
  }
 }
 export function isActivePull(state){return state==='QUEUED'||state==='PULLING'}
+
+/** Validate snapshots before storing them in the client session. */
+export function validPullView(job){
+ return !!job&&typeof job.id==='string'&&job.id.length>0&&job.id.length<=80&&typeof job.model==='string'&&job.model.length>0&&job.model.length<=120&&['QUEUED','PULLING','SUCCEEDED','FAILED'].includes(job.state)&&typeof job.stage==='string'&&job.stage.length>0&&job.stage.length<=256&&Number.isSafeInteger(job.completed)&&Number.isSafeInteger(job.total)&&job.completed>=0&&job.total>=job.completed&&typeof job.updatedAt==='string'&&Number.isFinite(Date.parse(job.updatedAt))&&(job.error==null||typeof job.error==='string')
+}
+export function layerProgress(job){
+ return validPullView(job)&&isActivePull(job.state)&&job.total>0?Math.floor(job.completed/job.total*100):null
+}
