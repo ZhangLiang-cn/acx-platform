@@ -17,6 +17,7 @@ public class OllamaController {
     private final ModelGateway gateway;
     public OllamaController(OllamaService ollama,ModelGateway gateway){this.ollama=ollama;this.gateway=gateway;}
     @GetMapping public Object status(){return ollama.status();}
+    @GetMapping("/models/details") public Object details(@RequestParam String model){return ollama.inspect(model);}
     @GetMapping("/residency") public Object residency(){return ollama.residency();}
     @GetMapping("/pulls") public Object history(){return ollama.downloadHistory();}
     @PostMapping("/pulls") public Object pull(@RequestBody PullRequest request){return ollama.startPull(request==null?null:request.model());}

@@ -48,6 +48,9 @@ curl -fsS --max-time 10 "$base/api/v1/model-runtime/local" "${mon[@]}" | jq -e '
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/model-runtime/performance" "${mon[@]}")" == 403 ]]
 curl -fsS --max-time 10 "$base/api/v1/model-runtime/performance" "${auth[@]}" | jq -e '.capacityPerGroup==128 and (.groups|length)==4 and all(.groups[];.count==0 and .p95Ms==null and .throughputSamples==0 and .outputTokensPerSecond==null and .firstTextSamples==0 and .firstTextP95Ms==null)'
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/ollama/residency")" == 401 ]]
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/ollama/models/details?model=test")" == 401 ]]
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/ollama/models/details?model=test" "${mon[@]}")" == 403 ]]
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/ollama/models/details?model=.." "${auth[@]}")" == 400 ]]
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/ollama/pulls/active")" == 401 ]]
 curl -fsS --max-time 10 "$base/api/v1/ollama/pulls/active" "${auth[@]}" | jq -e 'has("job") and .job==null'
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/ollama/pulls")" == 401 ]]

@@ -203,12 +203,12 @@ public class OllamaService {
     public synchronized void deleteModel(String model) {
         String name=validateModelName(model);
         String active=activePull.get();
-        if(active!=null&&jobs.containsKey(active)&&jobs.get(active).model.equals(name))
-            throw new ResponseStatusException(HttpStatus.CONFLICT,"模型仍在下载，不能删除。");
+        if(active!=null)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"本地模型下载正在运行，暂不能删除模型。");
         try {
             HttpRequest request=HttpRequest.newBuilder(base.resolve("/api/delete"))
                 .timeout(Duration.ofSeconds(60)).header("Content-Type","application/json")
-                .POST(HttpRequest.BodyPublishers.ofString("{\"model\":\""+name+"\"}")).build();
+                .method("DELETE",HttpRequest.BodyPublishers.ofString("{\"model\":\""+name+"\"}")).build();
             HttpResponse<String> response=client.send(request,HttpResponse.BodyHandlers.ofString());
             if(response.statusCode()==404)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"本地模型不存在");
             if(response.statusCode()<200||response.statusCode()>=300)
@@ -216,6 +216,49 @@ public class OllamaService {
         } catch(ResponseStatusException e){throw e;}
         catch(InterruptedException e){Thread.currentThread().interrupt();throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"删除请求已中断");}
         catch(Exception e){throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"无法连接内置 Ollama 服务");}
+    }
+
+    @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.ALWAYS)
+    public record ModelDetails(String model,String architecture,String format,String family,String parameterSize,String quantizationLevel,Long contextLength,List<String> capabilities,String asOf){}
+    public ModelDetails inspect(String model){
+        String name=validateModelName(model);
+        try{
+            var request=HttpRequest.newBuilder(base.resolve("/api/show")).timeout(Duration.ofSeconds(10))
+                .header("Content-Type","application/json")
+                .POST(HttpRequest.BodyPublishers.ofString("{\"model\":\""+name+"\",\"verbose\":false}")).build();
+            var response=client.send(request,HttpResponse.BodyHandlers.ofInputStream());
+            try(var body=response.body()){
+                if(response.statusCode()==404)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"本地模型不存在");
+                if(response.statusCode()<200||response.statusCode()>=300)
+                    throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"Ollama 模型详情不可用");
+                byte[] bytes=body.readNBytes(2_097_153);
+                if(bytes.length>2_097_152)throw new IllegalArgumentException("Oversized metadata");
+                return parseDetails(name,json.readTree(bytes));
+            }
+        }catch(ResponseStatusException e){throw e;}
+        catch(InterruptedException e){Thread.currentThread().interrupt();throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"模型详情查询中断");}
+        catch(Exception e){throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"模型详情响应异常或服务不可用");}
+    }
+    static ModelDetails parseDetails(String name,JsonNode root){
+        if(!root.isObject()||!root.path("details").isObject())throw new IllegalArgumentException("Missing model details");
+        JsonNode info=root.path("model_info"),details=root.path("details");
+        String arch=optionalText(info,"general.architecture",80);
+        if(arch!=null&&!arch.matches("[A-Za-z0-9_.-]{1,80}"))throw new IllegalArgumentException("Invalid architecture");
+        Long context=arch==null?null:nonnegative(info,arch+".context_length",false);
+        if(context!=null&&(context==0||context>9007199254740991L))throw new IllegalArgumentException("Invalid context length");
+        JsonNode caps=root.path("capabilities");
+        List<String> capabilities=null;
+        if(!caps.isMissingNode()&&!caps.isNull()){
+            if(!caps.isArray()||caps.size()>32)throw new IllegalArgumentException("Invalid capabilities");
+            var seen=new LinkedHashSet<String>();
+            for(var cap:caps){
+                if(!cap.isString()||!cap.asText().matches("[A-Za-z0-9_.-]{1,48}"))throw new IllegalArgumentException("Invalid capability");
+                seen.add(cap.asText());
+            }
+            capabilities=List.copyOf(seen);
+        }
+        return new ModelDetails(name,arch,optionalText(details,"format",80),optionalText(details,"family",80),
+            optionalText(details,"parameter_size",80),optionalText(details,"quantization_level",80),context,capabilities,Instant.now().toString());
     }
 
     static String validateModelName(String model) {
