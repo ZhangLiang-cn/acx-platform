@@ -57,6 +57,16 @@ public class EvaluationBatchService {
         if(jdbc.update("UPDATE acx_eval_batches SET state='READY',updated_at=now() WHERE id=? AND state IN ('DRAFT','PAUSED') AND EXISTS (SELECT 1 FROM acx_eval_batch_items WHERE batch_id=? AND state='PENDING')",id,id)==0)
             throw new ResponseStatusException(HttpStatus.CONFLICT,"批次不存在或当前不可启动");
     }
+    /** Resume remaining items only; retain failed items and their uncertain billing history. */
+    public void resumeRemaining(UUID id){
+        if(jdbc.update("""
+            UPDATE acx_eval_batches b SET state='READY',updated_at=now()
+            WHERE id=? AND state='FAILED'
+            AND EXISTS (SELECT 1 FROM acx_eval_batch_items i WHERE i.batch_id=b.id AND i.state='PENDING')
+            AND NOT EXISTS (SELECT 1 FROM acx_eval_batch_items i WHERE i.batch_id=b.id AND i.state='RUNNING')
+            """,id)==0)
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"批次当前不可恢复或没有剩余题目");
+    }
     public void pause(UUID id){
         if(jdbc.update("UPDATE acx_eval_batches SET state='PAUSED',updated_at=now() WHERE id=? AND state IN ('READY','RUNNING')",id)==0)
             throw new ResponseStatusException(HttpStatus.CONFLICT,"批次当前不可暂停");
@@ -114,10 +124,11 @@ public class EvaluationBatchService {
             if(jdbc.update("UPDATE acx_eval_batch_items SET state=?,run_id=?,error=?,lease_until=NULL WHERE batch_id=? AND item_no=? AND state='RUNNING'",error==null?"DONE":"FAILED",runId,error,c.batchId(),c.itemNo())==0)return;
             jdbc.update("""
                 UPDATE acx_eval_batches b SET updated_at=now(),state=CASE
-                  WHEN EXISTS (SELECT 1 FROM acx_eval_batch_items i WHERE i.batch_id=b.id AND i.state='FAILED') THEN 'FAILED'
+                  WHEN CAST(? AS integer) IS NOT NULL THEN 'FAILED'
+                  WHEN NOT EXISTS (SELECT 1 FROM acx_eval_batch_items i WHERE i.batch_id=b.id AND i.state='PENDING') AND EXISTS (SELECT 1 FROM acx_eval_batch_items i WHERE i.batch_id=b.id AND i.state='FAILED') THEN 'FAILED'
                   WHEN NOT EXISTS (SELECT 1 FROM acx_eval_batch_items i WHERE i.batch_id=b.id AND i.state='PENDING') THEN 'COMPLETED'
                   WHEN b.state='PAUSED' THEN 'PAUSED' ELSE 'READY' END WHERE b.id=?
-                """,c.batchId());
+                """,error==null?null:1,c.batchId());
         });
     }
 }
