@@ -108,10 +108,10 @@ public class CognitiveService {
         return a.substring(start).equals(b.substring(0,end))?end:0;
     }
     public Response run(Request r){return runInternal(r,null);}
-    /** A fixed-model single-dispatch path for paired capability experiments. */
+    /** Fixed-model bounded one- or two-dispatch path for paired capability experiments. */
     public Response runPinned(Request r,Object identity){
-        if(r==null||identity==null||"acx-auto".equals(r.modelId())||r.review()||r.adaptiveReflection()||r.allowEscalation()||r.useKnowledge()||r.useMemory()||r.maxOutputTokens()==null||r.maxOutputTokens()<1)
-            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"对照实验只允许固定模型、固定预算及单次技能增强");
+        if(r==null||identity==null||"acx-auto".equals(r.modelId())||r.allowEscalation()||r.useKnowledge()||r.useMemory()||r.maxOutputTokens()==null||r.maxOutputTokens()<1)
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"对照实验只允许固定模型、固定预算及有限反思，不允许资料共享或动态升级");
         return runInternal(r,identity);
     }
     private Response runInternal(Request r,Object fixedIdentity){
@@ -329,7 +329,7 @@ public class CognitiveService {
             }
             calls++;
             try{
-                var revised=gateway.generate(selectedModel,reviewMessages,outputLimit);
+                var revised=fixedIdentity!=null?gateway.generateForConfiguration(selectedModel,fixedIdentity,reviewMessages,outputLimit):gateway.generate(selectedModel,reviewMessages,outputLimit);
                 attempts.add(new Attempt(selectedModel,revised.promptTokens(),revised.completionTokens(),revised.tokens(),revised.finishReason()));
                 tokens=combineUsage(tokens,revised.tokens());
                 promptTokens=combineUsage(promptTokens,revised.promptTokens());

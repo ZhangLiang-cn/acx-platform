@@ -118,7 +118,7 @@ type ConversationTurn={role:'user'|'assistant',content:string}
 const conversation=ref<ConversationTurn[]>([]),advancedOpen=ref(false)
 const pendingChatPrompt=ref(''),chatFeed=ref<HTMLElement|null>(null)
 const capabilityResult=ref<CapabilityReport|null>(null)
-function runCapabilityComparison(input:{modelId:string,question:string,maxOutputTokens:number,expected:string|null,confirmed:boolean}){if(busy.value||inferenceUncertain.value)return;return action('执行能力对照',async()=>{capabilityResult.value=null;const controller=new AbortController();inferenceController.value=controller;inferenceWaitStopped.value=false;startInferenceTimer();try{capabilityResult.value=await api<CapabilityReport>('/api/v1/capability-comparison',input,controller)}finally{stopInferenceTimer();inferenceController.value=null}})}
+function runCapabilityComparison(input:{modelId:string,question:string,maxOutputTokens:number,expected:string|null,confirmed:boolean,reflection:boolean,referenceModelId:string|null}){if(busy.value||inferenceUncertain.value)return;return action('执行能力对照',async()=>{capabilityResult.value=null;const controller=new AbortController();inferenceController.value=controller;inferenceWaitStopped.value=false;startInferenceTimer();try{capabilityResult.value=await api<CapabilityReport>('/api/v1/capability-comparison',input,controller)}finally{stopInferenceTimer();inferenceController.value=null}})}
 function scrollChatToEnd(){const feed=chatFeed.value;if(feed)feed.scrollTop=feed.scrollHeight}
 watch([conversation,pendingChatPrompt],scrollChatToEnd,{flush:'post'})
 watch(chatFeed,scrollChatToEnd,{flush:'post'})

@@ -48,6 +48,8 @@ def main():
             expect(page.get_by_role("listbox", name="输出上限")).to_be_visible()
             page.get_by_role("option", name="256 词元").click()
             expect(page.get_by_role("listbox", name="输出上限")).to_have_count(0)
+            expect(page.get_by_role("combobox", name="参考模型")).to_be_visible()
+            expect(page.get_by_role("checkbox", name="反思增强", exact=False)).to_be_visible()
             page.screenshot(path=str(output / "capability-comparison.png"), full_page=True)
             page.get_by_role("button", name="运行概览", exact=True).click()
             expect(page.get_by_role("heading", name="统一模型与任务运行控制台")).to_be_visible()
