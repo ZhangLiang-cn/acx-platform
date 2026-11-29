@@ -955,3 +955,10 @@ pre,code{overflow-wrap:anywhere}
 .skill-import-guide b{font-size:13px;color:#29476f}
 .skill-import-guide span{font-size:12px;color:#526781;line-height:1.65;overflow-wrap:anywhere}
 @media(max-width:480px){.skill-import-guide{align-items:flex-start;flex-direction:column;gap:5px}}
+
+.verification-findings{display:grid;gap:8px;margin-top:14px}
+.verification-finding{display:grid;grid-template-columns:76px minmax(0,1fr);align-items:start;gap:12px;padding:10px 13px;border:1px solid #dce5ef;border-radius:8px;background:#f8fafc;font-size:13px;line-height:1.65;overflow-wrap:anywhere}
+.verification-finding b{font-size:12px}
+.verification-error{border-color:#ecd6d5;background:#fff8f7;color:#853b38}
+.verification-notice{border-color:#e8dfc6;background:#fffcf4;color:#785b25}
+@media(max-width:480px){.verification-finding{grid-template-columns:1fr;gap:3px}}
