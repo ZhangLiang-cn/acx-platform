@@ -61,6 +61,8 @@ public class ModelConfigurationService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"模型名称或凭据无效");
         var endpoint=endpoints.stream().filter(e->e.url().equals(c.url())).findFirst()
             .orElseThrow(()->new ResponseStatusException(HttpStatus.BAD_REQUEST,"供应商地址不在服务器授权清单中"));
+        if(endpoint.type().equals("CLOUD")&&c.apiKey().isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"云端模型必须填写供应商官方 API Key");
         if(endpoint.type().equals("LOCAL")&&!c.apiKey().isBlank())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"HTTP 本地端点不允许传输 API 密钥，请使用 HTTPS");
         if(jdbc.queryForObject("SELECT count(*) FROM acx_custom_models",Long.class)>=100)
@@ -86,6 +88,8 @@ public class ModelConfigurationService {
         detail(id);
         var endpoint=endpoints.stream().filter(e->e.url().equals(input.url())).findFirst()
             .orElseThrow(()->new ResponseStatusException(HttpStatus.BAD_REQUEST,"供应商地址不在服务器授权清单中"));
+        if(endpoint.type().equals("CLOUD")&&input.apiKey().isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"云端模型必须填写供应商官方 API Key");
         if(endpoint.type().equals("LOCAL")&&!input.apiKey().isBlank())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"HTTP 本地端点不允许传输 API 密钥");
         String encrypted=encrypt(input.apiKey(),id);
@@ -109,6 +113,8 @@ public class ModelConfigurationService {
         String name=(String)rows.getFirst().get("name"),url=(String)rows.getFirst().get("url");
         var endpoint=endpoints.stream().filter(e->e.url().equals(url)).findFirst()
             .orElseThrow(()->new ResponseStatusException(HttpStatus.BAD_REQUEST,"供应商地址不在服务器授权清单中"));
+        if(endpoint.type().equals("CLOUD")&&input.apiKey().isBlank())
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"云端模型必须填写供应商官方 API Key");
         if(endpoint.type().equals("LOCAL")&&!input.apiKey().isBlank())
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"HTTP 本地端点不允许传输 API 密钥");
         String encrypted=encrypt(input.apiKey(),id);
