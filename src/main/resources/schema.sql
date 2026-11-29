@@ -126,6 +126,8 @@ CREATE TABLE IF NOT EXISTS acx_eval_batches (
  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE acx_eval_batches ADD COLUMN IF NOT EXISTS recovery_count INTEGER NOT NULL DEFAULT 0 CHECK(recovery_count>=0);
+ALTER TABLE acx_eval_batches ADD COLUMN IF NOT EXISTS last_recovered_at TIMESTAMPTZ;
 CREATE TABLE IF NOT EXISTS acx_eval_batch_items (
  batch_id UUID NOT NULL REFERENCES acx_eval_batches(id) ON DELETE CASCADE,
  item_no INTEGER NOT NULL CHECK(item_no BETWEEN 1 AND 10),
