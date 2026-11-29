@@ -13,7 +13,25 @@ public class EvaluationService {
         public Request(String modelId,String question,String expected){this(modelId,question,expected,512);}
         public int budget(){return maxOutputTokens==null?512:maxOutputTokens;}
     }
-    public record Result(String mode,String output,boolean passed,int calls,Long tokens,long latencyMs,String errorCode) {}
+    public record Result(String mode,String output,boolean passed,int calls,Long tokens,long latencyMs,String errorCode,String outcome) {
+        public Result(String mode,String output,boolean passed,int calls,Long tokens,long latencyMs,String errorCode){
+            this(mode,output,passed,calls,tokens,latencyMs,errorCode,legacyOutcome(passed,calls,errorCode));
+        }
+    }
+    static String legacyOutcome(boolean passed,int calls,String error){
+        if(error==null||error.isBlank())return passed?"PASSED":"ANSWER_MISMATCH";
+        if(calls==0)return "REQUEST_REJECTED";
+        if(error.equals("模型输出包含异常文本编码"))return "INVALID_ENCODING";
+        if(error.equals("模型输出为空"))return "EMPTY_OUTPUT";
+        if(error.equals("模型未报告结束原因，无法确认完整性")||error.startsWith("模型输出未正常结束："))return "INCOMPLETE_OUTPUT";
+        return "PROVIDER_ERROR";
+    }
+    static String answerOutcome(ModelGateway.Answer answer,String expected){
+        if(!"stop".equals(answer.finishReason()))return "INCOMPLETE_OUTPUT";
+        if(cn.acx.cognitive.OutputVerification.hasInvalidEncoding(answer.content()))return "INVALID_ENCODING";
+        if(!cn.acx.cognitive.OutputVerification.hasVisibleOutput(answer.content()))return "EMPTY_OUTPUT";
+        return matches(answer.content(),expected)?"PASSED":"ANSWER_MISMATCH";
+    }
     public record Run(UUID id,String modelId,String modelName,List<Result> results,int maxOutputTokens) {}
     private final ModelGateway gateway;
     private final JdbcTemplate jdbc;
@@ -64,11 +82,11 @@ public class EvaluationService {
                 answer=gateway.generateForConfiguration(r.modelId(),identity,messages,r.budget());
                 output=Objects.requireNonNullElse(answer.content(),""); tokens=add(tokens,answer.tokens());
             }
-            return new Result(mode,cn.acx.cognitive.OutputVerification.hasInvalidEncoding(output)?"":output,completeMatch(answer,r.expected()),calls,tokens,(System.nanoTime()-start)/1_000_000, incompleteReason(answer));
+            return new Result(mode,cn.acx.cognitive.OutputVerification.hasInvalidEncoding(output)?"":output,completeMatch(answer,r.expected()),calls,tokens,(System.nanoTime()-start)/1_000_000, incompleteReason(answer),answerOutcome(answer,r.expected()));
         } catch(ResponseStatusException e) {
             boolean rejected=Set.of(400,404,409,429).contains(e.getStatusCode().value());
             if(rejected)calls--;
-            return new Result(mode,cn.acx.cognitive.OutputVerification.hasInvalidEncoding(output)?"":output,false,calls,rejected?tokens:null,(System.nanoTime()-start)/1_000_000,(e.getReason()==null||e.getReason().isBlank())?"模型调用异常（HTTP "+e.getStatusCode().value()+"）":e.getReason());
+            return new Result(mode,cn.acx.cognitive.OutputVerification.hasInvalidEncoding(output)?"":output,false,calls,rejected?tokens:null,(System.nanoTime()-start)/1_000_000,(e.getReason()==null||e.getReason().isBlank())?"模型调用异常（HTTP "+e.getStatusCode().value()+"）":e.getReason(),rejected?"REQUEST_REJECTED":"PROVIDER_ERROR");
         }
     }
     static String incompleteReason(ModelGateway.Answer answer) {
