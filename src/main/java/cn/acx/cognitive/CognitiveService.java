@@ -107,7 +107,14 @@ public class CognitiveService {
         int start=a.offsetByCodePoints(0,800),end=b.offsetByCodePoints(0,200);
         return a.substring(start).equals(b.substring(0,end))?end:0;
     }
-    public Response run(Request r){
+    public Response run(Request r){return runInternal(r,null);}
+    /** A fixed-model single-dispatch path for paired capability experiments. */
+    public Response runPinned(Request r,Object identity){
+        if(r==null||identity==null||"acx-auto".equals(r.modelId())||r.review()||r.adaptiveReflection()||r.allowEscalation()||r.useKnowledge()||r.useMemory()||r.maxOutputTokens()==null||r.maxOutputTokens()<1)
+            throw new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.BAD_REQUEST,"对照实验只允许固定模型、固定预算及单次技能增强");
+        return runInternal(r,identity);
+    }
+    private Response runInternal(Request r,Object fixedIdentity){
         EvaluationService.validate(r.message(),16000,"消息");
         var history=ConversationHistory.validate(r.history());
         int historyChars=ConversationHistory.chars(history);
@@ -233,7 +240,7 @@ public class CognitiveService {
         ModelGateway.Answer answer;
         boolean firstCallFailed=false;
         try{
-            answer=pinnedPilot?gateway.generateForConfiguration(selectedModel,pilotIdentity,messages,outputLimit):gateway.generate(selectedModel,messages,outputLimit);
+            answer=fixedIdentity!=null?gateway.generateForConfiguration(selectedModel,fixedIdentity,messages,outputLimit):pinnedPilot?gateway.generateForConfiguration(selectedModel,pilotIdentity,messages,outputLimit):gateway.generate(selectedModel,messages,outputLimit);
         }catch(org.springframework.web.server.ResponseStatusException e){
             if(!r.allowEscalation()||e.getStatusCode().value()!=502)throw e;
             firstCallFailed=true;

@@ -21,7 +21,8 @@ class ApiAccessPolicyTest {
         String allowed="/api/v1/tasks/queue-summary";
         assertTrue(p.permitsMonitor("GET",allowed,allowed,""));
         String evolution="/api/v1/cognitive-evolution/overview";
-        assertTrue(p.permitsMonitor("GET",evolution,evolution,""));
+        assertFalse(p.permitsMonitor("GET",evolution,evolution,""));
+        assertEquals(9,p.monitorPaths().size());
         assertFalse(p.permitsMonitor("POST","/api/v1/cognitive-evolution/proposals","/api/v1/cognitive-evolution/proposals",""));
         assertFalse(p.permitsMonitor("POST","/api/v1/cognitive-evolution/observations/id/feedback","/api/v1/cognitive-evolution/observations/id/feedback",""));
         assertFalse(p.permitsMonitor("POST",allowed,allowed,""));

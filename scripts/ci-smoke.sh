@@ -37,6 +37,9 @@ for i in $(seq 1 60); do
 done
 [[ "$ready" == true ]]
 jq -e 'type == "array" and length == 0' /tmp/acx-ci-models.json
+# Ensure the capability comparison enforces authentication and explicit consent before dispatch.
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/capability-comparison" -H 'Content-Type: application/json' -d '{}')" == 401 ]]
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/capability-comparison" "${auth[@]}" -H 'Content-Type: application/json' -d '{"modelId":"local","question":"test","maxOutputTokens":256,"confirmed":false}')" == 400 ]]
 # Ensure the production application registers exactly one enhanced-chat route.
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/acx/chat" "${auth[@]}" -H 'Content-Type: application/json' -d '{"modelId":"local","message":""}')" == 400 ]]
 monitor=$(sed -n 's/^ACX_MONITOR_KEY=//p' .env)
@@ -66,7 +69,7 @@ curl -fsS --max-time 10 "$base/api/v1/ollama/pulls" "${auth[@]}" | jq -e 'type==
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/ollama/models/register" "${mon[@]}" -H 'Content-Type: application/json' -d '{"model":"test"}')" == 403 ]]
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/ollama/models/register" "${auth[@]}" -H 'Content-Type: application/json' -d '{"model":".."}')" == 400 ]]
 curl -fsS --max-time 10 "$base/api/v1/ollama/residency" "${auth[@]}" | jq -e '(.available|type)=="boolean" and (.models|type)=="array" and (.asOf|type)=="string" and (if .available then true else .models==[] end)'
-for path in /api/v1/models /api/v1/tasks /api/v1/context /api/v1/tasks/dispatch-policy /api/v1/security/access-overview /api/v1/request-traces /v1/models; do
+for path in /api/v1/models /api/v1/tasks /api/v1/context /api/v1/tasks/dispatch-policy /api/v1/security/access-overview /api/v1/request-traces /api/v1/cognitive-evolution/overview /v1/models; do
   [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base$path" "${mon[@]}")" == 403 ]]
 done
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/chat" "${mon[@]}" -H 'Content-Type: application/json' -d '{}')" == 403 ]]

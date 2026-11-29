@@ -1,0 +1,25 @@
+/* Shared console presentation; no changes to authentication or business state. */
+:root{--accent:#2463d4;--border:#e0e6ef;--muted:#53657b;--radius:9px;background:#f4f6f9;color:#14243a}
+.shell{grid-template-columns:216px minmax(0,1fr)}
+.sidebar{background:#fff;border-right:1px solid #dce4ef;padding:18px 12px;gap:12px}
+.brand{padding:4px 9px;margin:0 0 8px}.brand .mark{background:#245cc1;border-radius:8px;width:34px;height:34px}
+.brand b{font-size:23px;letter-spacing:.25px;font-weight:700}
+.nav-group{margin:12px 0 20px}.nav-group h2{color:#64748b;font-size:12px;margin:0 11px 7px}
+.nav-group button{min-height:40px;gap:11px;font-weight:500;color:#35465d;border-radius:6px}
+.nav-group button.active{background:#eaf1ff;color:#194fae;font-weight:650}
+.nav-group button.active::before{background:#2463d4}
+.nav-group button:not(:disabled):hover{background:#f0f4fa;transform:translateX(1px)}
+.nav-group button svg{width:18px;height:18px}
+.top{min-height:56px;padding:0 0 15px;align-items:center;margin-bottom:18px}
+.top h1{font-size:25px;font-weight:650;color:#182b45}
+main{padding:22px clamp(18px,2.4vw,40px) 42px;max-width:1780px}
+.panel{padding:20px;box-shadow:none}.panel h2{font-size:18px}.section-head p{font-size:13px;line-height:1.65}
+.primary{background:var(--accent);border-color:var(--accent);border-radius:7px}.primary:hover:not(:disabled){background:#174fad;border-color:#174fad}
+.secondary{border-radius:7px}.header-actions .secondary{min-height:34px;padding:6px 11px;font-size:13px}
+.chat-workspace{gap:12px}.chat-heading{margin:0}.chat-mode-switch{padding:3px;background:#e9eef5;border:0;border-radius:8px;width:fit-content;gap:4px}.chat-mode-switch button{min-width:116px;border-radius:6px;padding:8px 16px;justify-content:center}.chat-mode-switch button.chosen{background:white;border-color:#dce5f1;box-shadow:0 1px 3px #1634560f;color:#245cc1}
+.chat-conversation,.chat-inspector-card{border-radius:10px;box-shadow:none}.chat-conversation{min-height:565px}.chat-empty h3{font-size:24px}.chat-empty-mark{width:44px;height:44px;background:#eef3fc;border-radius:10px}.chat-empty-mark svg{width:25px;height:25px}.chat-composer{padding:16px}.chat-message-content{font-size:15px;line-height:1.85}
+.chat-inspector-card h3{font-size:15px}.chat-message.user .chat-message-body{background:#edf3ff;border-color:#dbe6fb}.chat-feed{scrollbar-width:thin}
+.capability-page,.chat-workspace{animation:console-enter .18s ease-out both}
+@keyframes console-enter{from{opacity:.65;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+@media(max-width:860px){.shell{grid-template-columns:1fr}.sidebar{padding:12px;gap:8px}.nav-group{margin:0}.nav-group button{width:auto;min-height:36px}.top{min-height:0}.chat-conversation{min-height:440px}.brand{margin:0}.chat-mode-switch button{min-width:0}.chat-heading{flex-wrap:wrap}}
+@media(prefers-reduced-motion:reduce){.capability-page,.chat-workspace{animation:none}.nav-group button:not(:disabled):hover{transform:none}}

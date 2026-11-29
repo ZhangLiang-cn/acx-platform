@@ -21,8 +21,7 @@ public class ApiAccessPolicy {
         "/api/v1/request-traces/summary",
         "/api/v1/request-traces/trend",
         "/api/v1/request-traces/by-operation",
-        "/api/v1/storage/overview",
-        "/api/v1/cognitive-evolution/overview"
+        "/api/v1/storage/overview"
     );
     public ApiAccessPolicy(@Value("${ACX_ADMIN_KEY:}") String admin,@Value("${ACX_MONITOR_KEY:}") String monitor){
         if(admin==null||admin.length()<32)throw new IllegalArgumentException("ACX_ADMIN_KEY must contain at least 32 characters");
