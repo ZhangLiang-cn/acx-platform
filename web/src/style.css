@@ -1119,3 +1119,10 @@ pre,code{overflow-wrap:anywhere}
  .segmented>button{white-space:normal}
 }
 @media(prefers-reduced-motion:reduce){.model-probe-spinner,.spinner{animation:none}}
+
+/* Keep dense data views legible and keyboard navigation visible. */
+.table-wrap{max-width:100%;overscroll-behavior-x:contain;scrollbar-width:thin}
+.table-wrap td{overflow-wrap:anywhere}
+.panel :is(button,a,summary):focus-visible{outline:2px solid #4675ba;outline-offset:3px}
+.panel input::placeholder,.panel textarea::placeholder{color:#68798e}
+@media(max-width:480px){.panel .results,.panel .skill-grid{grid-template-columns:minmax(0,1fr)}.panel .actions>*{max-width:100%;white-space:normal}.metrics strong{overflow-wrap:anywhere}}
