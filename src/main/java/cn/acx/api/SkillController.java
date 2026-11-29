@@ -1,7 +1,6 @@
 package cn.acx.api;
 
 import cn.acx.skill.SkillRegistry;
-import cn.acx.cognitive.CognitiveService;
 import org.springframework.web.bind.annotation.*;
 import java.util.Map;
 
@@ -9,8 +8,7 @@ import java.util.Map;
 @RequestMapping("/api/v1")
 public class SkillController {
     private final SkillRegistry skills;
-    private final CognitiveService cognitive;
-    public SkillController(SkillRegistry skills,CognitiveService cognitive){this.skills=skills;this.cognitive=cognitive;}
+    public SkillController(SkillRegistry skills){this.skills=skills;}
     @GetMapping("/skills") public Object list(){return skills.list();}
     @PostMapping("/skills") public Object install(@RequestBody SkillRegistry.Install input){return skills.install(input);}
     @PostMapping("/skills/{id}/edit") public Object edit(@PathVariable String id,@RequestBody SkillRegistry.Edit input){return skills.edit(id,input);}
@@ -26,5 +24,4 @@ public class SkillController {
             "matches",skills.select(input.message(),input.skillIds()).stream()
                 .map(s->Map.of("id",s.id(),"name",s.name(),"description",s.description())).toList());
     }
-    @PostMapping("/acx/chat") public Object chat(@RequestBody CognitiveService.Request input){return cognitive.run(input);}
 }

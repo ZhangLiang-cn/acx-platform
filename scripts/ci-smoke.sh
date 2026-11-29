@@ -37,6 +37,8 @@ for i in $(seq 1 60); do
 done
 [[ "$ready" == true ]]
 jq -e 'type == "array" and length == 0' /tmp/acx-ci-models.json
+# Ensure the production application registers exactly one enhanced-chat route.
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/acx/chat" "${auth[@]}" -H 'Content-Type: application/json' -d '{"modelId":"local","message":""}')" == 400 ]]
 monitor=$(sed -n 's/^ACX_MONITOR_KEY=//p' .env)
 [[ -n "$monitor" && "$monitor" != "$admin" ]]
 mon=(-H "X-ACX-Key: $monitor")

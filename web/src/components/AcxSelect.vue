@@ -7,13 +7,14 @@ const root=ref<HTMLElement|null>(null),open=ref(false),active=ref(0),uid=useId()
 const selected=computed(()=>props.options.find(o=>o.value===props.modelValue))
 const enabled=computed(()=>props.options.map((o,i)=>({o,i})).filter(x=>!x.o.disabled))
 function focusIndex(index:number){if(!enabled.value.length)return;active.value=enabled.value[(index+enabled.value.length)%enabled.value.length].i}
-function show(){if(props.disabled)return;open.value=true;active.value=Math.max(0,props.options.findIndex(o=>o.value===props.modelValue));focusIndex(active.value)}
+function move(delta:number){const index=enabled.value.findIndex(x=>x.i===active.value);focusIndex(index<0?(delta>0?0:enabled.value.length-1):index+delta)}
+function show(){if(props.disabled)return;open.value=true;const index=enabled.value.findIndex(x=>x.o.value===props.modelValue);focusIndex(Math.max(0,index))}
 function choose(option:AcxSelectOption){if(props.disabled||option.disabled)return;emit('update:modelValue',option.value);open.value=false}
 function keydown(event:KeyboardEvent){
  if(props.disabled)return
- if(['ArrowDown','ArrowUp','Home','End'].includes(event.key)){event.preventDefault();if(!open.value)show();if(event.key==='ArrowDown')focusIndex(active.value+1);if(event.key==='ArrowUp')focusIndex(active.value-1);if(event.key==='Home')focusIndex(0);if(event.key==='End')focusIndex(enabled.value.length-1)}
+ if(['ArrowDown','ArrowUp','Home','End'].includes(event.key)){event.preventDefault();if(!open.value)show();if(event.key==='ArrowDown')move(1);if(event.key==='ArrowUp')move(-1);if(event.key==='Home')focusIndex(0);if(event.key==='End')focusIndex(enabled.value.length-1)}
  else if(event.key==='Enter'||event.key===' '){event.preventDefault();if(!open.value)show();else{const option=props.options[active.value];if(option)choose(option)}}
- else if(event.key==='Escape')open.value=false
+ else if(event.key==='Escape'||event.key==='Tab')open.value=false
 }
 function outside(event:PointerEvent){if(root.value&&!root.value.contains(event.target as Node))open.value=false}
 watch(()=>props.modelValue,()=>{if(!open.value)active.value=Math.max(0,props.options.findIndex(o=>o.value===props.modelValue))})
@@ -22,13 +23,13 @@ onUnmounted(()=>document.removeEventListener('pointerdown',outside))
 </script>
 <template>
 <div ref="root" class="acx-select" :class="{opened:open,disabled}">
- <button type="button" class="acx-select-trigger" role="combobox" :aria-label="ariaLabel" :aria-expanded="open" :aria-controls="uid+'-list'" :disabled="disabled" @click="open?open=false:show()" @keydown="keydown">
+ <button type="button" class="acx-select-trigger" role="combobox" :aria-label="ariaLabel" :aria-expanded="open" :aria-controls="open?uid+'-list':undefined" :aria-activedescendant="open&&enabled.length?uid+'-option-'+active:undefined" :disabled="disabled" @click="open?open=false:show()" @keydown="keydown">
   <span class="acx-select-value"><b>{{selected?.label||placeholder}}</b><small v-if="selected?.description">{{selected.description}}</small></span>
   <svg viewBox="0 0 20 20" aria-hidden="true"><path d="m5 7.5 5 5 5-5"/></svg>
  </button>
  <Transition name="acx-menu">
   <div v-if="open" :id="uid+'-list'" class="acx-select-menu" role="listbox" :aria-label="ariaLabel">
-   <button v-for="(option,index) in options" :key="option.value" type="button" role="option" :aria-selected="option.value===modelValue" :disabled="option.disabled" :class="{active:active===index,selected:option.value===modelValue}" @mouseenter="active=index" @click="choose(option)">
+   <button v-for="(option,index) in options" :key="option.value" :id="uid+'-option-'+index" type="button" role="option" tabindex="-1" :aria-selected="option.value===modelValue" :disabled="option.disabled" :class="{active:active===index,selected:option.value===modelValue}" @mouseenter="active=index" @click="choose(option)">
     <span><b>{{option.label}}</b><small v-if="option.description">{{option.description}}</small></span><svg v-if="option.value===modelValue" viewBox="0 0 20 20" aria-hidden="true"><path d="m4 10 4 4 8-8"/></svg>
    </button>
   </div>
