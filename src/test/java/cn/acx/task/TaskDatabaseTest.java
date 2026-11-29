@@ -46,9 +46,15 @@ class TaskDatabaseTest {
             assertEquals(5,jdbc.queryForObject("SELECT max_calls FROM acx_tasks WHERE id=?",Integer.class,id));
             restored.retry(id);
             assertNull(jdbc.queryForObject("SELECT completion_tokens FROM acx_task_steps WHERE task_id=? AND step_no=1",Long.class,id));
+            assertEquals(280L,jdbc.queryForObject("SELECT completion_tokens FROM acx_task_attempts WHERE task_id=? AND step_no=1 AND attempt_no=1",Long.class,id));
             restored.execute(restored.claim());restored.execute(restored.claim());
             assertEquals("COMPLETED",jdbc.queryForObject("SELECT state FROM acx_tasks WHERE id=?",String.class,id));
             verify(model,times(3)).generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(256));
+            var attempts=jdbc.queryForList("SELECT state FROM acx_task_attempts WHERE task_id=? ORDER BY step_no,attempt_no",String.class,id);
+            assertEquals(List.of("FAILED","DONE","DONE"),attempts);
+            var records=(List<?>)restored.detail(id).get("attempts");
+            assertEquals(3,records.size());
+            assertFalse(((java.util.Map<?,?>)records.getFirst()).containsKey("lease_id"));
         }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}
     }
     @Test void approvalAndCheckpointSurviveServiceReconstruction(){
@@ -137,6 +143,7 @@ class TaskDatabaseTest {
             assertNull(service.claim());service.execute(claim);
             var failed=(java.util.Map<?,?>)service.detail(id).get("task");
             assertEquals("FAILED",failed.get("state"));assertNull(failed.get("tokens"));
+            assertEquals("UNKNOWN",jdbc.queryForObject("SELECT state FROM acx_task_attempts WHERE task_id=? AND step_no=1 AND attempt_no=1",String.class,id));
         }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}
     }
 

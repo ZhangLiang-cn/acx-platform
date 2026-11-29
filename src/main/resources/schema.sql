@@ -139,6 +139,21 @@ CREATE TABLE IF NOT EXISTS acx_task_steps (
  PRIMARY KEY(task_id,step_no)
 );
 ALTER TABLE acx_task_steps ADD COLUMN IF NOT EXISTS completion_tokens BIGINT CHECK(completion_tokens>=0);
+CREATE TABLE IF NOT EXISTS acx_task_attempts (
+ task_id UUID NOT NULL,
+ step_no INTEGER NOT NULL,
+ attempt_no INTEGER NOT NULL CHECK(attempt_no BETWEEN 1 AND 9),
+ lease_id UUID NOT NULL UNIQUE,
+ state VARCHAR(12) NOT NULL CHECK(state IN ('RESERVED','DONE','FAILED','UNKNOWN')),
+ tokens BIGINT CHECK(tokens>=0),
+ completion_tokens BIGINT CHECK(completion_tokens>=0),
+ latency_ms BIGINT CHECK(latency_ms>=0),
+ started_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ finished_at TIMESTAMPTZ,
+ PRIMARY KEY(task_id,step_no,attempt_no),
+ FOREIGN KEY(task_id,step_no) REFERENCES acx_task_steps(task_id,step_no) ON DELETE CASCADE,
+ CHECK((state='RESERVED')=(finished_at IS NULL))
+);
 CREATE TABLE IF NOT EXISTS acx_task_events (
  event_id BIGSERIAL PRIMARY KEY,
  task_id UUID NOT NULL REFERENCES acx_tasks(id) ON DELETE CASCADE,

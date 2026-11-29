@@ -52,7 +52,7 @@ public class TaskService {
             var task=require(id,true);
             boolean invalid=Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM acx_task_events WHERE task_id=? AND event_type='INVALID_STATE')",Boolean.class,id));
             return Map.of("task",task,"structurallyInvalid",invalid,"steps",jdbc.queryForList(
-                "SELECT task_id,step_no,instruction,dependencies,state,attempt,output,error,tokens,completion_tokens,latency_ms FROM acx_task_steps WHERE task_id=? ORDER BY step_no",id),"events",jdbc.queryForList(
+                "SELECT task_id,step_no,instruction,dependencies,state,attempt,output,error,tokens,completion_tokens,latency_ms FROM acx_task_steps WHERE task_id=? ORDER BY step_no",id),"attempts",jdbc.queryForList("SELECT step_no,attempt_no,state,tokens,completion_tokens,latency_ms,started_at,finished_at FROM acx_task_attempts WHERE task_id=? ORDER BY step_no,attempt_no",id),"events",jdbc.queryForList(
                 "SELECT event_id,event_type,detail,created_at FROM acx_task_events WHERE task_id=? ORDER BY event_id DESC LIMIT 100",id));
         });
     }
@@ -118,6 +118,7 @@ public class TaskService {
         tx.executeWithoutResult(s->{
             var task=require(id,true);
             if(Set.of("COMPLETED","CANCELLED").contains(task.get("state")))throw conflict("任务已结束");
+            markUnknownAttempts(id);
             jdbc.update("UPDATE acx_task_steps SET state='CANCELLED',lease_id=NULL,lease_until=NULL WHERE task_id=? AND state IN ('PENDING','RUNNING','FAILED')",id);
             if("RUNNING".equals(task.get("state")))jdbc.update("UPDATE acx_tasks SET tokens=NULL WHERE id=?",id);
             state(id,"CANCELLED");event(id,"CANCELLED","取消后不再调度；已经发出的供应商请求可能仍会计费");
@@ -133,6 +134,7 @@ public class TaskService {
                 """);
             for(var row:expired){
                 UUID id=(UUID)row.get("id");
+                markUnknownAttempts(id);
                 jdbc.update("UPDATE acx_task_steps SET state='FAILED',error='执行租约过期，供应商请求结果未知',lease_id=NULL,lease_until=NULL WHERE task_id=? AND state='RUNNING'",id);
                 jdbc.update("UPDATE acx_tasks SET tokens=NULL WHERE id=?",id);
                 state(id,"FAILED");event(id,"LEASE_EXPIRED","结果不确定，须人工批准重试以避免重复调用");
@@ -171,6 +173,8 @@ public class TaskService {
                 UUID lease=UUID.randomUUID();
                 jdbc.update("UPDATE acx_task_steps SET state='RUNNING',attempt=attempt+1,lease_id=?,lease_until=now()+interval '360 seconds',error=NULL WHERE task_id=? AND step_no=?",lease,id,number);
                 jdbc.update("UPDATE acx_tasks SET calls=calls+1,state='RUNNING',updated_at=now() WHERE id=?",id);
+                jdbc.update("INSERT INTO acx_task_attempts(task_id,step_no,attempt_no,lease_id,state) VALUES (?,?,?,?,'RESERVED')",
+                    id,number,((Number)n.get("attempt")).intValue()+1,lease);
                 event(id,"STEP_STARTED","节点 "+number+" 开始，预占一次调用");
                 return new Claim(id,number,lease,(String)t.get("model_id"),(String)t.get("model_name"),(String)t.get("goal"),(String)n.get("instruction"),
                     deps.stream().map(d->"节点 "+d+" 输出：\n"+bounded(done.get(d),4000)).toList(),(String)t.get("expected"),number==nodes.size(),(String)t.get("config_fingerprint"),((Number)t.get("node_output_tokens")).intValue());
@@ -181,7 +185,11 @@ public class TaskService {
             return null;
         });
     }
+    private void markUnknownAttempts(UUID id){
+        jdbc.update("UPDATE acx_task_attempts SET state='UNKNOWN',finished_at=now() WHERE task_id=? AND state='RESERVED'",id);
+    }
     private void failInFlight(UUID id){
+        markUnknownAttempts(id);
         if(jdbc.update("UPDATE acx_task_steps SET state='FAILED',error='并行节点终止，供应商费用或结果未知',lease_id=NULL,lease_until=NULL WHERE task_id=? AND state='RUNNING'",id)>0)
             jdbc.update("UPDATE acx_tasks SET tokens=NULL WHERE id=?",id);
     }
@@ -226,6 +234,9 @@ public class TaskService {
             jdbc.update("UPDATE acx_tasks SET tokens=CASE WHEN tokens IS NULL OR CAST(? AS bigint) IS NULL OR tokens::numeric+CAST(? AS numeric)>9223372036854775807 THEN NULL ELSE tokens+CAST(? AS bigint) END WHERE id=?",tokens,tokens,tokens,c.taskId());
             jdbc.update("UPDATE acx_task_steps SET state=?,output=?,error=?,tokens=?,completion_tokens=?,latency_ms=?,lease_id=NULL,lease_until=NULL WHERE task_id=? AND step_no=?",
                 error==null?"DONE":"FAILED",a==null||cn.acx.cognitive.OutputVerification.hasInvalidEncoding(a.content())?null:bounded(a.content(),16000),error,tokens,a==null||a.completionTokens()==null||a.completionTokens()<0?null:a.completionTokens(),a==null?null:a.latencyMs(),c.taskId(),c.number());
+            jdbc.update("UPDATE acx_task_attempts SET state=?,tokens=?,completion_tokens=?,latency_ms=?,finished_at=now() WHERE task_id=? AND step_no=? AND lease_id=? AND state='RESERVED'",
+                error==null?"DONE":a==null?"UNKNOWN":"FAILED",tokens,a==null||a.completionTokens()==null||a.completionTokens()<0?null:a.completionTokens(),
+                a==null||a.latencyMs()<0?null:a.latencyMs(),c.taskId(),c.number(),c.lease());
             if(error!=null){failInFlight(c.taskId());state(c.taskId(),"FAILED");event(c.taskId(),"STEP_FAILED","节点 "+c.number()+"："+error);}
             else if(c.last()){
                 // Artifact, final checkpoint and task completion share one transaction.
