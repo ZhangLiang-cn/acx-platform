@@ -27,6 +27,7 @@ public class LocalToolRegistry {
     }
     static TextStatistics statistics(String text){
         if(text==null||text.length()>64000)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"文本不能为空值或超过 64000 UTF-16 单元");
+        if(cn.acx.cognitive.OutputVerification.hasInvalidEncoding(text))throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"文本包含异常编码");
         String normalized=text.replace("\r\n","\n").replace('\r','\n');
         int lines=normalized.isEmpty()?0:1+(int)normalized.chars().filter(c->c=='\n').count();
         return new TextStatistics(text.codePointCount(0,text.length()),(int)text.codePoints().filter(c->!Character.isWhitespace(c)&&!Character.isSpaceChar(c)).count(),lines,text.getBytes(java.nio.charset.StandardCharsets.UTF_8).length);

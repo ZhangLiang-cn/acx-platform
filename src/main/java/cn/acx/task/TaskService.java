@@ -34,9 +34,11 @@ public class TaskService {
         });
     }
     public Map<String,Object> create(Create request){
-        EvaluationService.validate(request.title(),120,"任务名称");
-        EvaluationService.validate(request.goal(),6000,"任务目标");
-        if(request.expected()!=null&&!request.expected().isBlank())EvaluationService.validate(request.expected(),2000,"标准答案");
+        if(request==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"缺少任务请求");
+        EvaluationService.validateExactText(request.title(),120,"任务名称");
+        EvaluationService.validateExactText(request.goal(),6000,"任务目标");
+        EvaluationService.validateExactText(request.modelId(),200,"模型 ID");
+        if(request.expected()!=null&&!request.expected().isBlank())EvaluationService.validateExactText(request.expected(),2000,"标准答案");
         String name; Object identity;
         synchronized(gateway){name=gateway.modelName(request.modelId());identity=gateway.configurationIdentity(request.modelId());}
         String fingerprint=ModelGateway.evaluationFingerprint(identity);
@@ -51,7 +53,7 @@ public class TaskService {
             tx.executeWithoutResult(s->{
                 jdbc.update("INSERT INTO acx_tasks(id,title,goal,model_id,model_name,state,expected,tokens,config_fingerprint) VALUES (?,?,?,?,?,'DRAFT',?,?,?)",
                     id,request.title().strip(),request.goal(),request.modelId(),name,
-                    request.expected()==null||request.expected().isBlank()?null:request.expected().strip(),answer.tokens(),fingerprint);
+                    request.expected()==null||request.expected().isBlank()?null:request.expected().strip(),answer.tokens()==null||answer.tokens()<0?null:answer.tokens(),fingerprint);
                 for(var step:plan)jdbc.update("INSERT INTO acx_task_steps(task_id,step_no,instruction,dependencies,state) VALUES (?,?,?,?,'PENDING')",
                     id,step.number(),step.instruction(),TaskPlan.encode(step.dependencies()));
                 event(id,"PLANNED","计划已保存，等待人工确认；已消耗一次规划调用。");
@@ -196,6 +198,8 @@ public class TaskService {
                 error==null?"DONE":"FAILED",a==null||cn.acx.cognitive.OutputVerification.hasInvalidEncoding(a.content())?null:bounded(a.content(),16000),error,tokens,a==null?null:a.latencyMs(),c.taskId(),c.number());
             if(error!=null){failInFlight(c.taskId());state(c.taskId(),"FAILED");event(c.taskId(),"STEP_FAILED","节点 "+c.number()+"："+error);}
             else if(c.last()){
+                // Artifact, final checkpoint and task completion share one transaction.
+                TaskArtifactStore.persist(jdbc,c.taskId(),c.number(),a.content());
                 state(c.taskId(),"COMPLETED");
                 event(c.taskId(),"COMPLETED",c.expected()!=null?"最终节点精确匹配通过":"节点执行完成；仅结构校验通过，未验证事实准确性");
             }else{

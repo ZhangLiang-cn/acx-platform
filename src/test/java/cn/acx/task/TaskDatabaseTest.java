@@ -37,6 +37,7 @@ class TaskDatabaseTest {
         var task=(java.util.Map<?,?>)created.get("task"); UUID id=(UUID)task.get("id");
         try{
             assertNull(service.claim(),"draft must not execute");
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,()->new TaskArtifactStore(jdbc,tx).ensure(id));
             service.approve(id);
             var first=service.claim();assertEquals(1,first.number());
             var runningSteps=(List<?>)service.detail(id).get("steps");
@@ -55,6 +56,15 @@ class TaskDatabaseTest {
             var done=(java.util.Map<?,?>)service.detail(id).get("task");
             assertEquals("COMPLETED",done.get("state"));assertEquals(4,done.get("calls"));
             assertEquals(40L,done.get("tokens"));
+            var artifacts=new TaskArtifactStore(jdbc,tx);
+            var file=artifacts.read(id);
+            assertArrayEquals("42".getBytes(java.nio.charset.StandardCharsets.UTF_8),file.content());
+            assertEquals(TaskArtifactStore.sha256(file.content()),file.metadata().sha256());
+            assertEquals(file.metadata(),artifacts.ensure(id));
+            jdbc.update("UPDATE acx_task_artifacts SET content=? WHERE task_id=?","43".getBytes(java.nio.charset.StandardCharsets.UTF_8),id);
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,()->artifacts.read(id));
+            jdbc.update("DELETE FROM acx_task_artifacts WHERE task_id=?",id);
+            assertEquals(file.metadata().sha256(),artifacts.ensure(id).sha256());
         }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}
     }
     @Test void expiredLeaseRequiresManualRetryAndRejectsLateOutput(){
@@ -275,5 +285,13 @@ class TaskDatabaseTest {
             assertNull(jdbc.queryForObject("SELECT tokens FROM acx_tasks WHERE id=?",Long.class,id));
             assertNull(service.claim());
         }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}
+    }
+
+    @Test void invalidTaskInputRejectedBeforeProviderDispatch(){
+        var model=mock(ModelGateway.class);
+        var service=new TaskService(jdbc,tx,model);
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.create(new TaskService.Create("title","bad"+(char)0,"fixture",null)));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.create(new TaskService.Create("title","goal","",null)));
+        verifyNoInteractions(model);
     }
 }

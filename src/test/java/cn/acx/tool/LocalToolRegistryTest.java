@@ -31,6 +31,10 @@ class LocalToolRegistryTest {
         assertEquals(400,assertThrows(ResponseStatusException.class,()->registry.execute("text-statistics",Map.of("text","a","extra","b"))).getStatusCode().value());
         assertEquals(400,assertThrows(ResponseStatusException.class,()->registry.execute("text-statistics",Map.of("text","a".repeat(64001)))).getStatusCode().value());
     }
+    @Test void malformedUnicodeCannotProduceMisleadingUtf8ByteCount(){
+        assertThrows(ResponseStatusException.class,()->registry.execute("text-statistics",Map.of("text","a"+(char)0xD800)));
+        assertThrows(ResponseStatusException.class,()->registry.execute("text-statistics",Map.of("text","a"+(char)0)));
+    }
     @Test void emptyTextHasZeroStatistics(){
         assertEquals(new LocalToolRegistry.TextStatistics(0,0,0,0),registry.execute("text-statistics",Map.of("text","")).result());
     }

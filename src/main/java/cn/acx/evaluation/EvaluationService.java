@@ -50,7 +50,7 @@ public class EvaluationService {
         if(value==null || value.isBlank() || value.length()>max)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,label+"长度不合法");
     }
-    static void validateExactText(String value,int max,String label){
+    public static void validateExactText(String value,int max,String label){
         validate(value,max,label);
         if(cn.acx.cognitive.OutputVerification.hasInvalidEncoding(value)||!cn.acx.cognitive.OutputVerification.hasVisibleOutput(value))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,label+"包含异常字符或无可见内容");

@@ -7,11 +7,24 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/tasks")
 public class TaskController {
     private final TaskService service;
-    public TaskController(TaskService service){this.service=service;}
+    private final cn.acx.task.TaskArtifactStore artifacts;
+    public TaskController(TaskService service,cn.acx.task.TaskArtifactStore artifacts){this.service=service;this.artifacts=artifacts;}
     @GetMapping public Object list(){return service.list();}
     @PostMapping public Object create(@RequestBody TaskService.Create input){return service.create(input);}
     @GetMapping("/{id}") public Object detail(@PathVariable UUID id){return service.detail(id);}
     @PostMapping("/{id}/approve") public Object approve(@PathVariable UUID id){return service.approve(id);}
     @PostMapping("/{id}/retry") public Object retry(@PathVariable UUID id){return service.retry(id);}
+    @PostMapping("/{id}/artifact") public Object materialize(@PathVariable UUID id){return artifacts.ensure(id);}
+    @GetMapping("/{id}/artifact") public Object artifact(@PathVariable UUID id){return artifacts.metadata(id);}
+    @GetMapping("/{id}/artifact/download") public org.springframework.http.ResponseEntity<byte[]> download(@PathVariable UUID id){
+        var file=artifacts.read(id);
+        return org.springframework.http.ResponseEntity.ok()
+            .header("Content-Disposition","attachment; filename=\""+file.metadata().filename()+"\"")
+            .header("X-Content-Type-Options","nosniff")
+            .header("Cache-Control","no-store")
+            .header("X-ACX-Content-SHA256",file.metadata().sha256())
+            .contentType(org.springframework.http.MediaType.parseMediaType("text/plain;charset=UTF-8"))
+            .contentLength(file.content().length).body(file.content());
+    }
     @PostMapping("/{id}/cancel") public Object cancel(@PathVariable UUID id){return service.cancel(id);}
 }

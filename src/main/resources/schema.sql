@@ -389,3 +389,13 @@ CREATE TABLE IF NOT EXISTS acx_budget_pilot_events (
  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
  PRIMARY KEY(model_id,revision)
 );
+
+-- Server-generated, bounded, immutable text deliverables.
+CREATE TABLE IF NOT EXISTS acx_task_artifacts (
+ task_id UUID PRIMARY KEY REFERENCES acx_tasks(id) ON DELETE CASCADE,
+ step_no INTEGER NOT NULL,
+ content BYTEA NOT NULL CHECK(octet_length(content) BETWEEN 1 AND 64000),
+ sha256 CHAR(64) NOT NULL CHECK(sha256 ~ '^[a-f0-9]{64}$'),
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ FOREIGN KEY(task_id,step_no) REFERENCES acx_task_steps(task_id,step_no) ON DELETE CASCADE
+);
