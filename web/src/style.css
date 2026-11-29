@@ -979,3 +979,12 @@ pre,code{overflow-wrap:anywhere}
 .tool-catalog-item p{font-size:13px;color:#526781;margin:5px 0}
 .tool-catalog-item small{font-size:12px;color:#62748b;overflow-wrap:anywhere}
 @media(max-width:520px){.tool-catalog-item{grid-template-columns:40px minmax(0,1fr)}.tool-catalog-item .tag{grid-column:2;justify-self:start}}
+
+.text-statistics-panel textarea{width:100%;resize:vertical;min-height:120px;line-height:1.65}
+.text-statistics-panel .actions{margin-top:12px}
+.text-tool-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-top:18px}
+.text-tool-metrics>div{min-width:0;padding:15px 16px;background:#f7f9fc;border:1px solid #dce5ef;border-radius:10px}
+.text-tool-metrics small{display:block;color:#526781;font-size:12px;line-height:1.5}
+.text-tool-metrics strong{display:block;margin-top:7px;color:#243b56;font-size:24px;font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+@media(max-width:760px){.text-tool-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:360px){.text-tool-metrics{grid-template-columns:1fr}}
