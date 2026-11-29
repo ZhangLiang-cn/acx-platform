@@ -17,19 +17,26 @@ public class ModelEvaluationEvidence {
     public record Profile(String modelId,String modelName,Summary direct,Summary enhanced,Summary retryControl){}
     private record EvidenceRow(String modelId,String mode,Sample sample){}
     public List<Profile> profiles(){
-        var models=gateway.list();
+        List<ModelGateway.ModelView> models;
+        var fingerprints=new HashMap<String,String>();
+        synchronized(gateway){
+            models=gateway.list();
+            for(var m:models)fingerprints.put(m.id(),ModelGateway.evaluationFingerprint(gateway.configurationIdentity(m.id())));
+        }
         if(models.isEmpty())return List.of();
         // Bound each configured model to 100 recent runs in a single database round trip.
-        String values=String.join(",",Collections.nCopies(models.size(),"(?,?)"));
+        String values=String.join(",",Collections.nCopies(models.size(),"(CAST(? AS text),CAST(? AS text),CAST(? AS text))"));
         var args=new ArrayList<Object>();
-        for(var m:models){args.add(m.id());args.add(m.name());}
+        for(var m:models){args.add(m.id());args.add(m.name());args.add(fingerprints.get(m.id()));}
+        args.add(EvaluationService.PROTOCOL_VERSION);args.add(512);
         var rows=jdbc.query("""
-            WITH configured(model_id,model_name) AS (VALUES %s)
+            WITH configured(model_id,model_name,config_fingerprint) AS (VALUES %s)
             SELECT m.model_id,e.mode,e.outcome,e.passed,e.calls,e.error_code,e.tokens,e.latency_ms
             FROM configured m
             CROSS JOIN LATERAL (
                 SELECT id FROM acx_eval_runs
                 WHERE model_id=m.model_id AND model_name=m.model_name
+                  AND config_fingerprint=m.config_fingerprint AND protocol_version=? AND max_output_tokens=?
                   AND created_at>=now()-interval '30 days' AND created_at<=now()
                 ORDER BY created_at DESC,id DESC LIMIT 100
             ) r
