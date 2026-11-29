@@ -33,7 +33,7 @@ ACX Compose 默认同时部署 Ollama 服务，模型文件持久化在独立的
 ## 升级、备份与卸载
 
 - 升级：双击 `update.bat`。脚本会备份 PostgreSQL 与 .env，拉取更新，并使用无缓存构建重建 ACX。
-- 卸载：双击 `uninstall.bat`，输入 KEEP 仅移除容器并保留数据库与模型；输入 DELETE 并二次确认才会删除所有持久化数据。
+- 卸载：双击 `uninstall.bat`，输入 KEEP 仅移除容器并保留数据库与模型；输入 DELETE 并二次确认才会删除数据库卷、本地模型卷、.env 凭据和 backups 备份目录。
 - 手动操作时不要执行 `docker compose down -v`，除非确实要清空 ACX 数据。
 - 必须备份 .env 中的 ACX_CREDENTIAL_KEY；丢失或更换后，旧的加密 API Key 将无法解密。
 
