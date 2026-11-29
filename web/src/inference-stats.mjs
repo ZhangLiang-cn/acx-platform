@@ -1,3 +1,7 @@
+// Unicode whitespace, format and control characters alone are not visible output.
+export function hasVisibleOutput(value){
+ return typeof value==='string'&&/[^\p{White_Space}\p{Cf}\p{Cc}]/u.test(value)
+}
 // Aggregate only known measurements; zero is valid, missing is not zero.
 export function summarizeInference(rows){
  const responses=rows.map(r=>r.response);
@@ -10,8 +14,8 @@ export function summarizeInference(rows){
  const mid=Math.floor(times.length/2);
  const calls=rows.map(({request,response})=>response.calls??(response.cacheHit===true||response.coalesced===true||response.outputBudgetStrategy==='DETERMINISTIC'?0:request.mode==='direct'?1:null)).filter(v=>Number.isSafeInteger(v)&&v>=0);
  const callSum=calls.reduce((a,b)=>a+b,0);
- const complete=responses.filter(r=>typeof r.content==='string'&&r.content.trim()&&r.finishReason==='stop').length;
- return {total:rows.length,output:responses.filter(r=>typeof r.content==='string'&&r.content.trim()).length,
+ const complete=responses.filter(r=>hasVisibleOutput(r.content)&&r.finishReason==='stop').length;
+ return {total:rows.length,output:responses.filter(r=>hasVisibleOutput(r.content)).length,
  models:new Set(rows.filter(r=>r.response.outputBudgetStrategy!=='DETERMINISTIC').map(r=>r.response.selectedModel||r.request.model)).size,
  deterministic,cacheHits,coalesced,
  knownTokens:tokens.length,tokens:tokens.length&&Number.isSafeInteger(sum)?sum:null,
