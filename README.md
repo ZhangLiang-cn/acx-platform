@@ -5,17 +5,46 @@
 ## v0.1 开发预览
 真实云端 / 本地 OpenAI-compatible 模型调用、原始 / 固定指令 / 验证反馈 / 盲重试四组对照实验、精确答案验证、受限修复、实际用量与延迟记录、PostgreSQL 持久化、中文 Vue 管理界面、可启停文本技能、增强工作区、受控 Web 模型配置。不是生产版本；尚未通过真实模型及部署验收，不宣称模型能力已提升。
 
-## 启动
-需要 Docker Compose。复制 .env.example 为 .env，设置至少 32 字符的 ACX_ADMIN_KEY、数据库密码、真实模型 ID 和 API Key。不得提交 .env。
+## Windows 一键安装
 
-    docker compose up --build -d
-    docker compose logs -f acx
+推荐 Windows 10/11 + Docker Desktop + WSL 2。安装程序会自动生成 ACX 管理密钥、PostgreSQL 密码与模型凭据加密密钥；**安装时不需要填写任何云模型 API Key**。
 
-打开 http://127.0.0.1:18790，输入 ACX_ADMIN_KEY。模型中心中“已配置”不等于“可用”；使用实测按钮发起真实推理（可能产生费用）。
-云模型配置使用供应商提供的兼容 API 根路径（通常含 /v1），本地模型例如 Ollama 的 /v1。容器通过 host.docker.internal 访问宿主机；Linux 配置见 compose。宿主推理服务必须允许来自 Docker 网络的访问，并通过防火墙限制来源，禁止公开到公网。也可以直接使用受信任的局域网地址。
+以 PowerShell 运行：
+
+    Set-ExecutionPolicy -Scope Process Bypass
+    .\install.ps1
+
+安装程序默认只监听本机回环地址；首次安装可选择是否允许可信局域网访问。启动后打开 http://127.0.0.1:18790，使用安装程序显示的 ACX 管理密钥登录。忘记密钥可在本机 .env 中读取，切勿分享该文件。
+
+## 安装后配置云模型
+
+进入 ACX「模型中心」→「添加模型」，选择已预置的官方兼容 API 地址，填写真实模型 ID 和供应商官方 API Key。凭据由安装时生成的 AES-256-GCM 密钥加密后保存在 PostgreSQL 中，不会回显。云模型必须填写密钥；本地 Ollama 模型不需要 API Key。
+
+默认允许的兼容端点包括 OpenAI、DeepSeek、阿里云百炼兼容模式、智谱、Moonshot、SiliconFlow 与内置 Ollama。若需接入其他供应商，需由管理员把其官方 HTTPS 根地址加入 ACX_ALLOWED_PROVIDER_URLS 白名单后重启服务。
+
+## 内置 Ollama 本地模型
+
+ACX Compose 默认同时部署 Ollama 服务，模型文件持久化在独立的 acx-ollama 数据卷中。进入「模型中心」的「内置本地模型引擎」，输入 Ollama 模型标签（例如 qwen3:4b 或 deepseek-r1:8b），即可下载、查看、接入模型注册表或删除本地文件。11434 端口不映射到宿主机公网，只在 ACX 内部 Docker 网络通信。
+
+默认以 CPU 模式运行；GPU 加速需要宿主机驱动、Docker GPU 运行时与对应 Compose 配置。模型下载会占用磁盘空间和网络流量，下载前请确认可用容量。
+
+## 升级、备份与卸载
+
+- 升级：运行 `.\update.ps1`。脚本会先备份 PostgreSQL，再更新源码并重建服务。
+- 卸载：运行 `.\uninstall.ps1`，输入 KEEP 仅移除容器并保留数据库与模型；输入 DELETE 并二次确认才会删除所有持久化数据。
+- 手动操作时不要执行 `docker compose down -v`，除非确实要清空 ACX 数据。
+- 必须备份 .env 中的 ACX_CREDENTIAL_KEY；丢失或更换后，旧的加密 API Key 将无法解密。
+
+## 安全边界
+
+ACX 当前是单管理员密钥的研发预览版，不是多租户生产认证系统。默认仅本机访问；如开放可信局域网，仍应使用防火墙限制访问，不要暴露到公网。实验数据、任务内容、标准答案和模型输出会写入本地数据库，不应输入未获授权的敏感信息。
 
 ## 接口
 - GET /api/v1/models — 配置状态
+- GET /api/v1/ollama — 本地 Ollama 运行状态与已下载模型
+- POST /api/v1/ollama/pulls — 启动本地模型下载
+- GET /api/v1/ollama/pulls/{id} — 查询下载进度
+- POST /api/v1/ollama/models/delete — 删除本地模型
 - POST /api/v1/models/{id}/probe — 真实推理测试
 - POST /api/v1/chat — 单次真实模型调用
 - POST /api/v1/evaluations/run — 四组对照实验
@@ -26,7 +55,7 @@
 管理和兼容接口使用 Authorization: Bearer <ACX_ADMIN_KEY>，或 X-ACX-Key。实验结果含用户题目、标准答案及模型输出，保存于本地数据库，不应输入敏感数据。管理密钥是单用户开发预览方案，非多租户认证系统。
 
 ## 验证
-CI 执行 Maven 单元测试和 Vue 构建。对照实验使用固定模型、相同输入与每次生成上限，ACX 最多额外一次修复，分别报告实际调用次数、延迟、Token（供应商未提供则显示未知）。当前仅精确答案验证，不适用于开放式任务，不作为通用能力提升证明。
+CI 分开执行 Maven 单元测试、前端单元测试、前端生产构建；Docker 镜像构建再次执行前后端验证。对照实验使用固定模型、相同输入与每次生成上限，ACX 最多额外一次修复，分别报告实际调用次数、延迟、Token（供应商未提供则显示未知）。当前仅精确答案验证，不适用于开放式任务，不作为通用能力提升证明。
 
 ## 路线
 v0.1 模型网关与实验室 → v0.2 技能 / RAG / 记忆 → v0.3 DAG / MCP / 独立验证 → v0.4 自主进化与评测 → v1.0 安全、节点代理、低成本部署。
