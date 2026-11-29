@@ -148,7 +148,8 @@ public class TaskService {
         finish(claim,answer,error);
     }
     static String validateOutput(ModelGateway.Answer answer,String expected){
-        if(answer==null||answer.content()==null||answer.content().isBlank())return "模型返回空输出";
+        if(answer==null||!cn.acx.cognitive.OutputVerification.hasVisibleOutput(answer.content()))return "模型返回空输出";
+        if(cn.acx.cognitive.OutputVerification.hasInvalidEncoding(answer.content()))return "模型输出包含异常文本编码";
         if(answer.content().length()>16000)return "模型输出超过存储上限";
         if(!"stop".equals(answer.finishReason()))return "模型未报告正常完成（可能截断或未知结束原因）";
         if(expected!=null&&!EvaluationService.matches(answer.content(),expected))return "最终答案未通过独立精确匹配校验";
@@ -172,7 +173,7 @@ public class TaskService {
             Long tokens=a==null?null:a.tokens();
             jdbc.update("UPDATE acx_tasks SET tokens=CASE WHEN tokens IS NULL OR CAST(? AS bigint) IS NULL OR tokens::numeric+CAST(? AS numeric)>9223372036854775807 THEN NULL ELSE tokens+CAST(? AS bigint) END WHERE id=?",tokens,tokens,tokens,c.taskId());
             jdbc.update("UPDATE acx_task_steps SET state=?,output=?,error=?,tokens=?,latency_ms=?,lease_id=NULL,lease_until=NULL WHERE task_id=? AND step_no=?",
-                error==null?"DONE":"FAILED",a==null?null:bounded(a.content(),16000),error,tokens,a==null?null:a.latencyMs(),c.taskId(),c.number());
+                error==null?"DONE":"FAILED",a==null||cn.acx.cognitive.OutputVerification.hasInvalidEncoding(a.content())?null:bounded(a.content(),16000),error,tokens,a==null?null:a.latencyMs(),c.taskId(),c.number());
             if(error!=null){state(c.taskId(),"FAILED");event(c.taskId(),"STEP_FAILED","节点 "+c.number()+"："+error);}
             else if(c.last()){
                 state(c.taskId(),"COMPLETED");
