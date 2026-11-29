@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {routePreflight,healthStates,sortRouteDecisions} from '../src/route-preflight.mjs';
+import {routePreflight,healthStates,sortRouteDecisions,validRoutePrice} from '../src/route-preflight.mjs';
 const models=[{id:'a',type:'LOCAL'},{id:'b',type:'CLOUD'},{id:'c',type:'LOCAL'}];
 const now=Date.parse('2026-11-29T00:00:00Z');
 const profiles=[{modelId:'a',state:'RESPONDED',latencyMs:12,testedAt:'2026-11-28T23:00:00Z'},{modelId:'b',state:'RESPONDED',latencyMs:12,testedAt:'2026-11-28T23:00:00Z'},{modelId:'c',state:'STALE'}];
@@ -96,4 +96,18 @@ test('local-first preview ranks local candidates ahead of cloud without promotin
  assert.deepEqual(sortRouteDecisions(result.decisions,samples,'LOCAL_FIRST',now).map(d=>d.modelId),['z-local','a-cloud','b-local']);
  assert.equal(result.decisions.find(d=>d.modelId==='z-local').modelType,'LOCAL');
  assert.deepEqual(sortRouteDecisions(result.decisions,samples,'LOW_LATENCY',now).map(d=>d.modelId),['a-cloud','z-local','b-local']);
+});
+
+test('price validation rejects unsupported currencies and invalid rates',()=>{
+ const price={currency:'CNY',inputRate:0,outputRate:1000000};
+ assert.equal(validRoutePrice(price,'CNY'),true);
+ assert.equal(validRoutePrice({...price,currency:'USD'},'USD'),true);
+ for(const currency of [undefined,null,'EUR','', 'cny']) {
+  assert.equal(validRoutePrice({...price,currency},currency),false);
+  assert.equal(routePreflight(models,profiles,{a:{...price,currency}},{},'LOW_COST',currency,now).candidates.length,0);
+ }
+ for(const rate of [null,undefined,'0',-1,Infinity,NaN,1000001]){
+  assert.equal(validRoutePrice({...price,inputRate:rate},'CNY'),false);
+  assert.equal(validRoutePrice({...price,outputRate:rate},'CNY'),false);
+ }
 });
