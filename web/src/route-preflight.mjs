@@ -5,7 +5,10 @@ export function routePreflight(models, profiles, prices, capabilities, strategy,
  const health=healthStates(profiles,now);
  const candidates=[],excluded={health:0,local:0,price:0,capability:0};
  if(!['LOCAL_FIRST','LOCAL_ONLY','LOW_LATENCY','LOW_COST','CAPABILITY'].includes(strategy))return {candidates,excluded,invalidStrategy:true};
- for(const m of models){
+ const seen=new Set();
+ for(const m of Array.isArray(models)?models:[]){
+  if(!m||typeof m.id!=='string'||!m.id.trim()||seen.has(m.id))continue;
+  seen.add(m.id);
   if(health.get(m.id)!=='RESPONDED'){excluded.health++;continue}
   if(strategy==='LOCAL_ONLY'&&m.type!=='LOCAL'){excluded.local++;continue}
   if(strategy==='LOW_COST'&&(!Object.hasOwn(prices??{},m.id)||!validPrice(prices[m.id]))){excluded.price++;continue}
