@@ -1,3 +1,4 @@
+import {isValidEvaluation} from './evaluation-stats.mjs'
 // Exact two-sided McNemar test on discordant pairs; weights normalized around the binomial mode.
 // Starting at 2^-n underflows for large samples even when the true p-value is substantial.
 export function exactMcNemar(acxOnly,controlOnly){
@@ -24,7 +25,7 @@ export function pairedStats(records){
  for(const rows of groups.values()){
   const aa=rows.filter(r=>r.mode==='ACX'),bb=rows.filter(r=>r.mode==='RETRY_CONTROL')
   const a=aa[0],b=bb[0]
-  if(aa.length!==1||bb.length!==1||a.error_code||b.error_code||typeof a.passed!=='boolean'||typeof b.passed!=='boolean'){excluded++;continue}
+  if(aa.length!==1||bb.length!==1||!isValidEvaluation(a)||!isValidEvaluation(b)){excluded++;continue}
   // Reject pairs whose recorded experimental conditions disagree.
   if(['model_id','model_name','question','expected','max_output_tokens'].some(key=>(a[key]??null)!==(b[key]??null))){excluded++;mismatched++;continue}
   total++;
