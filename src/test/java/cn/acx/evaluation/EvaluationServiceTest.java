@@ -28,4 +28,13 @@ class EvaluationServiceTest {
         assertThrows(org.springframework.web.server.ResponseStatusException.class,
             ()->EvaluationService.validate("12345",4,"input"));
     }
+    @Test void malformedAndInvisibleOutputsCannotPass(){
+        for(String value:new String[]{"\u200B\uFEFF","42"+(char)0,"42"+(char)0xD800}){
+            var answer=new cn.acx.model.ModelGateway.Answer(value,10L,5L,5L,"stop",1);
+            assertFalse(EvaluationService.completeMatch(answer,value));
+            assertNotNull(EvaluationService.incompleteReason(answer));
+        }
+        var valid=new cn.acx.model.ModelGateway.Answer("中文😀",10L,5L,5L,"stop",1);
+        assertTrue(EvaluationService.completeMatch(valid,"中文😀"));
+    }
 }
