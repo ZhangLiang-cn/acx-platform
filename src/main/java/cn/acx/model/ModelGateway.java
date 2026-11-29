@@ -128,6 +128,20 @@ public class ModelGateway {
         return models.values().stream().map(m -> new ModelView(m.id,m.name,m.type,"CONFIGURED")).toList();
     }
     public Object configurationIdentity(String id){return models.get(id);}
+    // Stable fingerprint of non-secret routing configuration, NOT the provider's weight version.
+    // API keys deliberately never enter the fingerprint or evaluation records.
+    public static String evaluationFingerprint(Object identity){
+        if(!(identity instanceof Model m))return null;
+        try{
+            var digest=java.security.MessageDigest.getInstance("SHA-256");
+            for(String part:List.of("acx-endpoint-v1",m.id,m.name,m.type,m.url)){
+                byte[] bytes=part.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                digest.update(java.nio.ByteBuffer.allocate(4).putInt(bytes.length).array());
+                digest.update(bytes);
+            }
+            return java.util.HexFormat.of().formatHex(digest.digest());
+        }catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException("SHA-256 unavailable",e);}
+    }
     public String modelName(String id) { return require(id).name; }
     private Model require(String id) {
         Model m=models.get(id);
