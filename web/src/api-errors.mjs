@@ -25,7 +25,11 @@ export function responseError(status,data){
   const hint=HTTP_HINTS[status];
   const critical=[402,408,429,503,504].includes(status);
   if(critical&&detail&&hint) return hint+' '+detail.trim();
-  return detail?.trim()||hint||(status>=500?'服务端异常（HTTP '+status+'），请核实操作结果。':'请求失败（HTTP '+status+'）');
+  if(status>=500&&!hint){
+    const fallback='服务端异常（HTTP '+status+'），请核实操作结果。';
+    return detail?fallback+' '+detail.trim():fallback;
+  }
+  return detail?.trim()||hint||('请求失败（HTTP '+status+'）');
 }
 export function transportError(write,timeout,reading=false){
   if(timeout) return reading
