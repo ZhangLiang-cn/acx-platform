@@ -591,4 +591,18 @@ class CognitiveServiceTest {
         assertEquals(32L,result.tokens());
         verify(gateway).generate(eq("local"),argThat(ms->ms.stream().anyMatch(m->m.get("content").contains("初稿使用了有效来源标签：S1"))),eq(1024));
     }
+    @Test void missingEvidenceCanTriggerOneBoundedUpgrade(){
+        var gateway=mock(ModelGateway.class);var health=mock(ModelHealthService.class);var context=mock(ContextStore.class);
+        when(context.search("question",true,false)).thenReturn(List.of(new ContextStore.Hit(UUID.randomUUID(),"KNOWLEDGE","manual","fixture",0,"evidence",2.0)));
+        when(health.selectByCapability(anyString())).thenReturn(candidate("light"));
+        when(health.selectUpgrade("light")).thenReturn(Optional.of(candidate("standard")));
+        when(gateway.generate(eq("light"),anyList(),eq(512))).thenReturn(new ModelGateway.Answer("draft",10L,7L,3L,"stop",1));
+        when(gateway.generate(eq("standard"),anyList(),eq(512))).thenReturn(new ModelGateway.Answer("answer [S1]",20L,10L,10L,"stop",2));
+        var result=new CognitiveService(gateway,mock(SkillRegistry.class),context,health)
+            .run(new CognitiveService.Request("acx-auto","question",List.of(),true,false,false,512,true,"CAPABILITY",null,true));
+        assertEquals("COMPLETED",result.escalationStatus());
+        assertEquals(2,result.calls());
+        assertEquals(List.of("S1"),result.citationAudit().recognized());
+        assertEquals(30L,result.tokens());
+    }
 }
