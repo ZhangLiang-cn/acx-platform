@@ -1,9 +1,11 @@
 <script setup lang="ts">
-import {ref,computed,onUnmounted} from 'vue'
-import type {DatasetItem,DatasetSummary,DatasetBatchRequest,DatasetBatchResult} from '../evaluation-dataset'
-const props=defineProps<{models:{id:string,name:string}[],busy:boolean,list:()=>Promise<DatasetSummary[]>,create:(input:{title:string,items:DatasetItem[]})=>Promise<DatasetSummary>,makeBatches:(id:string,input:DatasetBatchRequest)=>Promise<DatasetBatchResult>,remove:(id:string)=>Promise<unknown>}>()
+import {ref,computed,onUnmounted,watch} from 'vue'
+import DatasetRepeatPanel from './DatasetRepeatPanel.vue'
+import type {DatasetItem,DatasetSummary,DatasetBatchRequest,DatasetBatchResult,DatasetGroup,DatasetRepeatReport} from '../evaluation-dataset'
+const props=defineProps<{models:{id:string,name:string}[],busy:boolean,list:()=>Promise<DatasetSummary[]>,create:(input:{title:string,items:DatasetItem[]})=>Promise<DatasetSummary>,makeBatches:(id:string,input:DatasetBatchRequest)=>Promise<DatasetBatchResult>,remove:(id:string)=>Promise<unknown>,groups:(id:string)=>Promise<DatasetGroup[]>,report:(id:string,groupId:string)=>Promise<DatasetRepeatReport>}>()
 const emit=defineEmits<{batches:[]}>()
 const title=ref(''),source=ref(''),rows=ref<DatasetSummary[]|null>(null),selected=ref(''),model=ref(''),partition=ref<'DEV'|'HOLDOUT'>('HOLDOUT'),offset=ref(0),count=ref(1),repeats=ref(1),budget=ref(128),working=ref(false),error=ref(''),result=ref<DatasetBatchResult|null>(null)
+watch([selected,model,partition,offset,count,repeats,budget],()=>{result.value=null})
 let generation=0
 onUnmounted(()=>generation++)
 const dataset=computed(()=>rows.value?.find(r=>r.id===selected.value))
@@ -53,7 +55,8 @@ function remove(){
  <div class="fields"><label>分区<select v-model="partition" :disabled="busy||working" @change="offset=0;count=1"><option value="DEV">开发集</option><option value="HOLDOUT">留出集</option></select></label><label>模型<select v-model="model" :disabled="busy||working"><option value="">请选择</option><option v-for="m in models" :key="m.id" :value="m.id">{{m.name}}</option></select></label><label>起始偏移（从0开始）<input v-model.number="offset" type="number" min="0" :max="Math.max(0,available-1)" :disabled="busy||working"></label><label>每批题数<input v-model.number="count" type="number" min="1" max="10" :disabled="busy||working"></label><label>重复次数<select v-model.number="repeats" :disabled="busy||working"><option v-for="n in [1,2,3]" :key="n" :value="n">{{n}}</option></select></label><label>单次输出上限<select v-model.number="budget" :disabled="busy||working"><option v-for="n in [32,64,128,256,512]" :key="n" :value="n">{{n}} Token</option></select></label></div>
  <p>所选分区 {{available}} 题 · 最多 {{count*repeats*6}} 次模型调用 · 请求输出上限 {{count*repeats*6*budget}} Token（不含输入）。</p>
  <button type="button" class="primary" :disabled="busy||working||!valid" @click="generate">生成重复实验草稿</button>
- <div v-if="result" class="info"><strong>已创建 {{result.batchIds.length}} 个草稿</strong><p>请在评测批次中分别启动。来源指纹与分区已保存。</p><small v-for="id in result.batchIds" :key="id" class="batch-id">{{id}}</small></div>
+ <div v-if="result" class="info"><strong>已创建 {{result.batchIds.length}} 个草稿</strong><p>实验组 {{result.groupId}}</p><p>请在评测批次中分别启动。来源指纹与分区已保存。</p><small v-for="id in result.batchIds" :key="id" class="batch-id">{{id}}</small></div>
+ <DatasetRepeatPanel :key="dataset.id" :dataset-id="dataset.id" :busy="busy||working" :list="groups" :read="report"/>
  </template></template>
 </section>
 </template>

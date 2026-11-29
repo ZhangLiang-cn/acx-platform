@@ -44,6 +44,8 @@ curl -fsS --max-time 10 "$base/api/v1/evaluations/equal-budget" "${auth[@]}" | j
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/evaluations/equal-budget/00000000-0000-0000-0000-000000000000" "${auth[@]}")" == 404 ]]
 dataset=$(curl -fsS --max-time 10 "$base/api/v1/evaluation-datasets" "${auth[@]}" -H 'Content-Type: application/json' -d '{"title":"CI dataset","items":[{"split":"DEV","question":"1+1","expected":"2"},{"split":"HOLDOUT","question":"2+3","expected":"5"}]}' | jq -er '.id')
 curl -fsS --max-time 10 "$base/api/v1/evaluation-datasets" "${auth[@]}" | jq -e --arg id "$dataset" 'any(.[]; .id == $id and .devCount == 1 and .holdoutCount == 1 and (has("expected")|not))'
+curl -fsS --max-time 10 "$base/api/v1/evaluation-datasets/$dataset/groups" "${auth[@]}" | jq -e 'type == "array" and length == 0'
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/evaluation-datasets/$dataset/groups/00000000-0000-0000-0000-000000000000" "${auth[@]}")" == 404 ]]
 curl -fsS --max-time 10 "$base/api/v1/evaluation-datasets/$dataset/delete" "${auth[@]}" -H 'Content-Type: application/json' -d '{}' | jq -e '.deleted == true'
 memory='{"kind":"MEMORY","title":"CI fixture","source":"CI only","content":"ACX CI persistence fixture"}'
 id=$(curl -fsS --max-time 10 "$base/api/v1/context" "${auth[@]}" -H 'Content-Type: application/json' -d "$memory" | jq -er '.id')
