@@ -38,3 +38,10 @@ test('decoder remains invalid after a malformed frame or trailing event',()=>{
   assert.throws(()=>d.finish(),/已结束/);
  }
 });
+
+test('invisible-only output and whitespace finish reasons cannot complete',()=>{
+ for(const content of [' ','\u200b','\u0000','\n']){
+  const d=createStreamDecoder(()=>{});assert.throws(()=>d.push(encode(delta(content)+done(content))),/校验失败/);
+ }
+ const d=createStreamDecoder(()=>{});assert.throws(()=>d.push(encode(delta('ok')+done('ok',{finishReason:'  '}))),/校验失败/);
+});
