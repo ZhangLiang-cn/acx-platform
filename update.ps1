@@ -27,7 +27,9 @@ if ($LASTEXITCODE -ne 0) {
     docker compose logs --tail 100 acx
     throw "Image build failed. Existing containers and persistent volumes were retained."
 }
-docker compose up -d --no-deps --force-recreate acx
+docker compose up -d postgres ollama
+if ($LASTEXITCODE -ne 0) { throw "PostgreSQL or Ollama service could not be started." }
+docker compose up -d --force-recreate acx
 if ($LASTEXITCODE -ne 0) {
     docker compose logs --tail 100 acx
     throw "ACX restart failed. PostgreSQL and Ollama data volumes were retained."
