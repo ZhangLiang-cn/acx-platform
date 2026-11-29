@@ -49,6 +49,11 @@ public class EvaluationService {
         if(value==null || value.isBlank() || value.length()>max)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,label+"长度不合法");
     }
+    static void validateExactText(String value,int max,String label){
+        validate(value,max,label);
+        if(cn.acx.cognitive.OutputVerification.hasInvalidEncoding(value)||!cn.acx.cognitive.OutputVerification.hasVisibleOutput(value))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,label+"包含异常字符或无可见内容");
+    }
     public EqualBudgetArchive.Stored runEqualBudget(EqualBudgetExperiment.Request request){
         EqualBudgetExperiment.validate(request);
         if(!runs.tryAcquire())throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"已有评测运行中");
@@ -59,7 +64,8 @@ public class EvaluationService {
     public void deleteEqualBudget(UUID id){equalBudgetArchive.delete(id);}
     public Run run(Request request) {return runForFingerprint(request,null);}
     public Run runForFingerprint(Request request,String expectedFingerprint) {
-        validate(request.question(),8000,"题目");validate(request.expected(),2000,"标准答案");
+        if(request==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"缺少实验请求");
+        validateExactText(request.question(),8000,"题目");validateExactText(request.expected(),2000,"标准答案");
         if(request.budget()<32 || request.budget()>512) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"单次输出预算须为 32 至 512 Token");
         Object identity; String modelName;
         synchronized(gateway){modelName=gateway.modelName(request.modelId());identity=gateway.configurationIdentity(request.modelId());}

@@ -291,3 +291,25 @@ CREATE TABLE IF NOT EXISTS acx_tool_runs (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS acx_tool_runs_recent_idx ON acx_tool_runs(created_at DESC,id DESC);
+
+-- Immutable exact-answer dataset snapshots; batch provenance is retained independently of model settings.
+CREATE TABLE IF NOT EXISTS acx_eval_datasets (
+ id UUID PRIMARY KEY,
+ title VARCHAR(120) NOT NULL,
+ fingerprint VARCHAR(64) NOT NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS acx_eval_dataset_items (
+ dataset_id UUID NOT NULL REFERENCES acx_eval_datasets(id) ON DELETE CASCADE,
+ item_no INTEGER NOT NULL CHECK(item_no BETWEEN 1 AND 100),
+ split TEXT NOT NULL CHECK(split IN ('DEV','HOLDOUT')),
+ question TEXT NOT NULL,
+ expected TEXT NOT NULL,
+ PRIMARY KEY(dataset_id,item_no)
+);
+ALTER TABLE acx_eval_batches ADD COLUMN IF NOT EXISTS dataset_id UUID REFERENCES acx_eval_datasets(id);
+ALTER TABLE acx_eval_batches ADD COLUMN IF NOT EXISTS dataset_fingerprint VARCHAR(64);
+ALTER TABLE acx_eval_batches ADD COLUMN IF NOT EXISTS dataset_split TEXT CHECK(dataset_split IN ('DEV','HOLDOUT'));
+ALTER TABLE acx_eval_batches ADD COLUMN IF NOT EXISTS dataset_offset INTEGER CHECK(dataset_offset>=0);
+ALTER TABLE acx_eval_batches ADD COLUMN IF NOT EXISTS dataset_repeat INTEGER CHECK(dataset_repeat BETWEEN 1 AND 3);
+CREATE INDEX IF NOT EXISTS acx_eval_batches_dataset_idx ON acx_eval_batches(dataset_id);

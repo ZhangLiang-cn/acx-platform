@@ -1,0 +1,121 @@
+package cn.acx.evaluation;
+
+import java.util.*;
+import java.nio.charset.StandardCharsets;
+import java.nio.ByteBuffer;
+import java.security.MessageDigest;
+import java.text.Normalizer;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
+
+@Service
+public class EvaluationDatasetService {
+    public record Item(String split,String question,String expected){}
+    public record Create(String title,List<Item> items){}
+    public record Summary(UUID id,String title,String fingerprint,String createdAt,int devCount,int holdoutCount){}
+    public record BatchRequest(String modelId,int maxOutputTokens,String split,int offset,int count,int repeats){}
+    public record BatchResult(UUID datasetId,String fingerprint,String split,int offset,int count,int repeats,List<UUID> batchIds,int maxCallAttempts,long requestedOutputCap){}
+    private final JdbcTemplate jdbc;
+    private final TransactionTemplate transactions;
+    private final EvaluationBatchService batches;
+    public EvaluationDatasetService(JdbcTemplate jdbc,TransactionTemplate transactions,EvaluationBatchService batches){
+        this.jdbc=jdbc;this.transactions=transactions;this.batches=batches;
+    }
+    private static ResponseStatusException bad(String message){return new ResponseStatusException(HttpStatus.BAD_REQUEST,message);}
+    private static String split(String value){
+        if(!"DEV".equals(value)&&!"HOLDOUT".equals(value))throw bad("测试集分区须为 DEV 或 HOLDOUT");
+        return value;
+    }
+    static List<Item> validate(Create request){
+        if(request==null||request.items()==null||request.items().isEmpty()||request.items().size()>100)throw bad("测试集须含1至100题");
+        EvaluationService.validateExactText(request.title(),120,"测试集名称");
+        var seen=new HashSet<String>();
+        for(var item:request.items()){
+            if(item==null)throw bad("题目不能为空");
+            split(item.split());
+            EvaluationService.validateExactText(item.question(),8000,"题目");
+            EvaluationService.validateExactText(item.expected(),2000,"标准答案");
+            String key=Normalizer.normalize(item.question(),Normalizer.Form.NFKC).strip().replaceAll("(?U)\\s+"," ");
+            if(!seen.add(key))throw bad("存在重复题目（包括跨分区重复）");
+        }
+        return List.copyOf(request.items());
+    }
+    static String fingerprint(List<Item> items){
+        try{
+            var hash=MessageDigest.getInstance("SHA-256");
+            put(hash,"acx-exact-dataset-v1");
+            for(var item:items){put(hash,item.split());put(hash,item.question());put(hash,item.expected());}
+            return HexFormat.of().formatHex(hash.digest());
+        }catch(java.security.NoSuchAlgorithmException e){throw new IllegalStateException(e);}
+    }
+    private static void put(MessageDigest hash,String text){
+        byte[] data=text.getBytes(StandardCharsets.UTF_8);
+        hash.update(ByteBuffer.allocate(4).putInt(data.length).array());hash.update(data);
+    }
+    public Summary create(Create request){
+        var items=validate(request);String fingerprint=fingerprint(items);UUID id=UUID.randomUUID();
+        return transactions.execute(status->{
+            jdbc.execute("LOCK TABLE acx_eval_datasets IN SHARE ROW EXCLUSIVE MODE");
+            Long total=jdbc.queryForObject("SELECT count(*) FROM acx_eval_datasets",Long.class);
+            if(total!=null&&total>=100)throw new ResponseStatusException(HttpStatus.CONFLICT,"最多保留100个测试集");
+            jdbc.update("INSERT INTO acx_eval_datasets(id,title,fingerprint) VALUES (?,?,?)",id,request.title().strip(),fingerprint);
+            int no=0;
+            for(var item:items)jdbc.update("INSERT INTO acx_eval_dataset_items(dataset_id,item_no,split,question,expected) VALUES (?,?,?,?,?)",id,++no,item.split(),item.question(),item.expected());
+            return get(id);
+        });
+    }
+    private static final String SUMMARIES="""
+        SELECT d.id,d.title,d.fingerprint,d.created_at::text,
+            count(i.item_no) FILTER(WHERE i.split='DEV')::integer,
+            count(i.item_no) FILTER(WHERE i.split='HOLDOUT')::integer
+        FROM acx_eval_datasets d LEFT JOIN acx_eval_dataset_items i ON d.id=i.dataset_id
+        """;
+    private static Summary summary(java.sql.ResultSet rs,int n)throws java.sql.SQLException{
+        return new Summary(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),rs.getString(4),rs.getInt(5),rs.getInt(6));
+    }
+    public List<Summary> list(){return jdbc.query(SUMMARIES+" GROUP BY d.id ORDER BY d.created_at DESC,d.id DESC",EvaluationDatasetService::summary);}
+    private Summary get(UUID id){
+        return jdbc.query(SUMMARIES+" WHERE d.id=? GROUP BY d.id",EvaluationDatasetService::summary,id)
+            .stream().findFirst().orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"测试集不存在"));
+    }
+    public BatchResult createBatches(UUID id,BatchRequest request){
+        if(request==null||request.offset()<0||request.offset()>99||request.count()<1||request.count()>10||
+            request.repeats()<1||request.repeats()>3||request.maxOutputTokens()<32||request.maxOutputTokens()>512)
+            throw bad("每批1至10题，重复1至3次，预算32至512 Token");
+        EvaluationService.validate(request.modelId(),200,"模型");
+        String partition=split(request.split());
+        return transactions.execute(status->{
+            // Prevent deletion while snapshots are copied into draft batches.
+            var locked=jdbc.queryForList("SELECT id FROM acx_eval_datasets WHERE id=? FOR KEY SHARE",id);
+            if(locked.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"测试集不存在");
+            var dataset=get(id);
+            var items=jdbc.query("""
+                SELECT question,expected FROM acx_eval_dataset_items WHERE dataset_id=? AND split=?
+                ORDER BY item_no LIMIT ? OFFSET ?
+                """,(rs,n)->new EvaluationBatchService.Item(rs.getString(1),rs.getString(2)),id,partition,request.count(),request.offset());
+            if(items.size()!=request.count())throw bad("所选范围超过分区题数");
+            var ids=new ArrayList<UUID>();
+            for(int repeat=1;repeat<=request.repeats();repeat++){
+                String suffix=" / "+partition+" / "+(request.offset()+1)+"+"+request.count()+" / R"+repeat;
+                String name=dataset.title().substring(0,Math.min(dataset.title().length(),120-suffix.length()))+suffix;
+                UUID batch=batches.create(new EvaluationBatchService.Create(name,request.modelId(),request.maxOutputTokens(),items));
+                jdbc.update("UPDATE acx_eval_batches SET dataset_id=?,dataset_fingerprint=?,dataset_split=?,dataset_offset=?,dataset_repeat=? WHERE id=?",id,dataset.fingerprint(),partition,request.offset(),repeat,batch);
+                ids.add(batch);
+            }
+            int attempts=request.count()*request.repeats()*6;
+            return new BatchResult(id,dataset.fingerprint(),partition,request.offset(),request.count(),request.repeats(),List.copyOf(ids),attempts,(long)attempts*request.maxOutputTokens());
+        });
+    }
+    public void delete(UUID id){
+        transactions.executeWithoutResult(status->{
+            if(jdbc.queryForList("SELECT id FROM acx_eval_datasets WHERE id=? FOR UPDATE",id).isEmpty())
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND,"测试集不存在");
+            if(Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM acx_eval_batches WHERE dataset_id=?)",Boolean.class,id)))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"测试集已关联实验批次，不能删除其来源快照");
+            jdbc.update("DELETE FROM acx_eval_datasets WHERE id=?",id);
+        });
+    }
+}

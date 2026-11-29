@@ -28,8 +28,8 @@ public class EvaluationBatchService {
         if(budget<32||budget>512)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"单次输出预算须为 32 至 512 Token");
         for(var item:input.items()){
             if(item==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"题目不能为空");
-            EvaluationService.validate(item.question(),8000,"题目");
-            EvaluationService.validate(item.expected(),2000,"标准答案");
+            EvaluationService.validateExactText(item.question(),8000,"题目");
+            EvaluationService.validateExactText(item.expected(),2000,"标准答案");
         }
         String name; Object identity;
         synchronized(gateway){name=gateway.modelName(input.modelId());identity=gateway.configurationIdentity(input.modelId());}

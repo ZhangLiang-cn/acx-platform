@@ -158,4 +158,31 @@ class EvaluationBatchDatabaseTest {
 
         }finally{jdbc.update("DELETE FROM acx_eval_batches WHERE id=?",id);}
     }
+
+    @Test void datasetCreatesPinnedRepeatedDraftsAndRejectsCrossSplitDuplicates(){
+        var datasets=new EvaluationDatasetService(jdbc,tx,service());
+        var dev=new EvaluationDatasetService.Item("DEV","1+1","2");
+        var holdout=new EvaluationDatasetService.Item("HOLDOUT","2+2","4");
+        assertThrows(ResponseStatusException.class,()->datasets.create(new EvaluationDatasetService.Create("duplicate",List.of(dev,new EvaluationDatasetService.Item("HOLDOUT"," 1+1 ","2")))));
+        assertThrows(ResponseStatusException.class,()->datasets.create(new EvaluationDatasetService.Create("invalid",List.of(new EvaluationDatasetService.Item("DEV","a"+(char)0,"b")))));
+        var dataset=datasets.create(new EvaluationDatasetService.Create("dataset fixture",List.of(dev,holdout)));
+        try{
+            assertEquals(1,dataset.devCount());assertEquals(1,dataset.holdoutCount());assertEquals(64,dataset.fingerprint().length());
+            assertThrows(ResponseStatusException.class,()->datasets.createBatches(dataset.id(),new EvaluationDatasetService.BatchRequest("fixture",128,"HOLDOUT",0,2,1)));
+            var created=datasets.createBatches(dataset.id(),new EvaluationDatasetService.BatchRequest("fixture",128,"HOLDOUT",0,1,2));
+            assertEquals(2,created.batchIds().size());assertEquals(12,created.maxCallAttempts());
+            assertEquals(1536,created.requestedOutputCap());
+            for(UUID id:created.batchIds()){
+                assertEquals("DRAFT",state(id));
+                assertEquals(dataset.fingerprint(),jdbc.queryForObject("SELECT dataset_fingerprint FROM acx_eval_batches WHERE id=?",String.class,id));
+                assertEquals("2+2",jdbc.queryForObject("SELECT question FROM acx_eval_batch_items WHERE batch_id=?",String.class,id));
+                assertEquals("4",jdbc.queryForObject("SELECT expected FROM acx_eval_batch_items WHERE batch_id=?",String.class,id));
+            }
+            assertThrows(ResponseStatusException.class,()->datasets.delete(dataset.id()));
+            assertNotEquals(dataset.fingerprint(),EvaluationDatasetService.fingerprint(List.of(holdout,dev)));
+        }finally{
+            jdbc.update("DELETE FROM acx_eval_batches WHERE dataset_id=?",dataset.id());
+            datasets.delete(dataset.id());
+        }
+    }
 }
