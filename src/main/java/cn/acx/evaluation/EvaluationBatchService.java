@@ -54,7 +54,16 @@ public class EvaluationBatchService {
     public Map<String,Object> detail(UUID id){
         var rows=jdbc.queryForList("SELECT * FROM acx_eval_batches WHERE id=?",id);
         if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"评测批次不存在");
-        return Map.of("batch",rows.getFirst(),"items",jdbc.queryForList("SELECT * FROM acx_eval_batch_items WHERE batch_id=? ORDER BY item_no",id),"recoveries",jdbc.queryForList("SELECT recovery_no,pending_count,failed_count,recovered_at FROM acx_eval_batch_recoveries WHERE batch_id=? ORDER BY recovery_no DESC",id));
+        var items=jdbc.queryForList("SELECT * FROM acx_eval_batch_items WHERE batch_id=? ORDER BY item_no",id);
+        var results=jdbc.queryForList("""
+            SELECT i.item_no,e.mode,e.passed,e.calls,e.tokens,e.latency_ms,e.error_code,e.outcome
+            FROM acx_eval_batch_items i JOIN acx_eval_results e ON e.run_id=i.run_id
+            WHERE i.batch_id=? ORDER BY i.item_no,e.mode
+            """,id);
+        var grouped=new java.util.HashMap<Object,java.util.List<Map<String,Object>>>();
+        for(var result:results)grouped.computeIfAbsent(result.get("item_no"),k->new java.util.ArrayList<>()).add(result);
+        for(var item:items)item.put("results",grouped.getOrDefault(item.get("item_no"),java.util.List.of()));
+        return Map.of("batch",rows.getFirst(),"items",items,"recoveries",jdbc.queryForList("SELECT recovery_no,pending_count,failed_count,recovered_at FROM acx_eval_batch_recoveries WHERE batch_id=? ORDER BY recovery_no DESC",id));
     }
     public void start(UUID id){
         if(jdbc.update("UPDATE acx_eval_batches SET state='READY',updated_at=now() WHERE id=? AND state IN ('DRAFT','PAUSED') AND EXISTS (SELECT 1 FROM acx_eval_batch_items WHERE batch_id=? AND state='PENDING')",id,id)==0)
