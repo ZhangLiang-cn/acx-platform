@@ -3,7 +3,7 @@ import {isArithmeticCandidate} from './arithmetic-preflight.mjs'
 import {createStreamDecoder} from './stream-decoder.mjs'
 import {inferenceBudget,outputBudgetUsage,inferenceBlockReason as validateInference} from './inference-preflight.mjs'
 import {routePreflight,healthStates} from './route-preflight.mjs'
-import {summarizeInference,hasVisibleOutput} from './inference-stats.mjs'
+import {summarizeInference,hasVisibleOutput,inferenceExecutionKind} from './inference-stats.mjs'
 import {responseError,transportError} from './api-errors.mjs'
 import {pairedStats} from './paired-analysis.mjs'
 import {summarizeEvaluation,compareEvaluationRun} from './evaluation-stats.mjs'
@@ -136,7 +136,7 @@ const inferenceSearch=ref('')
 const inferenceMode=ref('ALL')
 const inferenceOutcome=ref('ALL')
 const inferenceExecution=ref('ALL')
-function inferenceExecutionKind(r:Chat){return r.cacheHit===true?'CACHE':r.coalesced===true?'COALESCED':r.outputBudgetStrategy==='DETERMINISTIC'?'LOCAL':'FRESH'}
+
 const inferenceModel=ref('ALL')
 const inferenceModels=computed(()=>[...new Set(inferenceHistory.value.map(r=>r.response.selectedModel||r.request.model))].sort())
 const visibleInferenceHistory=computed(()=>{const q=inferenceSearch.value.trim().toLowerCase();return inferenceHistory.value.filter(r=>(inferenceExecution.value==='ALL'||inferenceExecutionKind(r.response)===inferenceExecution.value)&&(inferenceMode.value==='ALL'||r.request.mode===inferenceMode.value)&&(inferenceOutcome.value==='ALL'||(inferenceOutcome.value==='OUTPUT'&&hasVisibleOutput(r.response.content))||(inferenceOutcome.value==='EMPTY'&&!hasVisibleOutput(r.response.content))||(inferenceOutcome.value==='COMPLETE'&&hasVisibleOutput(r.response.content)&&r.response.finishReason==='stop')||(inferenceOutcome.value==='INCOMPLETE'&&hasVisibleOutput(r.response.content)&&r.response.finishReason!=='stop'))&&(inferenceModel.value==='ALL'||(r.response.selectedModel||r.request.model)===inferenceModel.value)&&(!q||[r.request.prompt,r.response.selectedModel||r.request.model].some(v=>v.toLowerCase().includes(q))))})
