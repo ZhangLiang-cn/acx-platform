@@ -12,7 +12,7 @@ export function routePreflight(models, profiles, prices, capabilities, strategy,
   seen.add(m.id);
   if(health.get(m.id)!=='RESPONDED'){excluded.health++;decisions.push({modelId:m.id,modelType:m.type,eligible:false,reason:'health',health:health.get(m.id)??'UNTESTED'});continue}
   if(strategy==='LOCAL_ONLY'&&m.type!=='LOCAL'){excluded.local++;decisions.push({modelId:m.id,modelType:m.type,eligible:false,reason:'local',health:health.get(m.id)??'UNTESTED'});continue}
-  if(strategy==='LOW_COST'&&(!Object.hasOwn(prices??{},m.id)||!validRoutePrice(prices[m.id],currency))){excluded.price++;decisions.push({modelId:m.id,modelType:m.type,eligible:false,reason:'price',health:health.get(m.id)??'UNTESTED'});continue}
+  if(strategy==='LOW_COST'&&(!Object.hasOwn(prices??{},m.id)||!validRoutePrice(prices[m.id],currency))){excluded.price++;decisions.push({modelId:m.id,modelType:m.type,eligible:false,reason:'price',priceIssue:!['CNY','USD'].includes(currency)?'UNSUPPORTED_CURRENCY':!Object.hasOwn(prices??{},m.id)||prices[m.id]==null?'MISSING_PRICE':prices[m.id].currency!==currency?'CURRENCY_MISMATCH':'INVALID_RATE',health:health.get(m.id)??'UNTESTED'});continue}
   if(strategy==='CAPABILITY'&&(!Object.hasOwn(capabilities??{},m.id)||!validCapability(capabilities[m.id]))){excluded.capability++;decisions.push({modelId:m.id,modelType:m.type,eligible:false,reason:'capability',health:health.get(m.id)??'UNTESTED'});continue}
   candidates.push(m);
   decisions.push({modelId:m.id,modelType:m.type,eligible:true,reason:null,health:'RESPONDED'});
