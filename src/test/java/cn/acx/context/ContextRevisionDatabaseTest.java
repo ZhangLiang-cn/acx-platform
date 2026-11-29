@@ -40,4 +40,26 @@ class ContextRevisionDatabaseTest {
             assertEquals(revised,jdbc.queryForObject("SELECT content FROM acx_context_chunks WHERE item_id=? AND chunk_index=0",String.class,item.id()));
         } finally {jdbc.update("DELETE FROM acx_context_items WHERE id=?",item.id());}
     }
+    @Test void exactMemoryDuplicatesAreRejectedWithoutDeletingOrMergingRecords(){
+        var ds=new DriverManagerDataSource(System.getenv("ACX_TEST_DB_URL"),System.getenv("ACX_TEST_DB_USER"),System.getenv("ACX_TEST_DB_PASSWORD"));
+        new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(ds);
+        var jdbc=new JdbcTemplate(ds);
+        var tx=new TransactionTemplate(new DataSourceTransactionManager(ds));
+        var store=new ContextStore(jdbc);
+        String text="memory "+UUID.randomUUID(),other="other "+UUID.randomUUID();
+        var first=tx.execute(s->store.create(new ContextStore.Create("MEMORY","fixture","confirmed",text)));
+        try {
+            var error=assertThrows(ResponseStatusException.class,()->tx.execute(s->store.create(new ContextStore.Create("MEMORY","duplicate","other source",text))));
+            assertEquals(409,error.getStatusCode().value());
+            var second=tx.execute(s->store.create(new ContextStore.Create("MEMORY","fixture","confirmed",other)));
+            try {
+                assertThrows(ResponseStatusException.class,()->tx.execute(s->store.update(second.id(),new ContextStore.Update("fixture","confirmed",text,1))));
+                assertEquals(other,store.get(second.id()).content());
+                assertEquals(1,store.get(second.id()).revision());
+                assertEquals(text,store.get(first.id()).content());
+                var meta=tx.execute(s->store.update(first.id(),new ContextStore.Update("updated","confirmed",text,1)));
+                assertEquals(2,meta.revision());
+            } finally {jdbc.update("DELETE FROM acx_context_items WHERE id=?",second.id());}
+        } finally {jdbc.update("DELETE FROM acx_context_items WHERE id=?",first.id());}
+    }
 }
