@@ -9,3 +9,8 @@ export function parseDataset(raw){
   return {question:r.question,expected:r.expected,state:'PENDING'}
  })
 }
+
+// A prepared queue is an immutable execution snapshot, not the current editor draft.
+export function isBatchQueueStale(rowCount,current,prepared){
+ return rowCount>0&&(current.input!==prepared.input||current.model!==prepared.model||current.budget!==prepared.budget);
+}
