@@ -37,6 +37,7 @@ public class VectorStore {
             INSERT INTO acx_context_vectors(item_id,chunk_index,model_fingerprint,dimensions,embedding)
             SELECT item_id,chunk_index,?,?,? FROM acx_context_chunks
             WHERE item_id=? AND chunk_index=? AND content=?
+            FOR SHARE
             ON CONFLICT(item_id,chunk_index) DO UPDATE SET
               model_fingerprint=EXCLUDED.model_fingerprint,dimensions=EXCLUDED.dimensions,
               embedding=EXCLUDED.embedding,indexed_at=now()
