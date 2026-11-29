@@ -329,3 +329,26 @@ CREATE TABLE IF NOT EXISTS acx_eval_group_reviews (
  snapshot JSONB NOT NULL CHECK(jsonb_typeof(snapshot)='object')
 );
 CREATE INDEX IF NOT EXISTS acx_eval_group_reviews_recent_idx ON acx_eval_group_reviews(dataset_id,group_id,created_at DESC,id DESC);
+
+-- Versioned experimental output allocation; baseline remains the default.
+CREATE TABLE IF NOT EXISTS acx_budget_policies (
+ id UUID PRIMARY KEY,
+ title VARCHAR(120) NOT NULL,
+ low_tokens INTEGER NOT NULL CHECK(low_tokens BETWEEN 32 AND 2048),
+ medium_tokens INTEGER NOT NULL CHECK(medium_tokens BETWEEN low_tokens AND 2048),
+ high_tokens INTEGER NOT NULL CHECK(high_tokens BETWEEN medium_tokens AND 2048),
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE TABLE IF NOT EXISTS acx_budget_policy_state (
+ singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+ active_id UUID REFERENCES acx_budget_policies(id),
+ revision INTEGER NOT NULL CHECK(revision>=1)
+);
+INSERT INTO acx_budget_policy_state(singleton,revision) VALUES(1,1) ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS acx_budget_policy_events (
+ revision INTEGER PRIMARY KEY,
+ previous_id UUID REFERENCES acx_budget_policies(id),
+ active_id UUID REFERENCES acx_budget_policies(id),
+ note VARCHAR(500) NOT NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

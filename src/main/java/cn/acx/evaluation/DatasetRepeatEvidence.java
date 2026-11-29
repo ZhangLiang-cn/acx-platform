@@ -44,6 +44,9 @@ public class DatasetRepeatEvidence {
               AND r.protocol_version=? AND r.question=i.question AND r.expected=i.expected
               AND b.dataset_fingerprint=d.fingerprint AND original.question=i.question AND original.expected=i.expected
               AND i.state='DONE' AND i.error IS NULL
+              AND NOT EXISTS (SELECT 1 FROM acx_eval_batch_items duplicate JOIN acx_eval_batches other ON other.id=duplicate.batch_id
+                WHERE other.dataset_group_id=b.dataset_group_id AND duplicate.run_id=i.run_id
+                  AND (duplicate.batch_id<>i.batch_id OR duplicate.item_no<>i.item_no))
             LEFT JOIN acx_eval_results e ON e.run_id=r.id AND e.mode IN ('ACX','RETRY_CONTROL')
             WHERE b.dataset_id=? AND b.dataset_group_id=?
             ORDER BY b.dataset_repeat,i.item_no,e.mode

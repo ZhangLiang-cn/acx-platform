@@ -60,8 +60,10 @@ public class CognitiveService {
     private final ContextStore context;
     private final ModelHealthService health;
     private final HybridRetrievalService hybrid;
+    private final BudgetPolicyService budgets;
     public CognitiveService(ModelGateway gateway,SkillRegistry registry,ContextStore context,ModelHealthService health){this(gateway,registry,context,health,null);}
-    @Autowired public CognitiveService(ModelGateway gateway,SkillRegistry registry,ContextStore context,ModelHealthService health,HybridRetrievalService hybrid){this.gateway=gateway;this.registry=registry;this.context=context;this.health=health;this.hybrid=hybrid;}
+    public CognitiveService(ModelGateway gateway,SkillRegistry registry,ContextStore context,ModelHealthService health,HybridRetrievalService hybrid){this(gateway,registry,context,health,hybrid,null);}
+    @Autowired public CognitiveService(ModelGateway gateway,SkillRegistry registry,ContextStore context,ModelHealthService health,HybridRetrievalService hybrid,BudgetPolicyService budgets){this.gateway=gateway;this.registry=registry;this.context=context;this.health=health;this.hybrid=hybrid;this.budgets=budgets;}
     static boolean visibleOutput(String output){
         return OutputVerification.hasVisibleOutput(output);
     }
@@ -191,7 +193,11 @@ public class CognitiveService {
         if(!refs.isEmpty())user=EVIDENCE_PREFIX+evidence+EVIDENCE_SUFFIX+r.message();
         messages.add(ModelGateway.message("user",user));
         var complexity=TaskComplexity.assess(r.message(),used.size(),refs.size(),r.review());
-        if(adaptiveBudget)outputLimit=switch(complexity.level()){case "LOW"->512;case "HIGH"->2048;default->1024;};
+        String budgetStrategy="FIXED";
+        if(adaptiveBudget){
+            var allocation=budgets==null?BudgetPolicyService.baseline(complexity.level()):budgets.allocate(complexity.level());
+            outputLimit=allocation.tokens();budgetStrategy=allocation.strategy();
+        }
         boolean automatic="acx-auto".equals(r.modelId());
         String routeStrategy=r.routingStrategy()==null?"LOCAL_FIRST":r.routingStrategy();
         int initialInputEstimate=Math.max(1,messages.stream().mapToInt(m->m.get("content").getBytes(java.nio.charset.StandardCharsets.UTF_8).length+16).sum());
@@ -224,7 +230,7 @@ public class CognitiveService {
         stages.add("资料实际占用："+(evidence.length()+(refs.isEmpty()?0:overhead))+" 字符；未使用的资料预算已归还技能空间");
         if(duplicateEvidence>0)stages.add("规范化去重：省略 "+duplicateEvidence+" 个同类型重复资料片段，仅保留排名靠前的来源");
         if(skippedSkills>0)stages.add("上下文预算不足，跳过 "+skippedSkills+" 个技能");
-        stages.add("单次输出上限："+outputLimit+" Token"+(adaptiveBudget?"（复杂度规则自动分配，非最优预算保证）":""));
+        stages.add("单次输出上限："+outputLimit+" Token"+(adaptiveBudget?"（"+budgetStrategy+"，非最优预算保证）":""));
         stages.add("初次输入："+chars+" / "+MAX_CONTEXT_CHARS+" 字符（非 Token）");
         int evidenceChars=evidence.length()+(refs.isEmpty()?0:overhead);
         var contextUsage=new ContextUsage(r.message().length(),policy.length(),chars-r.message().length()-policy.length()-evidenceChars,evidenceChars,r.review()?REVIEW_RESERVE_CHARS:0,skippedSkills,duplicateEvidence,duplicateEvidenceChars,skippedEvidenceByBudget,overlapEvidenceChars);
@@ -283,7 +289,7 @@ public class CognitiveService {
             reviewMessages.add(ModelGateway.message("user",feedback));
             if(reviewMessages.stream().mapToLong(m->m.get("content").length()).sum()>MAX_CONTEXT_CHARS){
                 stages.add("审查输入超出字符预算，保留初始回答");
-                return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,"SKIPPED_BUDGET",MAX_CONTEXT_CHARS,finishReason,auditCitations(output,refs),initialAudit,promptTokens,completionTokens,complexity,List.copyOf(attempts),escalationStatus,contextUsage,outputLimit,adaptiveBudget?"COMPLEXITY_RULES_V1":"FIXED");
+                return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,"SKIPPED_BUDGET",MAX_CONTEXT_CHARS,finishReason,auditCitations(output,refs),initialAudit,promptTokens,completionTokens,complexity,List.copyOf(attempts),escalationStatus,contextUsage,outputLimit,budgetStrategy);
             }
             calls++;
             try{
@@ -322,6 +328,6 @@ public class CognitiveService {
                 stages.add("二次审查调用失败，保留初始回答");
             }
         }
-        return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,reviewStatus,MAX_CONTEXT_CHARS,finishReason,auditCitations(output,refs),initialAudit,promptTokens,completionTokens,complexity,List.copyOf(attempts),escalationStatus,contextUsage,outputLimit,adaptiveBudget?"COMPLEXITY_RULES_V1":"FIXED");
+        return new Response(output,tokens,(System.nanoTime()-started)/1_000_000,calls,used,stages,refs,chars,selectedModel,reviewStatus,MAX_CONTEXT_CHARS,finishReason,auditCitations(output,refs),initialAudit,promptTokens,completionTokens,complexity,List.copyOf(attempts),escalationStatus,contextUsage,outputLimit,budgetStrategy);
     }
 }

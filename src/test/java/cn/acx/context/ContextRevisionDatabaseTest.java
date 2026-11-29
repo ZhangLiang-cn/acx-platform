@@ -151,4 +151,27 @@ class ContextRevisionDatabaseTest {
             assertEquals(1,store.get(id).revision());
         }finally{tx.executeWithoutResult(s->store.delete(id));}
     }
+
+    @Test void experimentalBudgetActivationAndRollbackAreAtomicAndVersioned(){
+        var ds=new DriverManagerDataSource(System.getenv("ACX_TEST_DB_URL"),System.getenv("ACX_TEST_DB_USER"),System.getenv("ACX_TEST_DB_PASSWORD"));
+        new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(ds);
+        var jdbc=new JdbcTemplate(ds);
+        var tx=new TransactionTemplate(new DataSourceTransactionManager(ds));
+        var policies=new cn.acx.cognitive.BudgetPolicyService(jdbc);
+        var baseline=policies.current();
+        var candidate=tx.execute(s->policies.create(new cn.acx.cognitive.BudgetPolicyService.Create("fixture",64,128,256)));
+        try{
+            assertThrows(ResponseStatusException.class,()->tx.execute(s->policies.activate(new cn.acx.cognitive.BudgetPolicyService.Switch(candidate.id(),baseline.revision(),false,"no consent"))));
+            var active=tx.execute(s->policies.activate(new cn.acx.cognitive.BudgetPolicyService.Switch(candidate.id(),baseline.revision(),true,"experiment")));
+            assertEquals(candidate.id(),active.activeId());assertEquals(64,policies.allocate("LOW").tokens());
+            assertThrows(ResponseStatusException.class,()->tx.execute(s->policies.activate(new cn.acx.cognitive.BudgetPolicyService.Switch(null,baseline.revision(),false,"stale"))));
+            var rolled=tx.execute(s->policies.activate(new cn.acx.cognitive.BudgetPolicyService.Switch(null,active.revision(),false,"rollback")));
+            assertNull(rolled.activeId());assertEquals(512,policies.allocate("LOW").tokens());assertEquals(baseline.revision()+2,rolled.revision());
+            assertEquals(rolled.revision(),policies.history().getFirst().revision());
+        }finally{
+            jdbc.update("UPDATE acx_budget_policy_state SET active_id=?,revision=? WHERE singleton=1",baseline.activeId(),baseline.revision());
+            jdbc.update("DELETE FROM acx_budget_policy_events WHERE revision>?",baseline.revision());
+            jdbc.update("DELETE FROM acx_budget_policies WHERE id=?",candidate.id());
+        }
+    }
 }

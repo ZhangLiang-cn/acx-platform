@@ -605,4 +605,18 @@ class CognitiveServiceTest {
         assertEquals(List.of("S1"),result.citationAudit().recognized());
         assertEquals(30L,result.tokens());
     }
+
+    @Test void experimentalPolicyReachesGatewayButFixedBudgetIsUnchanged(){
+        var gateway=mock(ModelGateway.class);
+        var policies=mock(BudgetPolicyService.class);
+        when(policies.allocate("LOW")).thenReturn(new BudgetPolicyService.Allocation(96,"EXPERIMENTAL_BUDGET:fixture"));
+        when(gateway.generate(eq("local"),anyList(),anyInt())).thenReturn(new ModelGateway.Answer("OK",3L,2L,1L,"stop",1));
+        var service=new CognitiveService(gateway,mock(SkillRegistry.class),mock(ContextStore.class),mock(ModelHealthService.class),null,policies);
+        var adaptive=service.run(new CognitiveService.Request("local","hello",List.of(),false,false,false,0));
+        assertEquals(96,adaptive.allocatedOutputTokens());assertEquals("EXPERIMENTAL_BUDGET:fixture",adaptive.outputBudgetStrategy());
+        var fixed=service.run(new CognitiveService.Request("local","hello",List.of(),false,false,false,128));
+        assertEquals(128,fixed.allocatedOutputTokens());assertEquals("FIXED",fixed.outputBudgetStrategy());
+        verify(policies).allocate("LOW");verifyNoMoreInteractions(policies);
+        verify(gateway).generate(eq("local"),anyList(),eq(96));verify(gateway).generate(eq("local"),anyList(),eq(128));
+    }
 }
