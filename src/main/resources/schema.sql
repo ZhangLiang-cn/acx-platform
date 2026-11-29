@@ -59,6 +59,7 @@ CREATE TABLE IF NOT EXISTS acx_context_items (
  content TEXT NOT NULL,
  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE acx_context_items ADD COLUMN IF NOT EXISTS revision INTEGER NOT NULL DEFAULT 1 CHECK(revision>=1);
 CREATE TABLE IF NOT EXISTS acx_context_chunks (
  item_id UUID NOT NULL REFERENCES acx_context_items(id) ON DELETE CASCADE,
  chunk_index INTEGER NOT NULL,
