@@ -43,6 +43,7 @@ public class ContextStore {
         EvaluationService.validate(input.content(),16000,"内容");
         // Single-instance preview; cap storage to bound in-process retrieval.
         jdbc.execute("LOCK TABLE acx_context_items IN SHARE ROW EXCLUSIVE MODE");
+        if("MEMORY".equals(input.kind()))rejectDuplicateMemory(input.content(),null);
         Long count=jdbc.queryForObject("SELECT count(*) FROM acx_context_items",Long.class);
         if(count!=null&&count>=100)throw new ResponseStatusException(HttpStatus.CONFLICT,"当前版本最多保存 100 条资料");
         UUID id=UUID.randomUUID();
@@ -60,12 +61,15 @@ public class ContextStore {
         EvaluationService.validate(input.title(),120,"标题");
         EvaluationService.validate(input.source(),300,"来源");
         EvaluationService.validate(input.content(),16000,"内容");
-        var rows=jdbc.query("SELECT content,revision FROM acx_context_items WHERE id=? FOR UPDATE",
-            (rs,n)->new Object[]{rs.getString(1),rs.getInt(2)},id);
+        // Acquire the same table lock as create before the row lock, preserving write ordering.
+        jdbc.execute("LOCK TABLE acx_context_items IN SHARE ROW EXCLUSIVE MODE");
+        var rows=jdbc.query("SELECT content,revision,kind FROM acx_context_items WHERE id=? FOR UPDATE",
+            (rs,n)->new Object[]{rs.getString(1),rs.getInt(2),rs.getString(3)},id);
         if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"资料不存在");
         var row=rows.getFirst();
         if((Integer)row[1]!=input.revision())throw new ResponseStatusException(HttpStatus.CONFLICT,"资料已被更新，请重新读取后合并修改");
         if(input.revision()==Integer.MAX_VALUE)throw new ResponseStatusException(HttpStatus.CONFLICT,"资料版本已达到上限");
+        if("MEMORY".equals(row[2])&&!input.content().equals(row[0]))rejectDuplicateMemory(input.content(),id);
         jdbc.update("UPDATE acx_context_items SET title=?,source=?,content=?,revision=revision+1 WHERE id=?",
             input.title().strip(),input.source().strip(),input.content(),id);
         if(!input.content().equals(row[0])){
@@ -75,6 +79,15 @@ public class ContextStore {
             for(int i=0;i<chunks.size();i++)jdbc.update("INSERT INTO acx_context_chunks(item_id,chunk_index,content) VALUES (?,?,?)",id,i,chunks.get(i));
         }
         return get(id);
+    }
+    // Exact body equality only. No semantic conflict inference or automatic merging.
+    private void rejectDuplicateMemory(String content,UUID exclude){
+        var duplicate=jdbc.query("""
+            SELECT id FROM acx_context_items
+            WHERE kind='MEMORY' AND content=? AND id IS DISTINCT FROM CAST(? AS uuid)
+            ORDER BY created_at,id LIMIT 1
+            """,(rs,n)->rs.getObject(1,UUID.class),content,exclude);
+        if(!duplicate.isEmpty())throw new ResponseStatusException(HttpStatus.CONFLICT,"已有正文完全相同的长期记忆，请查看现有记录并按需修订，不自动合并");
     }
     @Transactional
     public void delete(UUID id){
