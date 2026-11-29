@@ -50,17 +50,23 @@ class ModelGatewayTest {
         try{
             var pending=pool.submit(()->gateway.generate("local",List.of(ModelGateway.message("user","test")),32));
             assertTrue(entered.await(5,java.util.concurrent.TimeUnit.SECONDS));
+            assertEquals(1,gateway.localRuntime().inferenceSlots());
+            assertFalse(gateway.localRuntime().maintenanceActive());
             var rejected=assertThrows(ResponseStatusException.class,()->gateway.withLocalMaintenance(()->fail("maintenance must not execute")));
             assertEquals(409,rejected.getStatusCode().value());
             release.countDown();
             assertEquals("391",pending.get(5,java.util.concurrent.TimeUnit.SECONDS).content());
             gateway.withLocalMaintenance(()->{
+                assertTrue(gateway.localRuntime().maintenanceActive());
+                assertEquals(0,gateway.localRuntime().inferenceSlots());
+                assertEquals(1,gateway.localRuntime().maintenanceSlots());
                 var e=assertThrows(ResponseStatusException.class,()->gateway.generate("local",List.of(ModelGateway.message("user","test")),32));
                 assertEquals(429,e.getStatusCode().value());
                 return null;
             });
             assertThrows(IllegalStateException.class,()->gateway.withLocalMaintenance(()->{throw new IllegalStateException("fixture");}));
             assertEquals(0,gateway.localRuntime().activeRequests());
+            assertFalse(gateway.localRuntime().maintenanceActive());
             assertEquals("391",gateway.generate("local",List.of(ModelGateway.message("user","test")),32).content());
         }finally{release.countDown();pool.shutdownNow();}
     }

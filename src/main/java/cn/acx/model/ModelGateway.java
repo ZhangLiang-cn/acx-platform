@@ -67,15 +67,26 @@ public class ModelGateway {
     public record RuntimeCounters(long accepted,long rejected,long succeeded,long failed,long knownUsageRequests,long unknownUsageRequests,String observedTokens) {
         public RuntimeCounters(long accepted,long rejected,long succeeded,long failed){this(accepted,rejected,succeeded,failed,0,0,"0");}
     }
-    public record LocalRuntime(int concurrencyLimit,int activeRequests) {}
-    public LocalRuntime localRuntime(){return new LocalRuntime(localConcurrencyLimit,localConcurrencyLimit-localSlots.availablePermits());}
+    private boolean localMaintenance;
+    public record LocalRuntime(int concurrencyLimit,int activeRequests,int inferenceSlots,int maintenanceSlots,boolean maintenanceActive) {}
+    public LocalRuntime localRuntime(){
+        synchronized(localSlots){
+            int occupied=localConcurrencyLimit-localSlots.availablePermits();
+            return new LocalRuntime(localConcurrencyLimit,occupied,localMaintenance?0:occupied,localMaintenance?occupied:0,localMaintenance);
+        }
+    }
+    private boolean acquireLocalInference(){synchronized(localSlots){return localSlots.tryAcquire();}}
+    private void releaseLocalInference(){synchronized(localSlots){localSlots.release();}}
     /** Reserve every local slot atomically for a bounded administrative mutation.
      * This gates ACX gateway inference only, not direct access to other runtimes. */
     public <T> T withLocalMaintenance(java.util.function.Supplier<T> operation){
-        if(!localSlots.tryAcquire(localConcurrencyLimit))
-            throw new ResponseStatusException(HttpStatus.CONFLICT,"本地推理或维护操作正在进行，请等待结束后刷新状态");
+        synchronized(localSlots){
+            if(!localSlots.tryAcquire(localConcurrencyLimit))
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"本地推理或维护操作正在进行，请等待结束后刷新状态");
+            localMaintenance=true;
+        }
         try{return operation.get();}
-        finally{localSlots.release(localConcurrencyLimit);}
+        finally{synchronized(localSlots){localMaintenance=false;localSlots.release(localConcurrencyLimit);}}
     }
     public RuntimeCounters runtimeCounters(){return new RuntimeCounters(accepted.sum(),rejected.sum(),succeeded.sum(),failed.sum(),knownUsageRequests.sum(),unknownUsageRequests.sum(),observedTokens.get().toString());}
     public RuntimeLimits runtimeLimits(){return new RuntimeLimits(concurrencyLimit,concurrencyLimit-slots.availablePermits(),connectTimeoutSeconds,readTimeoutSeconds);}
@@ -226,8 +237,8 @@ public class ModelGateway {
     private Answer generate(Model m,List<Map<String,String>> messages,int maxTokens) {
         if(maxTokens<1 || maxTokens>2048) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"输出预算不合法");
         boolean local=m.type.equals("LOCAL");
-        if(local&&!localSlots.tryAcquire()){rejected.increment();throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"本地模型并发已满");}
-        if(!slots.tryAcquire()){if(local)localSlots.release();rejected.increment();throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"推理并发已满");}
+        if(local&&!acquireLocalInference()){rejected.increment();throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"本地模型并发已满");}
+        if(!slots.tryAcquire()){if(local)releaseLocalInference();rejected.increment();throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"推理并发已满");}
         accepted.increment();
         boolean completed=false;
         long start=System.nanoTime();
@@ -264,7 +275,7 @@ public class ModelGateway {
         } catch(RestClientException e) {
             recordRouteOutcome(m,60);
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"供应商连接、超时或响应解析异常");
-        } finally { if(completed)succeeded.increment();else failed.increment();slots.release();if(local)localSlots.release(); }
+        } finally { if(completed)succeeded.increment();else failed.increment();slots.release();if(local)releaseLocalInference(); }
     }
 
     private ResponseStatusException providerFailure(Model m,int status){
@@ -290,8 +301,8 @@ public class ModelGateway {
         if(maxTokens<1||maxTokens>2048)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"输出预算不合法");
         Objects.requireNonNull(delta);
         boolean local=m.type.equals("LOCAL");
-        if(local&&!localSlots.tryAcquire()){rejected.increment();throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"本地模型并发已满");}
-        if(!slots.tryAcquire()){if(local)localSlots.release();rejected.increment();throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"推理并发已满");}
+        if(local&&!acquireLocalInference()){rejected.increment();throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"本地模型并发已满");}
+        if(!slots.tryAcquire()){if(local)releaseLocalInference();rejected.increment();throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"推理并发已满");}
         accepted.increment();boolean completed=false;long started=System.nanoTime();
         try{
             var request=client.post().uri(m.url+"/chat/completions").contentType(org.springframework.http.MediaType.APPLICATION_JSON)
@@ -315,7 +326,7 @@ public class ModelGateway {
             completed=true;recordRouteOutcome(m,0);return result;
         }catch(RestClientResponseException e){throw providerFailure(m,e.getStatusCode().value());}
         catch(RestClientException e){recordRouteOutcome(m,60);throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"供应商流式连接、读取或协议解析异常");}
-        finally{if(completed)succeeded.increment();else failed.increment();slots.release();if(local)localSlots.release();}
+        finally{if(completed)succeeded.increment();else failed.increment();slots.release();if(local)releaseLocalInference();}
     }
     static Long number(Object o) {
         if(!(o instanceof Number n)) return null;

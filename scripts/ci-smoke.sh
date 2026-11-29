@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
-set -euo pipefail
+set -Eeuo pipefail
+# Report only source line and exit code, never commands or credentials.
+trap 'printf "CI smoke failed at line %s (exit %s)\n" "$LINENO" "$?" >&2' ERR
 # CI-only ephemeral project. Never run this cleanup against an existing deployment.
 if [[ "${GITHUB_ACTIONS:-}" != "true" || -z "${GITHUB_RUN_ID:-}" ]]; then
   echo "This destructive fixture cleanup is restricted to GitHub Actions." >&2
@@ -41,6 +43,7 @@ mon=(-H "X-ACX-Key: $monitor")
 curl -fsS --max-time 10 "$base/api/v1/security/access-overview" "${auth[@]}" | jq -e '.monitoringConfigured==true and (.monitoringPaths|length==9)'
 curl -fsS --max-time 10 "$base/api/v1/tasks/queue-summary" "${mon[@]}" | jq -e '.total==0'
 curl -fsS --max-time 10 "$base/api/v1/model-runtime" "${mon[@]}" | jq -e '.concurrencyLimit>0'
+curl -fsS --max-time 10 "$base/api/v1/model-runtime/local" "${mon[@]}" | jq -e '.concurrencyLimit>0 and .activeRequests==0 and .inferenceSlots==0 and .maintenanceSlots==0 and .maintenanceActive==false'
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/ollama/residency")" == 401 ]]
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/ollama/pulls/active")" == 401 ]]
 curl -fsS --max-time 10 "$base/api/v1/ollama/pulls/active" "${auth[@]}" | jq -e 'has("job") and .job==null'
