@@ -133,7 +133,31 @@ public class OllamaService {
         return job.view();
     }
 
-    public void deleteModel(String model) {
+    public record ReleaseResult(String outcome,Residency snapshot) {}
+    /** Request unload, then report observed residency, never inferred resource savings. */
+    public synchronized ReleaseResult release(String model,boolean confirmed){
+        if(!confirmed)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"请确认释放模型驻留资源");
+        String name=validateModelName(model);
+        if(activePull.get()!=null)throw new ResponseStatusException(HttpStatus.CONFLICT,"模型下载期间不允许释放驻留资源");
+        Residency before=residency();
+        if(!before.available())throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"无法确认驻留状态，未发送释放请求");
+        if(before.models().stream().noneMatch(m->m.name().equals(name)))return new ReleaseResult("NOT_RESIDENT",before);
+        try{
+            String body="{\"model\":\""+name+"\",\"keep_alive\":0,\"stream\":false}";
+            var request=HttpRequest.newBuilder(base.resolve("/api/generate")).timeout(Duration.ofSeconds(15))
+                .header("Content-Type","application/json").POST(HttpRequest.BodyPublishers.ofString(body)).build();
+            var response=client.send(request,HttpResponse.BodyHandlers.discarding());
+            if(response.statusCode()<200||response.statusCode()>=300)
+                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"释放请求未获运行时确认，请刷新驻留状态");
+        }catch(ResponseStatusException e){throw e;}
+        catch(InterruptedException e){Thread.currentThread().interrupt();throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE,"释放请求状态不确定，请刷新驻留状态");}
+        catch(Exception e){throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"释放请求状态不确定，请刷新驻留状态");}
+        Residency after=residency();
+        String outcome=!after.available()?"UNVERIFIED":after.models().stream().anyMatch(m->m.name().equals(name))?"STILL_RESIDENT":"RELEASED";
+        return new ReleaseResult(outcome,after);
+    }
+
+    public synchronized void deleteModel(String model) {
         String name=validateModelName(model);
         String active=activePull.get();
         if(active!=null&&jobs.containsKey(active)&&jobs.get(active).model.equals(name))
