@@ -10,6 +10,14 @@ export function summarizeInference(rows){
  const coalesced=responses.filter(r=>r.coalesced===true&&r.cacheHit!==true).length;
  const tokens=responses.map(r=>r.tokens).filter(v=>Number.isSafeInteger(v)&&v>=0);
  const sum=tokens.reduce((a,b)=>a+b,0);
+ const reused=r=>r.cacheHit===true||r.coalesced===true;
+ const freshResponses=responses.filter(r=>!reused(r));
+ const reusedResponses=responses.filter(reused);
+ const validTokens=r=>Number.isSafeInteger(r.tokens)&&r.tokens>=0;
+ const freshTokens=freshResponses.filter(validTokens).map(r=>r.tokens);
+ const reuseTokens=reusedResponses.filter(validTokens).map(r=>r.tokens);
+ const safeTotal=values=>{const total=values.reduce((a,b)=>a+b,0);return values.length&&Number.isSafeInteger(total)?total:null;};
+
  const times=responses.map(r=>r.latencyMs).filter(v=>Number.isFinite(v)&&v>=0).sort((a,b)=>a-b);
  const mid=Math.floor(times.length/2);
  const calls=rows.map(({request,response})=>response.calls??(response.cacheHit===true||response.coalesced===true||response.outputBudgetStrategy==='DETERMINISTIC'?0:request.mode==='direct'?1:null)).filter(v=>Number.isSafeInteger(v)&&v>=0);
@@ -21,6 +29,7 @@ export function summarizeInference(rows){
  models:new Set(rows.filter(r=>r.response.outputBudgetStrategy!=='DETERMINISTIC').map(r=>r.response.selectedModel||r.request.model).filter(id=>typeof id==='string'&&id.trim()&&id!=='acx-auto')).size,
  deterministic,cacheHits,coalesced,
  knownTokens:tokens.length,tokens:tokens.length&&Number.isSafeInteger(sum)?sum:null,
+ freshRecordCount:freshResponses.length,freshKnownTokens:freshTokens.length,freshTokens:safeTotal(freshTokens),reuseRecordCount:reusedResponses.length,reuseKnownTokens:reuseTokens.length,reuseTokens:safeTotal(reuseTokens),
  complete,reportedCallCount:reportedCalls.length,reportedCalls:reportedCalls.length&&Number.isSafeInteger(reportedCallSum)?reportedCallSum:null,estimatedCallCount:calls.length-reportedCalls.length,knownCalls:calls.length,calls:calls.length&&Number.isSafeInteger(callSum)?callSum:null,
  knownLatency:times.length,medianLatency:times.length?(times.length%2?times[mid]:times[mid-1]/2+times[mid]/2):null};
 }
