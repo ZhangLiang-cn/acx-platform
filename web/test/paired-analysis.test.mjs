@@ -61,3 +61,11 @@ test('latency comparison uses only matched valid observations',()=>{
  assert.equal(pairedStats([]).medianLatencyDeltaMs,null);
  assert.equal(pairedStats([{...row(4,'ACX',true),latency_ms:-1},{...row(4,'RETRY_CONTROL',true),latency_ms:2}]).knownLatencyPairs,0);
 });
+
+test('invalid experiment identifiers cannot form matched pairs',()=>{
+ for(const id of [null,undefined,'',' ',NaN,Infinity,{},[],true,1.5]){
+  const result=pairedStats([row(id,'ACX',true),row(id,'RETRY_CONTROL',false)]);
+  assert.equal(result.total,0);assert.equal(result.pValue,null);assert.equal(result.delta,null);
+ }
+ assert.equal(pairedStats([row('run-1','ACX',true),row('run-1','RETRY_CONTROL',false)]).total,1);
+});
