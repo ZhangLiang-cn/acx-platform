@@ -17,7 +17,7 @@ public class EvaluationDatasetService {
     public record Create(String title,List<Item> items){}
     public record Summary(UUID id,String title,String fingerprint,String createdAt,int devCount,int holdoutCount){}
     public record BatchRequest(String modelId,int maxOutputTokens,String split,int offset,int count,int repeats){}
-    public record BatchResult(UUID datasetId,String fingerprint,String split,int offset,int count,int repeats,List<UUID> batchIds,int maxCallAttempts,long requestedOutputCap){}
+    public record BatchResult(UUID datasetId,UUID groupId,String fingerprint,String split,int offset,int count,int repeats,List<UUID> batchIds,int maxCallAttempts,long requestedOutputCap){}
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
     private final EvaluationBatchService batches;
@@ -97,6 +97,7 @@ public class EvaluationDatasetService {
                 ORDER BY item_no LIMIT ? OFFSET ?
                 """,(rs,n)->new EvaluationBatchService.Item(rs.getString(1),rs.getString(2)),id,partition,request.count(),request.offset());
             if(items.size()!=request.count())throw bad("所选范围超过分区题数");
+            UUID groupId=UUID.randomUUID();
             var ids=new ArrayList<UUID>();
             Map<String,Object> pinned=null;
             for(int repeat=1;repeat<=request.repeats();repeat++){
@@ -109,11 +110,11 @@ public class EvaluationDatasetService {
                 if(configuration.get("config_fingerprint")==null||pinned!=null&&!pinned.equals(configuration))
                     throw new ResponseStatusException(HttpStatus.CONFLICT,"模型配置在创建重复批次期间发生变化，未保留任何草稿");
                 pinned=configuration;
-                jdbc.update("UPDATE acx_eval_batches SET dataset_id=?,dataset_fingerprint=?,dataset_split=?,dataset_offset=?,dataset_repeat=? WHERE id=?",id,dataset.fingerprint(),partition,request.offset(),repeat,batch);
+                jdbc.update("UPDATE acx_eval_batches SET dataset_id=?,dataset_fingerprint=?,dataset_split=?,dataset_offset=?,dataset_repeat=?,dataset_group_id=? WHERE id=?",id,dataset.fingerprint(),partition,request.offset(),repeat,groupId,batch);
                 ids.add(batch);
             }
             int attempts=request.count()*request.repeats()*6;
-            return new BatchResult(id,dataset.fingerprint(),partition,request.offset(),request.count(),request.repeats(),List.copyOf(ids),attempts,(long)attempts*request.maxOutputTokens());
+            return new BatchResult(id,groupId,dataset.fingerprint(),partition,request.offset(),request.count(),request.repeats(),List.copyOf(ids),attempts,(long)attempts*request.maxOutputTokens());
         });
     }
     public void delete(UUID id){

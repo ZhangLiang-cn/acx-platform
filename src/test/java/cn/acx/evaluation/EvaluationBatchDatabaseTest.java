@@ -174,6 +174,7 @@ class EvaluationBatchDatabaseTest {
             assertEquals(1,dataset.devCount());assertEquals(1,dataset.holdoutCount());assertEquals(64,dataset.fingerprint().length());
             assertThrows(ResponseStatusException.class,()->datasets.createBatches(dataset.id(),new EvaluationDatasetService.BatchRequest("fixture",128,"HOLDOUT",0,2,1)));
             var created=datasets.createBatches(dataset.id(),new EvaluationDatasetService.BatchRequest("fixture",128,"HOLDOUT",0,1,2));
+            assertNotNull(created.groupId());
             assertEquals(2,created.batchIds().size());assertEquals(12,created.maxCallAttempts());
             assertEquals(1536,created.requestedOutputCap());
             for(UUID id:created.batchIds()){
@@ -182,6 +183,30 @@ class EvaluationBatchDatabaseTest {
                 assertEquals("2+2",jdbc.queryForObject("SELECT question FROM acx_eval_batch_items WHERE batch_id=?",String.class,id));
                 assertEquals("4",jdbc.queryForObject("SELECT expected FROM acx_eval_batch_items WHERE batch_id=?",String.class,id));
             }
+            var evidence=new DatasetRepeatEvidence(jdbc);
+            assertEquals(1,evidence.groups(dataset.id()).size());
+            var draft=evidence.report(dataset.id(),created.groupId());
+            assertEquals(2,draft.pooled().runs());assertEquals(0,draft.pooled().validPairs());assertEquals("PARTIAL",draft.status());
+            UUID batchId=created.batchIds().getFirst(),runId=UUID.randomUUID();
+            String fp=jdbc.queryForObject("SELECT config_fingerprint FROM acx_eval_batches WHERE id=?",String.class,batchId);
+            try{
+                jdbc.update("INSERT INTO acx_eval_runs(id,model_id,model_name,question,expected,max_output_tokens,config_fingerprint,protocol_version) VALUES (?,?,?,?,?,?,?,?)",runId,"fixture","test-model","2+2","4",128,fp,EvaluationService.PROTOCOL_VERSION);
+                jdbc.update("INSERT INTO acx_eval_results(run_id,mode,output,passed,calls,tokens,latency_ms,outcome) VALUES (?,'ACX','4',true,1,10,5,'PASSED'),(?,'RETRY_CONTROL','5',false,2,20,5,'ANSWER_MISMATCH')",runId,runId);
+                jdbc.update("UPDATE acx_eval_batch_items SET state='DONE',run_id=? WHERE batch_id=?",runId,batchId);
+                jdbc.update("UPDATE acx_eval_batches SET state='COMPLETED' WHERE id=?",batchId);
+                var partial=evidence.report(dataset.id(),created.groupId());
+                assertEquals(1,partial.pooled().validPairs());assertEquals(1.0,partial.pooled().accuracyDelta());
+                assertEquals(0,partial.fullyObservedQuestions());assertNull(partial.questionMeanDelta());
+                jdbc.update("UPDATE acx_eval_runs SET config_fingerprint=? WHERE id=?","f".repeat(64),runId);
+                assertEquals(0,evidence.report(dataset.id(),created.groupId()).pooled().validPairs());
+            }finally{
+                jdbc.update("UPDATE acx_eval_batch_items SET run_id=NULL WHERE batch_id=?",batchId);
+                jdbc.update("DELETE FROM acx_eval_runs WHERE id=?",runId);
+            }
+            var separate=datasets.createBatches(dataset.id(),new EvaluationDatasetService.BatchRequest("fixture",128,"HOLDOUT",0,1,1));
+            assertNotEquals(created.groupId(),separate.groupId());
+            assertEquals(2,evidence.groups(dataset.id()).size());
+            assertEquals(2,evidence.report(dataset.id(),created.groupId()).pooled().runs());
             assertThrows(ResponseStatusException.class,()->datasets.delete(dataset.id()));
             assertNotEquals(dataset.fingerprint(),EvaluationDatasetService.fingerprint(List.of(holdout,dev)));
         }finally{

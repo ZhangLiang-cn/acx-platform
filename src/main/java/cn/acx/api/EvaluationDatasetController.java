@@ -7,9 +7,12 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/evaluation-datasets")
 public class EvaluationDatasetController {
     private final EvaluationDatasetService service;
-    public EvaluationDatasetController(EvaluationDatasetService service){this.service=service;}
+    private final cn.acx.evaluation.DatasetRepeatEvidence evidence;
+    public EvaluationDatasetController(EvaluationDatasetService service,cn.acx.evaluation.DatasetRepeatEvidence evidence){this.service=service;this.evidence=evidence;}
     @GetMapping public Object list(){return service.list();}
     @PostMapping public Object create(@RequestBody EvaluationDatasetService.Create request){return service.create(request);}
     @PostMapping("/{id}/batches") public Object batches(@PathVariable UUID id,@RequestBody EvaluationDatasetService.BatchRequest request){return service.createBatches(id,request);}
+    @GetMapping("/{id}/groups") public Object groups(@PathVariable UUID id){return evidence.groups(id);}
+    @GetMapping("/{id}/groups/{groupId}") public Object report(@PathVariable UUID id,@PathVariable UUID groupId){return evidence.report(id,groupId);}
     @PostMapping("/{id}/delete") public Object delete(@PathVariable UUID id){service.delete(id);return Map.of("deleted",true);}
 }

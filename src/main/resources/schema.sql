@@ -313,3 +313,7 @@ ALTER TABLE acx_eval_batches ADD COLUMN IF NOT EXISTS dataset_split TEXT CHECK(d
 ALTER TABLE acx_eval_batches ADD COLUMN IF NOT EXISTS dataset_offset INTEGER CHECK(dataset_offset>=0);
 ALTER TABLE acx_eval_batches ADD COLUMN IF NOT EXISTS dataset_repeat INTEGER CHECK(dataset_repeat BETWEEN 1 AND 3);
 CREATE INDEX IF NOT EXISTS acx_eval_batches_dataset_idx ON acx_eval_batches(dataset_id);
+
+-- Repetition groups distinguish separate submissions of identical experimental settings.
+ALTER TABLE acx_eval_batches ADD COLUMN IF NOT EXISTS dataset_group_id UUID;
+CREATE UNIQUE INDEX IF NOT EXISTS acx_eval_batches_group_repeat_idx ON acx_eval_batches(dataset_group_id,dataset_repeat) WHERE dataset_group_id IS NOT NULL;
