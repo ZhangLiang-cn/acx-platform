@@ -76,7 +76,12 @@ jobs:
         run: |
           set -o pipefail
           npm install --no-audit --no-fund 2>&1 | tee dependency-install.log
-      - name: Frontend verification
+      - name: Frontend unit tests
+        shell: bash
+        run: |
+          set -o pipefail
+          npm test 2>&1 | tee frontend-tests.log
+      - name: Frontend production build
         shell: bash
         run: |
           set -o pipefail
@@ -89,5 +94,6 @@ jobs:
           path: |
             web/dependency-install.log
             web/frontend-build.log
+            web/frontend-tests.log
           if-no-files-found: warn
           retention-days: 7
