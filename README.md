@@ -91,3 +91,7 @@ v0.1 模型网关与实验室 → v0.2 技能 / RAG / 记忆 → v0.3 DAG / MCP 
 
 API：GET/POST /api/v1/tasks；GET /api/v1/tasks/{id}；POST /api/v1/tasks/{id}/approve、retry、cancel。
 当前仅文本节点，未实现联网、终端、文件操作或 MCP；无严格金额预算、并行节点执行和生产级分布式调度。仅限受信任管理员自托管实验，任务内容与标准答案保存在数据库中。
+
+### 文件交付格式
+
+已归档任务支持 TXT、DOCX、XLSX、PPTX、PDF、MD 和 ZIP 派生文件。PDF 使用镜像内 fonts-wqy-zenhei 中文字体（嵌入子集）；缺字形明确报错，原文不受影响。原生 Maven 测试环境需安装相同字体包。PPTX/PDF 为文本分页，不自动生成复杂图表。

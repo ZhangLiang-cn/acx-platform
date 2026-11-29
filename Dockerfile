@@ -7,6 +7,7 @@ RUN npm run build
 RUN npm test
 
 FROM maven:3.9-eclipse-temurin-25 AS build
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-wqy-zenhei fontconfig && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY pom.xml .
 # Stable dependency layer is reusable across source-only changes.
@@ -16,6 +17,7 @@ COPY --from=web /web/dist/ ./src/main/resources/static/
 RUN mvn -B -ntp clean verify
 
 FROM eclipse-temurin:25-jre
+RUN apt-get update && apt-get install -y --no-install-recommends fonts-wqy-zenhei fontconfig && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 RUN groupadd --system acx && useradd --system --gid acx acx
 COPY --from=build /app/target/acx-platform-0.1.0-SNAPSHOT.jar app.jar

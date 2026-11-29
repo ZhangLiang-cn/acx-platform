@@ -110,6 +110,11 @@ def main():
             with zipfile.ZipFile(ppt_event.value.path()) as package:
                 assert "ppt/presentation.xml" in package.namelist()
                 assert b"CI artifact content" in package.read("ppt/slides/slide1.xml")
+            page.get_by_role("combobox", name="文件库下载格式").select_option("PDF")
+            with page.expect_download() as pdf_event:
+                library_download.click()
+            assert pdf_event.value.suggested_filename.endswith(".pdf")
+            assert pdf_event.value.path().read_bytes().startswith(b"%PDF-")
             page.get_by_role("combobox", name="文件库下载格式").select_option("MD")
             with page.expect_download() as markdown_event:
                 library_download.click()

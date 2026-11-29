@@ -41,6 +41,8 @@ jobs:
         run: |
           java -version
           mvn -version
+      - name: Install PDF test fonts
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-wqy-zenhei fontconfig
       - name: Backend verification
         shell: bash
         run: |

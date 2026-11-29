@@ -61,7 +61,7 @@ public class TaskArtifactStore {
     }
     /** Derived formats are generated from a verified immutable source, never from model-supplied package parts. */
     public Download export(UUID id,String format){
-        if(!java.util.Set.of("TXT","DOCX","XLSX","MD","ZIP","PPTX").contains(format==null?"":format))
+        if(!java.util.Set.of("TXT","DOCX","XLSX","MD","ZIP","PPTX","PDF").contains(format==null?"":format))
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"不支持的交付格式");
         var source=read(id);
         if("TXT".equals(format))return source;
@@ -69,6 +69,7 @@ public class TaskArtifactStore {
             case "DOCX" -> TextDocumentExport.docx(source.content());
             case "XLSX" -> TextDocumentExport.xlsx(source.content());
             case "PPTX" -> SlideDocumentExport.pptx(source.content());
+            case "PDF" -> PdfDocumentExport.pdf(source.content());
             case "MD" -> source.content();
             case "ZIP" -> ArtifactEvidenceExport.zip(source);
             default -> throw new IllegalStateException("Unexpected format");

@@ -7,6 +7,7 @@ export function artifactFormat(filename:string):ArtifactFormat{
  if(filename.endsWith('.docx'))return 'DOCX'
  if(filename.endsWith('.xlsx'))return 'XLSX'
  if(filename.endsWith('.pptx'))return 'PPTX'
+ if(filename.endsWith('.pdf'))return 'PDF'
  if(filename.endsWith('.md'))return 'MD'
  if(filename.endsWith('.zip'))return 'ZIP'
  throw Error('不支持的交付文件格式')
