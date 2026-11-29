@@ -29,6 +29,11 @@ public class CognitiveService {
         public Reference(String label,UUID id,String kind,String title,String source,int chunk){this(label,id,kind,title,source,chunk,null,0,null,null,0);}
     }
     public record Response(String content,Long tokens,long latencyMs,int calls,List<String> skills,List<String> stages,List<Reference> references,int contextChars,String selectedModel,String reviewStatus,int contextBudgetChars,String finishReason,CitationAudit citationAudit,CitationAudit initialCitationAudit,Long promptTokens,Long completionTokens,TaskComplexity.Assessment complexity,List<Attempt> attempts,String escalationStatus,ContextUsage contextUsage,Integer allocatedOutputTokens,String outputBudgetStrategy) {
+        @com.fasterxml.jackson.annotation.JsonProperty("verification")
+        public OutputVerification.Report verification(){
+            var audit=citationAudit==null?auditCitations(content,references==null?List.of():references):citationAudit;
+            return OutputVerification.inspect(content,finishReason,audit.recognized().size(),audit.unknown().size(),references==null?0:references.size());
+        }
         public Response(String content,Long tokens,long latencyMs,int calls,List<String> skills,List<String> stages,List<Reference> references,int contextChars,String selectedModel,String reviewStatus,int contextBudgetChars,String finishReason){
             this(content,tokens,latencyMs,calls,skills,stages,references,contextChars,selectedModel,reviewStatus,contextBudgetChars,finishReason,auditCitations(content,references),null,null,null,null,List.of(),"DISABLED",null,null,null);
         }
