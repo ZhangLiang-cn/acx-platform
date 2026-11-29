@@ -66,7 +66,7 @@ public class CognitiveService {
         return OutputVerification.hasVisibleOutput(output);
     }
     static boolean validOutput(String output,String finishReason,List<Reference> refs){
-        return visibleOutput(output)&&"stop".equals(finishReason)&&auditCitations(output,refs).unknown().isEmpty();
+        return visibleOutput(output)&&!OutputVerification.hasInvalidEncoding(output)&&"stop".equals(finishReason)&&auditCitations(output,refs).unknown().isEmpty();
     }
     static boolean preservesEvidence(String initial,String revised,List<Reference> refs){
         return auditCitations(initial,refs).recognized().isEmpty()||!auditCitations(revised,refs).recognized().isEmpty();
@@ -285,6 +285,9 @@ public class CognitiveService {
                 if(!visibleOutput(revised.content())){
                     reviewStatus="FAILED";
                     stages.add("审查返回空内容，保留初始回答");
+                }else if(OutputVerification.hasInvalidEncoding(revised.content())){
+                    reviewStatus="FAILED";
+                    stages.add("审查稿包含异常文本编码，保留初始回答");
                 }else if(!"stop".equals(revised.finishReason())){
                     reviewStatus="FAILED";
                     stages.add("审查未正常结束，保留初始回答");
