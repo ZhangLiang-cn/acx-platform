@@ -8,3 +8,4 @@ test('reports nested missing and invalid fields',()=>{const {issues}=preflightMc
 test('counts UTF-8 bytes and enforces capacity',()=>{assert.equal(preflightMcp('{"x":"中"}',{}).bytes,11);assert.ok(preflightMcp(JSON.stringify({x:'中'.repeat(11000)}),{}).issues.length)})
 test('caps diagnostic count',()=>assert.equal(preflightMcp(JSON.stringify({items:Array(30).fill({})}),schema).issues.length,20))
 test('rejects inherited property names as types',()=>assert.ok(preflightMcp('{}',{type:'toString'}).issues.length))
+test('rejects nonfinite and unsafe integer arguments even without a schema',()=>{for(const raw of ['{"x":1e309}','{"x":[9007199254740993]}'])assert.ok(preflightMcp(raw,{}).issues.length);assert.deepEqual(preflightMcp('{"x":"9007199254740993"}',{}).issues,[])})
