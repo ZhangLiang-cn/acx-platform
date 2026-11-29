@@ -11,10 +11,11 @@ RUN apt-get update && apt-get install -y --no-install-recommends fonts-wqy-zenhe
 WORKDIR /app
 COPY pom.xml .
 # Stable dependency layer is reusable across source-only changes.
-RUN mvn -B -ntp dependency:go-offline
+COPY scripts/maven-verify-with-retry.sh /usr/local/bin/acx-maven
+RUN sh /usr/local/bin/acx-maven dependency:go-offline
 COPY src ./src
 COPY --from=web /web/dist/ ./src/main/resources/static/
-RUN mvn -B -ntp clean verify
+RUN sh /usr/local/bin/acx-maven clean verify
 
 FROM eclipse-temurin:25-jre
 RUN apt-get update && apt-get install -y --no-install-recommends fonts-wqy-zenhei fontconfig && rm -rf /var/lib/apt/lists/*
