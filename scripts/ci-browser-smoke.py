@@ -49,6 +49,13 @@ def main():
             expect(refresh).to_be_enabled()
             refresh.click()
             expect(refresh).to_be_enabled()
+            page.get_by_role("button", name="CI artifact fixture", exact=False).click()
+            expect(page.get_by_role("heading", name="最终交付结果")).to_be_visible()
+            with page.expect_download() as pending_download:
+                page.get_by_role("button", name="下载已归档 TXT", exact=True).click()
+            download = pending_download.value
+            assert download.suggested_filename == "acx-result-00000000-0000-0000-0000-000000000042.txt"
+            assert download.path().read_bytes() == b"CI artifact content"
             logout = page.get_by_role("button", name="退出", exact=True)
             logout.click()
             expect(login).to_be_visible()
@@ -58,7 +65,7 @@ def main():
             expect(login).to_be_visible()
             expect(password).to_have_value("")
             assert not page_errors, f"Unhandled browser errors: {page_errors}"
-            print("Browser smoke passed: authentication, navigation, task refresh, logout, reload")
+            print("Browser smoke passed: authentication, navigation, task refresh, authenticated artifact byte download, logout, reload")
         except Exception:
             page.screenshot(path=str(output / "failure.png"), full_page=True)
             raise

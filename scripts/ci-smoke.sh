@@ -57,6 +57,19 @@ curl -fsS --max-time 10 "$base/api/v1/budget-policies/pilot?modelId=local" "${au
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/budget-policies/trial" "${auth[@]}" -H 'Content-Type: application/json' -d '{"policyId":"00000000-0000-0000-0000-000000000000","modelId":"local","question":"q","expected":"a","consent":false}')" == 400 ]]
 curl -fsS --max-time 10 "$base/api/v1/budget-policies/trials?policyId=00000000-0000-0000-0000-000000000000" "${auth[@]}" | jq -e 'type == "array" and length == 0'
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/budget-policies/trials/00000000-0000-0000-0000-000000000000" "${auth[@]}")" == 404 ]]
+# Seed a finished legacy task in the disposable fixture only; no provider call or claimed model output.
+artifact_task=00000000-0000-0000-0000-000000000042
+"${compose[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U acx -d acx <<'SQL'
+INSERT INTO acx_tasks(id,title,goal,model_id,model_name,state,expected,calls,tokens)
+VALUES ('00000000-0000-0000-0000-000000000042','CI artifact fixture','Synthetic delivery fixture','fixture','fixture','COMPLETED','CI artifact content',3,0);
+INSERT INTO acx_task_steps(task_id,step_no,instruction,dependencies,state,output)
+VALUES ('00000000-0000-0000-0000-000000000042',1,'fixture','','DONE','analysis'),
+       ('00000000-0000-0000-0000-000000000042',2,'fixture','1','DONE','CI artifact content');
+SQL
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/tasks/$artifact_task/artifact/download")" == 401 ]]
+artifact_sha=$(printf 'CI artifact content' | sha256sum | cut -d' ' -f1)
+curl -fsS --max-time 10 "$base/api/v1/tasks/$artifact_task/artifact" "${auth[@]}" -H 'Content-Type: application/json' -d '{}' | jq -e --arg sha "$artifact_sha" '.sha256 == $sha and .bytes == 19'
+curl -fsS --max-time 10 "$base/api/v1/tasks/$artifact_task/artifact/download" "${auth[@]}" | cmp - <(printf 'CI artifact content')
 memory='{"kind":"MEMORY","title":"CI fixture","source":"CI only","content":"ACX CI persistence fixture"}'
 id=$(curl -fsS --max-time 10 "$base/api/v1/context" "${auth[@]}" -H 'Content-Type: application/json' -d "$memory" | jq -er '.id')
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/context" "${auth[@]}" -H 'Content-Type: application/json' -d "$memory")" == 409 ]]
@@ -80,5 +93,6 @@ for i in $(seq 1 60); do
   sleep 2
 done
 [[ "$ready" == true ]]
+curl -fsS --max-time 10 "$base/api/v1/tasks/$artifact_task/artifact/download" "${auth[@]}" | cmp - <(printf 'CI artifact content')
 echo "ACX container runtime smoke test passed: authenticated startup, no-key configuration, memory duplicate guard and restart persistence."
 ACX_SMOKE_BASE="$base" ACX_SMOKE_ADMIN_KEY="$admin" python3 scripts/ci-browser-smoke.py
