@@ -50,6 +50,14 @@ class ModelEvaluationEvidenceDatabaseTest {
             assertEquals(0,profiles.get(2).direct().total());
             assertNull(profiles.get(2).direct().passRate());
             assertEquals(0,profiles.get(0).enhanced().total());
+            assertEquals(1,profiles.get(0).paired().runs());
+            assertEquals(0,profiles.get(0).paired().validPairs());
+            assertEquals(1,profiles.get(0).paired().excluded());
+            assertEquals(0,profiles.get(2).paired().runs());
+            UUID run=jdbc.queryForObject("SELECT id FROM acx_eval_runs WHERE model_id=? AND model_name=? AND config_fingerprint=? AND protocol_version=? AND max_output_tokens=512 AND created_at<=now() AND created_at>now()-interval '1 day'",UUID.class,a,"current",fingerprint,EvaluationService.PROTOCOL_VERSION);
+            jdbc.update("INSERT INTO acx_eval_results(run_id,mode,output,passed,calls,tokens,latency_ms,outcome) VALUES (?,'ACX','answer',true,1,10,5,'PASSED'),(?,'RETRY_CONTROL','wrong',false,2,20,5,'ANSWER_MISMATCH')",run,run);
+            var paired=new ModelEvaluationEvidence(jdbc,gateway).profiles().getFirst().paired();
+            assertEquals(1,paired.validPairs());assertEquals(1,paired.enhancedOnly());assertEquals(1.0,paired.accuracyDelta());assertEquals(0,paired.equalCallPairs());assertNull(paired.equalCallAccuracyDelta());assertEquals(10.0,paired.enhancedTokensPerSuccess());assertNull(paired.controlTokensPerSuccess());
         } finally {
             jdbc.update("DELETE FROM acx_eval_runs WHERE model_id IN (?,?)",a,b);
         }

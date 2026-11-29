@@ -35,7 +35,7 @@ test('inconsistent recorded experimental conditions invalidate pairs',()=>{
  const a={...row(1,'ACX',true),model_id:'m',question:'q',expected:'x',max_output_tokens:512};
  const b={...row(1,'RETRY_CONTROL',false),model_id:'m',question:'q',expected:'x',max_output_tokens:512};
  assert.equal(pairedStats([a,b]).total,1);
- for(const key of ['model_id','question','expected','max_output_tokens']){const result=pairedStats([a,{...b,[key]:'different'}]);assert.equal(result.total,0);assert.equal(result.excluded,1);assert.equal(result.mismatched,1);assert.equal(result.delta,null)}
+ for(const key of ['model_id','question','expected','max_output_tokens','config_fingerprint','protocol_version']){const result=pairedStats([a,{...b,[key]:'different'}]);assert.equal(result.total,0);assert.equal(result.excluded,1);assert.equal(result.mismatched,1);assert.equal(result.delta,null)}
 });
 
 test('large discordant samples do not spuriously underflow near the mode',()=>{

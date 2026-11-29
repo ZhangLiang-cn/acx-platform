@@ -33,7 +33,7 @@ export function pairedStats(records){
   const a=aa[0],b=bb[0]
   if(aa.length!==1||bb.length!==1||!isValidEvaluation(a)||!isValidEvaluation(b)){excluded++;continue}
   // Reject pairs whose recorded experimental conditions disagree.
-  if(['model_id','model_name','question','expected','max_output_tokens'].some(key=>(a[key]??null)!==(b[key]??null))){excluded++;mismatched++;continue}
+  if(['model_id','model_name','question','expected','max_output_tokens','config_fingerprint','protocol_version'].some(key=>(a[key]??null)!==(b[key]??null))){excluded++;mismatched++;continue}
   total++;
   if([a.latency_ms,b.latency_ms].every(v=>Number.isSafeInteger(v)&&v>=0))latencyPairs.push(a.latency_ms-b.latency_ms);
   if(Number.isSafeInteger(a.calls)&&a.calls>=1&&a.calls<=2&&b.calls===2){knownCallPairs++;acxCalls+=a.calls;controlCalls+=b.calls}
