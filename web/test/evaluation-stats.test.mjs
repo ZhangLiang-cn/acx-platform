@@ -46,3 +46,10 @@ test('single run comparison preserves valid signed resource differences',()=>{
  assert.equal(compareEvaluationRun([{...a,errorCode:'timeout'},b]),null);
  assert.equal(compareEvaluationRun([{...a,passed:'true'},b]),null);
 });
+
+test('structured outcomes must agree with result flags and exclude failures',()=>{
+ const rows=[{passed:true,outcome:'PASSED'},{passed:false,outcome:'ANSWER_MISMATCH'},{passed:true,outcome:'INVALID_ENCODING'},{passed:true,outcome:'ANSWER_MISMATCH'},{passed:false,outcome:'REQUEST_REJECTED',calls:0},{passed:true,outcome:'UNKNOWN'},{passed:true,outcome:null}];
+ const s=summarizeEvaluation(rows);assert.equal(s.valid,3);assert.equal(s.passed,2);assert.equal(s.errors,4);assert.equal(s.blocked,1);
+ const a={mode:'ACX',passed:true,outcome:'PASSED'},b={mode:'RETRY_CONTROL',passed:true,outcome:'PASSED'};
+ assert.notEqual(compareEvaluationRun([a,b]),null);assert.equal(compareEvaluationRun([{...a,outcome:'INVALID_ENCODING'},b]),null);
+});
