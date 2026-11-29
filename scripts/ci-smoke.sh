@@ -70,6 +70,9 @@ SQL
 artifact_sha=$(printf 'CI artifact content' | sha256sum | cut -d' ' -f1)
 curl -fsS --max-time 10 "$base/api/v1/tasks/$artifact_task/artifact" "${auth[@]}" -H 'Content-Type: application/json' -d '{}' | jq -e --arg sha "$artifact_sha" '.sha256 == $sha and .bytes == 19'
 curl -fsS --max-time 10 "$base/api/v1/tasks/$artifact_task/artifact/download" "${auth[@]}" | cmp - <(printf 'CI artifact content')
+curl -fsS --max-time 10 "$base/api/v1/tasks/artifacts?search=CI%20artifact" "${auth[@]}" | jq -e '.items|length==1'
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/tasks/artifacts")" == 401 ]]
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/tasks/artifacts?page=-1" "${auth[@]}")" == 400 ]]
 memory='{"kind":"MEMORY","title":"CI fixture","source":"CI only","content":"ACX CI persistence fixture"}'
 id=$(curl -fsS --max-time 10 "$base/api/v1/context" "${auth[@]}" -H 'Content-Type: application/json' -d "$memory" | jq -er '.id')
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/context" "${auth[@]}" -H 'Content-Type: application/json' -d "$memory")" == 409 ]]

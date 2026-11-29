@@ -11,6 +11,7 @@ public class TaskController {
     public TaskController(TaskService service,cn.acx.task.TaskArtifactStore artifacts){this.service=service;this.artifacts=artifacts;}
     @GetMapping public Object list(){return service.list();}
     @PostMapping public Object create(@RequestBody TaskService.Create input){return service.create(input);}
+    @GetMapping("/artifacts") public Object artifacts(@RequestParam(defaultValue="") String search,@RequestParam(defaultValue="0") int page){return artifacts.list(search,page);}
     @GetMapping("/{id}") public Object detail(@PathVariable UUID id){return service.detail(id);}
     @PostMapping("/{id}/approve") public Object approve(@PathVariable UUID id){return service.approve(id);}
     @PostMapping("/{id}/retry") public Object retry(@PathVariable UUID id){return service.retry(id);}

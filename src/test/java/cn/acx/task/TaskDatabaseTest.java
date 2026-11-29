@@ -61,8 +61,13 @@ class TaskDatabaseTest {
             assertArrayEquals("42".getBytes(java.nio.charset.StandardCharsets.UTF_8),file.content());
             assertEquals(TaskArtifactStore.sha256(file.content()),file.metadata().sha256());
             assertEquals(file.metadata(),artifacts.ensure(id));
+            var library=artifacts.list("checkpoint test",0);
+            assertEquals(1,library.items().size());assertEquals(file.metadata(),library.items().getFirst().artifact());
+            assertTrue(artifacts.list("%",0).items().isEmpty());
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,()->artifacts.list("",-1));
             jdbc.update("UPDATE acx_task_artifacts SET content=? WHERE task_id=?","43".getBytes(java.nio.charset.StandardCharsets.UTF_8),id);
             assertThrows(org.springframework.web.server.ResponseStatusException.class,()->artifacts.read(id));
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,()->artifacts.ensure(id));
             jdbc.update("DELETE FROM acx_task_artifacts WHERE task_id=?",id);
             assertEquals(file.metadata().sha256(),artifacts.ensure(id).sha256());
         }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}

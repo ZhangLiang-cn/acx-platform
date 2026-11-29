@@ -19,6 +19,8 @@ public class TaskArtifactStore {
     public TaskArtifactStore(JdbcTemplate jdbc,TransactionTemplate tx){this.jdbc=jdbc;this.tx=tx;}
     public record Metadata(UUID taskId,int stepNo,String filename,int bytes,String sha256,String createdAt){}
     public record Download(Metadata metadata,byte[] content){}
+    public record Entry(Metadata artifact,String title,String modelName){}
+    public record Page(java.util.List<Entry> items,boolean more,int page){}
     static byte[] encode(String text){
         if(text==null||text.length()>16000||!OutputVerification.hasVisibleOutput(text)||OutputVerification.hasInvalidEncoding(text))
             throw new ResponseStatusException(HttpStatus.CONFLICT,"最终输出不可作为文件交付");
@@ -38,6 +40,15 @@ public class TaskArtifactStore {
     }
     private static final String SELECT="SELECT a.task_id,a.step_no,octet_length(a.content),a.sha256,a.created_at::text";
     private static final String SOURCE=" FROM acx_task_artifacts a JOIN acx_tasks t ON t.id=a.task_id WHERE a.task_id=? AND t.state='COMPLETED'";
+    public Page list(String search,int page){
+        if(page<0||page>1000||search==null||search.length()>120||OutputVerification.hasInvalidEncoding(search))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"文件查询范围或搜索词无效");
+        String query=search.strip();
+        // Literal substring search, not a user-supplied LIKE pattern. No file contents returned.
+        var rows=jdbc.query(SELECT+",t.title,t.model_name FROM acx_task_artifacts a JOIN acx_tasks t ON t.id=a.task_id WHERE t.state='COMPLETED' AND (strpos(lower(t.title),lower(?))>0 OR strpos(t.id::text,lower(?))>0 OR ?='') ORDER BY a.created_at DESC,a.task_id DESC LIMIT 21 OFFSET ?",
+            (rs,n)->new Entry(meta(rs),rs.getString(6),rs.getString(7)),query,query,query,page*20);
+        return new Page(java.util.List.copyOf(rows.subList(0,Math.min(20,rows.size()))),rows.size()>20,page);
+    }
     public Metadata metadata(UUID id){
         return jdbc.query(SELECT+SOURCE,(rs,n)->meta(rs),id).stream().findFirst().orElseThrow(TaskArtifactStore::missing);
     }
@@ -54,7 +65,7 @@ public class TaskArtifactStore {
             var tasks=jdbc.queryForList("SELECT state FROM acx_tasks WHERE id=? FOR UPDATE",id);
             if(tasks.isEmpty())throw missing();
             if(!"COMPLETED".equals(tasks.getFirst().get("state")))throw new ResponseStatusException(HttpStatus.CONFLICT,"仅已完成任务可生成交付文件");
-            if(Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM acx_task_artifacts WHERE task_id=?)",Boolean.class,id)))return metadata(id);
+            if(Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM acx_task_artifacts WHERE task_id=?)",Boolean.class,id)))return read(id).metadata();
             var steps=jdbc.queryForList("SELECT step_no,state,output FROM acx_task_steps WHERE task_id=? ORDER BY step_no DESC",id);
             if(steps.isEmpty()||steps.stream().anyMatch(s->!"DONE".equals(s.get("state"))))
                 throw new ResponseStatusException(HttpStatus.CONFLICT,"任务检查点不完整");

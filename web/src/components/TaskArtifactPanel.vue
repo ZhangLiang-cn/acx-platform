@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import {ref,onUnmounted} from 'vue'
 import type {TaskArtifact,TaskArtifactAccess} from '../task-artifact'
+import {validArtifact,verifyArtifact,saveArtifact} from '../artifact-download'
 const props=defineProps<{taskId:string,busy:boolean,access:TaskArtifactAccess}>()
 const meta=ref<TaskArtifact|null>(null),working=ref(false),issue=ref('')
 let generation=0
@@ -11,19 +12,13 @@ async function download(){
  try{
   const artifact=await props.access.ensure(props.taskId)
   if(ticket!==generation)return
-  if(artifact.taskId!==props.taskId||artifact.filename!=='acx-result-'+props.taskId+'.txt'||!Number.isSafeInteger(artifact.bytes)||artifact.bytes<1||artifact.bytes>64000||!/^[0-9a-f]{64}$/.test(artifact.sha256))throw Error('交付元数据不合法')
+  if(!validArtifact(artifact,props.taskId))throw Error('交付元数据不合法')
   meta.value=artifact
   const blob=await props.access.download(artifact)
   if(ticket!==generation)return
-  if(blob.size!==artifact.bytes)throw Error('下载字节数不一致')
-  if(globalThis.crypto?.subtle){
-   const digest=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())
-   if(ticket!==generation)return
-   const actual=Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('')
-   if(actual!==artifact.sha256)throw Error('浏览器文件指纹验证失败')
-  }
-  const url=URL.createObjectURL(blob)
-  const anchor=document.createElement('a');anchor.href=url;anchor.download=artifact.filename;anchor.click();setTimeout(()=>URL.revokeObjectURL(url),1000)
+  await verifyArtifact(artifact,blob)
+  if(ticket!==generation)return
+  saveArtifact(blob,artifact.filename)
  }catch(e){if(ticket===generation)issue.value=e instanceof Error?e.message:'交付下载失败'}
  finally{if(ticket===generation)working.value=false}
 }
