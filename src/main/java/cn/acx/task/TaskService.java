@@ -108,7 +108,15 @@ public class TaskService {
             for(var n:nodes)if("DONE".equals(n.get("state")))done.put((Integer)n.get("step_no"),(String)n.get("output"));
             for(var n:nodes){
                 if(!"PENDING".equals(n.get("state")))continue;
-                var deps=TaskPlan.dependencies((String)n.get("dependencies"));
+                List<Integer> deps;
+                try{
+                    deps=TaskPlan.dependencies((String)n.get("dependencies"));
+                    int step=(Integer)n.get("step_no");
+                    if(deps.stream().anyMatch(d->d<1||d>=step)||new HashSet<>(deps).size()!=deps.size())throw new IllegalArgumentException("invalid dependencies");
+                }catch(RuntimeException e){
+                    jdbc.update("UPDATE acx_task_steps SET state='FAILED',error='持久化依赖格式异常' WHERE task_id=? AND step_no=?",id,n.get("step_no"));
+                    state(id,"FAILED");event(id,"INVALID_STATE","节点依赖格式异常，已停止调度；请重新创建任务");return null;
+                }
                 if(!done.keySet().containsAll(deps))continue;
                 int number=(Integer)n.get("step_no");
                 if(((Number)t.get("calls")).intValue()>=((Number)t.get("max_calls")).intValue()){
