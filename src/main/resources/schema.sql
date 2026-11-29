@@ -522,3 +522,20 @@ CREATE TABLE IF NOT EXISTS acx_ollama_pulls (
  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS acx_ollama_pulls_recent_idx ON acx_ollama_pulls(created_at DESC,id DESC);
+
+-- Isolated exact-answer skill trials; the original proposal and evidence are retained.
+CREATE TABLE IF NOT EXISTS acx_evolution_skill_trials (
+ proposal_id UUID PRIMARY KEY REFERENCES acx_evolution_proposals(id),
+ dataset_id UUID NOT NULL, dataset_fingerprint VARCHAR(64) NOT NULL,
+ model_id TEXT NOT NULL, config_fingerprint VARCHAR(64) NOT NULL,
+ state TEXT NOT NULL CHECK(state IN ('RUNNING','ELIGIBLE','NOT_ELIGIBLE','INTERRUPTED','PROMOTED','ROLLED_BACK')),
+ baseline_pass INTEGER, candidate_pass INTEGER, wins INTEGER, losses INTEGER, invalid INTEGER,
+ baseline_tokens BIGINT, candidate_tokens BIGINT, skill_id VARCHAR(63),
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(), finished_at TIMESTAMPTZ
+);
+CREATE TABLE IF NOT EXISTS acx_evolution_skill_trial_items (
+ proposal_id UUID NOT NULL REFERENCES acx_evolution_skill_trials(proposal_id),
+ item_no INTEGER NOT NULL, baseline_valid BOOLEAN NOT NULL, candidate_valid BOOLEAN NOT NULL,
+ baseline_pass BOOLEAN NOT NULL, candidate_pass BOOLEAN NOT NULL,
+ baseline_tokens BIGINT, candidate_tokens BIGINT, PRIMARY KEY(proposal_id,item_no)
+);
