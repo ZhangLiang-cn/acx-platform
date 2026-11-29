@@ -45,11 +45,16 @@ export function sortRouteDecisions(decisions,profiles,strategy,now=Date.now()){
  const latency=new Map((Array.isArray(profiles)?profiles:[]).filter(p=>p&&health.get(p.modelId)==='RESPONDED').map(p=>[p.modelId,p.latencyMs]));
  return [...decisions].sort((a,b)=>{
   if(a.eligible!==b.eligible)return a.eligible?-1:1;
-  if(a.eligible&&strategy==='LOCAL_FIRST'&&(a.modelType==='LOCAL')!==(b.modelType==='LOCAL'))return a.modelType==='LOCAL'?-1:1;
+  if(a.eligible&&strategy==='LOCAL_FIRST'){
+   // Only apply local preference when both records carry explicit deployment types.
+   // Partial snapshots must not silently turn LOCAL_FIRST into LOW_LATENCY.
+   if(a.modelType&&b.modelType&&(a.modelType==='LOCAL')!==(b.modelType==='LOCAL'))return a.modelType==='LOCAL'?-1:1;
+   if(!a.modelType||!b.modelType)return String(a.modelId??'').localeCompare(String(b.modelId??''),'zh-CN');
+  }
   if(a.eligible&&['LOW_LATENCY','LOCAL_FIRST','LOCAL_ONLY'].includes(strategy)){
    const x=latency.get(a.modelId)??Infinity,y=latency.get(b.modelId)??Infinity;
    if(x!==y)return x<y?-1:1;
   }
-  return a.modelId.localeCompare(b.modelId,'zh-CN');
+  return String(a.modelId??'').localeCompare(String(b.modelId??''),'zh-CN');
  });
 }
