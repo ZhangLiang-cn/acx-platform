@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import {preflightMcp} from './mcp-preflight.mjs'
 import {isArithmeticCandidate} from './arithmetic-preflight.mjs'
 import {createStreamDecoder} from './stream-decoder.mjs'
 import {inferenceBudget,outputBudgetUsage,inferenceBlockReason as validateInference} from './inference-preflight.mjs'
@@ -232,27 +233,9 @@ function setMcpEnum(name:string,choices:unknown[],raw:string){if(busy.value||!mc
 function removeMcpField(name:string){if(busy.value||!mcpArgumentObject.value)return;const next=Object.assign(Object.create(null),mcpArgumentObject.value);delete next[name];mcpArguments.value=JSON.stringify(next,null,2)}
 function mcpFieldText(name:string){const value=mcpArgumentObject.value?.[name];return typeof value==='string'||typeof value==='number'||typeof value==='boolean'?String(value):''}
 function fillMcpDefaults(){if(busy.value)return;let args:unknown;try{args=JSON.parse(mcpArguments.value)}catch{return}if(!args||typeof args!=='object'||Array.isArray(args))return;const next=Object.assign(Object.create(null),args);for(const field of mcpParameterFields.value){if(field.hasDefault&&!Object.prototype.hasOwnProperty.call(next,field.name))next[field.name]=field.defaultValue}const json=JSON.stringify(next,null,2);if(new TextEncoder().encode(json).length<=32768)mcpArguments.value=json}
-const mcpParameterBytes=computed(()=>{try{return new TextEncoder().encode(JSON.stringify(JSON.parse(mcpArguments.value))).length}catch{return null}})
-const mcpParameterIssues=computed(()=>{
- const args=mcpArgumentObject.value
- if(!args)return ['参数必须为有效的 JSON 对象']
- if((mcpParameterBytes.value??0)>32768)return ['工具参数超过 32 KiB']
- const issues:string[]=[]
- function inspect(schema:Record<string,unknown>,value:unknown,path:string,depth:number){
-  if(issues.length>=20)return
-  if(depth>16){issues.push(path+'：参数嵌套过深');return}
-  const object=value!==null&&typeof value==='object'&&!Array.isArray(value)
-  const type=schema.type
-  const matches:Record<string,boolean>={object,array:Array.isArray(value),string:typeof value==='string',boolean:typeof value==='boolean',number:typeof value==='number'&&Number.isFinite(value),integer:typeof value==='number'&&Number.isInteger(value),null:value===null}
-  if(type!=null&&(typeof type!=='string'||!Object.prototype.hasOwnProperty.call(matches,type)||!matches[type])){issues.push(path+'：类型不符合 Schema');return}
-  if(object){const row=value as Record<string,unknown>;const props=schema.properties&&typeof schema.properties==='object'&&!Array.isArray(schema.properties)?schema.properties as Record<string,unknown>:{};if(Array.isArray(schema.required))for(const key of schema.required){if(typeof key==='string'&&!Object.prototype.hasOwnProperty.call(row,key)&&issues.length<20)issues.push(path+'：缺少必填参数 '+key)}
-   for(const [key,child] of Object.entries(row)){if(issues.length>=20)break;const rule=Object.prototype.hasOwnProperty.call(props,key)?props[key]:schema.additionalProperties;if(rule===false)issues.push(path+'.'+key+'：不允许的参数');else if(rule&&typeof rule==='object'&&!Array.isArray(rule))inspect(rule as Record<string,unknown>,child,path+'.'+key,depth+1)}
-  }
-  if(Array.isArray(value)&&schema.items&&typeof schema.items==='object'&&!Array.isArray(schema.items))for(let i=0;i<value.length&&issues.length<20;i++)inspect(schema.items as Record<string,unknown>,value[i],path+'['+i+']',depth+1)
- }
- if(mcpSelectedSchema.value)inspect(mcpSelectedSchema.value,args,'参数',0)
- return issues
-})
+const mcpPreflight=computed(()=>preflightMcp(mcpArguments.value,mcpSelectedSchema.value))
+const mcpParameterBytes=computed(()=>mcpPreflight.value.bytes)
+const mcpParameterIssues=computed(()=>mcpPreflight.value.issues)
 const mcpCanExecute=computed(()=>connected.value&&mcpStatus.value?.configured===true&&mcpStatus.value?.executionEnabled===true&&mcpStatus.value.allowedTools?.includes(mcpSelected.value)&&mcpDiscovery.value?.tools.some(t=>t.name===mcpSelected.value))
 watch([mcpSelected,mcpArguments],()=>{mcpResult.value=null})
 watch(mcpDiscovery,()=>{mcpSelected.value='';mcpArguments.value='{}';mcpResult.value=null})
