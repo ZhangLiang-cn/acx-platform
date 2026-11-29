@@ -8,9 +8,12 @@ public final class OutputVerification {
     private OutputVerification(){}
     public record Finding(String code,String severity,String message){}
     public record Report(String status,List<Finding> findings){}
+    public static boolean hasVisibleOutput(String output){
+        return output!=null&&output.codePoints().anyMatch(c->!Character.isWhitespace(c)&&!Character.isSpaceChar(c)&&Character.getType(c)!=Character.FORMAT&&!Character.isISOControl(c));
+    }
     public static Report inspect(String output,String finishReason,int recognized,int unknown,int available){
         var findings=new ArrayList<Finding>();
-        if(output==null||output.codePoints().allMatch(c->Character.isWhitespace(c)||Character.isSpaceChar(c)||Character.getType(c)==Character.FORMAT||Character.isISOControl(c)))findings.add(new Finding("EMPTY_OUTPUT","ERROR","模型未返回有效文本"));
+        if(!hasVisibleOutput(output))findings.add(new Finding("EMPTY_OUTPUT","ERROR","模型未返回有效文本"));
         if(!"stop".equals(finishReason))findings.add(new Finding("INCOMPLETE_OUTPUT","ERROR","模型未明确正常结束"));
         if(recognized<0||unknown<0||available<0||recognized>available)
             findings.add(new Finding("INVALID_AUDIT","ERROR","引用统计数据不一致，无法确认验证结果"));
