@@ -294,4 +294,16 @@ class ModelGatewayTest {
         assertTrue(gateway.routingCooldownRemainingMs("local")>0);
         assertTrue(gateway.routingCooldownRemainingMs("local")<=60000);
     }
+    @Test void evaluationFingerprintIsStableAndSeparatesEndpointsWithoutIncludingCredentials(){
+        var first=new ModelGateway("https://api.example.com/v1","fixture","key-one","","","");
+        var rotated=new ModelGateway("https://api.example.com/v1","fixture","key-two","","","");
+        var changed=new ModelGateway("https://other.example.com/v1","fixture","key-one","","","");
+        String fingerprint=ModelGateway.evaluationFingerprint(first.configurationIdentity("cloud"));
+        assertNotNull(fingerprint);
+        assertTrue(fingerprint.matches("[0-9a-f]{64}"));
+        assertEquals(fingerprint,ModelGateway.evaluationFingerprint(rotated.configurationIdentity("cloud")));
+        assertNotEquals(fingerprint,ModelGateway.evaluationFingerprint(changed.configurationIdentity("cloud")));
+        assertNull(ModelGateway.evaluationFingerprint(null));
+        assertNull(ModelGateway.evaluationFingerprint(new Object()));
+    }
 }
