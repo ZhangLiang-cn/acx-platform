@@ -16,6 +16,8 @@ public class ContextStore {
         public Item(UUID id,String kind,String title,String source,String content){this(id,kind,title,source,content,1);}
     }
     public record Update(String title,String source,String content,int revision) {}
+    public record Restore(int targetRevision,int expectedRevision) {}
+    private static final int HISTORY_LIMIT=20;
     public record Summary(UUID id,String kind,String title,String source,int chars,String createdAt) {}
     public record Hit(UUID id,String kind,String title,String source,int chunk,String text,double score,int matchedTerms,int queryTerms,boolean exactPhrase) {
         public Hit(UUID id,String kind,String title,String source,int chunk,String text,double score){this(id,kind,title,source,chunk,text,score,0,0,false);}
@@ -38,8 +40,8 @@ public class ContextStore {
     public synchronized Item create(Create input){
         if(input==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"缺少资料");
         checkKind(input.kind());
-        EvaluationService.validate(input.title(),120,"标题");
-        EvaluationService.validate(input.source(),300,"来源");
+        validateField(input.title(),120,"标题");
+        validateField(input.source(),300,"来源");
         validateContent(input.content());
         // Single-instance preview; cap storage to bound in-process retrieval.
         jdbc.execute("LOCK TABLE acx_context_items IN SHARE ROW EXCLUSIVE MODE");
@@ -58,18 +60,23 @@ public class ContextStore {
     @Transactional
     public Item update(UUID id,Update input){
         if(input==null||input.revision()<1)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"缺少有效资料版本");
-        EvaluationService.validate(input.title(),120,"标题");
-        EvaluationService.validate(input.source(),300,"来源");
+        validateField(input.title(),120,"标题");
+        validateField(input.source(),300,"来源");
         validateContent(input.content());
         // Acquire the same table lock as create before the row lock, preserving write ordering.
         jdbc.execute("LOCK TABLE acx_context_items IN SHARE ROW EXCLUSIVE MODE");
-        var rows=jdbc.query("SELECT content,revision,kind FROM acx_context_items WHERE id=? FOR UPDATE",
-            (rs,n)->new Object[]{rs.getString(1),rs.getInt(2),rs.getString(3)},id);
+        var rows=jdbc.query("SELECT content,revision,kind,title,source FROM acx_context_items WHERE id=? FOR UPDATE",
+            (rs,n)->new Object[]{rs.getString(1),rs.getInt(2),rs.getString(3),rs.getString(4),rs.getString(5)},id);
         if(rows.isEmpty())throw new ResponseStatusException(HttpStatus.NOT_FOUND,"资料不存在");
         var row=rows.getFirst();
         if((Integer)row[1]!=input.revision())throw new ResponseStatusException(HttpStatus.CONFLICT,"资料已被更新，请重新读取后合并修改");
         if(input.revision()==Integer.MAX_VALUE)throw new ResponseStatusException(HttpStatus.CONFLICT,"资料版本已达到上限");
         if("MEMORY".equals(row[2])&&!input.content().equals(row[0]))rejectDuplicateMemory(input.content(),id);
+        // A no-op must not consume a revision or evict a recoverable snapshot.
+        if(input.title().strip().equals(row[3])&&input.source().strip().equals(row[4])&&input.content().equals(row[0]))return get(id);
+        jdbc.update("INSERT INTO acx_context_revisions(item_id,revision,title,source,content) VALUES (?,?,?,?,?)",
+            id,row[1],row[3],row[4],row[0]);
+        jdbc.update("DELETE FROM acx_context_revisions WHERE item_id=? AND revision<=?",id,input.revision()-HISTORY_LIMIT);
         jdbc.update("UPDATE acx_context_items SET title=?,source=?,content=?,revision=revision+1 WHERE id=?",
             input.title().strip(),input.source().strip(),input.content(),id);
         if(!input.content().equals(row[0])){
@@ -79,6 +86,36 @@ public class ContextStore {
             for(int i=0;i<chunks.size();i++)jdbc.update("INSERT INTO acx_context_chunks(item_id,chunk_index,content) VALUES (?,?,?)",id,i,chunks.get(i));
         }
         return get(id);
+    }
+    public record RevisionSummary(int revision,String title,String source,int chars,String savedAt) {}
+    public record Revision(int revision,String title,String source,String content,String savedAt) {}
+    @Transactional(readOnly=true)
+    public List<RevisionSummary> history(UUID id){
+        get(id);
+        return jdbc.query("""
+            SELECT revision,title,source,char_length(content),saved_at FROM acx_context_revisions
+            WHERE item_id=? ORDER BY revision DESC LIMIT 20
+            """,(rs,n)->new RevisionSummary(rs.getInt(1),rs.getString(2),rs.getString(3),rs.getInt(4),rs.getString(5)),id);
+    }
+    @Transactional(readOnly=true)
+    public Revision revision(UUID id,int version){
+        return jdbc.query("""
+            SELECT revision,title,source,content,saved_at FROM acx_context_revisions
+            WHERE item_id=? AND revision=?
+            """,(rs,n)->new Revision(rs.getInt(1),rs.getString(2),rs.getString(3),rs.getString(4),rs.getString(5)),id,version)
+            .stream().findFirst().orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"历史版本不存在或已超过保留上限"));
+    }
+    @Transactional
+    public Item restore(UUID id,Restore request){
+        if(request==null||request.targetRevision()<1||request.expectedRevision()<1)
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"缺少有效历史版本或当前版本");
+        // Serialize with update/create before reading the snapshot, not after.
+        jdbc.execute("LOCK TABLE acx_context_items IN SHARE ROW EXCLUSIVE MODE");
+        var current=get(id);
+        if(current.revision()!=request.expectedRevision())
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"资料已被更新，请重新读取");
+        var historical=revision(id,request.targetRevision());
+        return update(id,new Update(historical.title(),historical.source(),historical.content(),request.expectedRevision()));
     }
     // Exact body equality only. No semantic conflict inference or automatic merging.
     private void rejectDuplicateMemory(String content,UUID exclude){
@@ -220,6 +257,11 @@ public class ContextStore {
             if(end==cp.length)break;
         }
         return out;
+    }
+    private static void validateField(String value,int max,String label){
+        EvaluationService.validate(value,max,label);
+        if(!cn.acx.cognitive.OutputVerification.hasVisibleOutput(value)||cn.acx.cognitive.OutputVerification.hasInvalidEncoding(value))
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,label+"包含异常字符或无可见内容");
     }
     static void validateContent(String content){
         EvaluationService.validate(content,16000,"内容");

@@ -61,6 +61,16 @@ CREATE TABLE IF NOT EXISTS acx_context_items (
  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 ALTER TABLE acx_context_items ADD COLUMN IF NOT EXISTS revision INTEGER NOT NULL DEFAULT 1 CHECK(revision>=1);
+-- Historical snapshots are bounded by ContextStore; deletion cascades to history.
+CREATE TABLE IF NOT EXISTS acx_context_revisions (
+ item_id UUID NOT NULL REFERENCES acx_context_items(id) ON DELETE CASCADE,
+ revision INTEGER NOT NULL CHECK(revision>=1),
+ title VARCHAR(120) NOT NULL,
+ source VARCHAR(300) NOT NULL,
+ content TEXT NOT NULL,
+ saved_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ PRIMARY KEY(item_id,revision)
+);
 CREATE TABLE IF NOT EXISTS acx_context_chunks (
  item_id UUID NOT NULL REFERENCES acx_context_items(id) ON DELETE CASCADE,
  chunk_index INTEGER NOT NULL,

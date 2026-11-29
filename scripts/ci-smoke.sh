@@ -43,10 +43,14 @@ id=$(curl -fsS --max-time 10 "$base/api/v1/context" "${auth[@]}" -H 'Content-Typ
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/context" "${auth[@]}" -H 'Content-Type: application/json' -d "$memory")" == 409 ]]
 review='{"title":"CI fixture","content":"ACX CI persistence fixture"}'
 curl -fsS --max-time 10 "$base/api/v1/context/memory-review" "${auth[@]}" -H 'Content-Type: application/json' -d "$review" | jq -e --arg id "$id" '.matches[0].id == $id and .matches[0].reason == "EXACT_BODY" and .matching == 1'
+edit='{"title":"CI fixture","source":"CI only","content":"Updated CI fixture","revision":1}'
+curl -fsS --max-time 10 "$base/api/v1/context/$id/update" "${auth[@]}" -H 'Content-Type: application/json' -d "$edit" | jq -e '.revision == 2'
+curl -fsS --max-time 10 "$base/api/v1/context/$id/revisions" "${auth[@]}" | jq -e 'length == 1 and .[0].revision == 1'
+curl -fsS --max-time 10 "$base/api/v1/context/$id/restore" "${auth[@]}" -H 'Content-Type: application/json' -d '{"targetRevision":1,"expectedRevision":2}' | jq -e '.revision == 3 and .content == "ACX CI persistence fixture"'
 "${compose[@]}" restart acx
 ready=false
 for i in $(seq 1 60); do
-  if curl -fsS --max-time 3 "$base/api/v1/context/$id" "${auth[@]}" | jq -e '.revision == 1 and .content == "ACX CI persistence fixture"' >/dev/null; then
+  if curl -fsS --max-time 3 "$base/api/v1/context/$id" "${auth[@]}" | jq -e '.revision == 3 and .content == "ACX CI persistence fixture"' >/dev/null; then
     ready=true; break
   fi
   sleep 2

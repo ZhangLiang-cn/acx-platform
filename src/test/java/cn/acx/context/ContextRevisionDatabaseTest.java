@@ -85,4 +85,38 @@ class ContextRevisionDatabaseTest {
             assertEquals(body,store.get(memory.id()).content());
         }finally{jdbc.update("DELETE FROM acx_context_items WHERE id IN (?,?)",memory.id(),knowledge.id());}
     }
+
+    @Test void revisionHistoryIsBoundedRestorableAndDeletedWithDocument(){
+        var ds=new DriverManagerDataSource(System.getenv("ACX_TEST_DB_URL"),System.getenv("ACX_TEST_DB_USER"),System.getenv("ACX_TEST_DB_PASSWORD"));
+        new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(ds);
+        var jdbc=new JdbcTemplate(ds);
+        var tx=new TransactionTemplate(new DataSourceTransactionManager(ds));
+        var store=new ContextStore(jdbc);
+        var item=tx.execute(s->store.create(new ContextStore.Create("KNOWLEDGE","fixture","source","original")));
+        var id=item.id();
+        try{
+            assertTrue(store.history(id).isEmpty());
+            assertEquals(1,tx.execute(s->store.update(id,new ContextStore.Update("fixture","source","original",1))).revision());
+            assertTrue(store.history(id).isEmpty());
+            for(int i=1;i<=22;i++){
+                int version=i;
+                tx.execute(s->store.update(id,new ContextStore.Update("fixture","source","body "+version,version)));
+            }
+            assertEquals(20,store.history(id).size());
+            assertEquals(22,store.history(id).getFirst().revision());
+            assertEquals(3,store.history(id).getLast().revision());
+            assertThrows(ResponseStatusException.class,()->store.revision(id,2));
+            assertEquals("body 2",store.revision(id,3).content());
+            assertThrows(ResponseStatusException.class,()->tx.execute(s->store.restore(id,new ContextStore.Restore(3,22))));
+            assertEquals("body 22",store.get(id).content());
+            var restored=tx.execute(s->store.restore(id,new ContextStore.Restore(3,23)));
+            assertEquals(24,restored.revision());
+            assertEquals("body 2",restored.content());
+            assertEquals("body 2",jdbc.queryForObject("SELECT content FROM acx_context_chunks WHERE item_id=? AND chunk_index=0",String.class,id));
+            assertEquals(23,store.history(id).getFirst().revision());
+            assertThrows(ResponseStatusException.class,()->tx.execute(s->store.update(id,new ContextStore.Update(String.valueOf((char)0x200B),"source","valid",24))));
+            assertEquals(24,store.get(id).revision());
+        }finally{tx.executeWithoutResult(s->store.delete(id));}
+        assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM acx_context_revisions WHERE item_id=?",Integer.class,id));
+    }
 }
