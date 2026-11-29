@@ -1087,3 +1087,9 @@ pre,code{overflow-wrap:anywhere}
 .deterministic-diagnostics strong{display:block;margin-top:6px;color:#243b56;font-size:18px;font-weight:650;line-height:1.4;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .deterministic-diagnostics p{grid-column:1/-1;margin:0;padding-top:12px;border-top:1px solid #dce5ef;font-size:12px;line-height:1.7;color:#526781}
 @media(max-width:600px){.deterministic-diagnostics{padding:12px;gap:8px;grid-template-columns:1fr}.deterministic-diagnostics strong{font-size:16px}.deterministic-diagnostics>div{padding:6px 10px}}
+
+/* Inline preflight: distinct from a completed execution result. */
+.local-route-hint{display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 12px;margin:10px 0;padding:11px 14px;border:1px solid #cbdcd5;border-radius:8px;background:#f4f8f6;color:#315a49;line-height:1.6}
+.local-route-hint strong{font-size:13px;font-weight:650}
+.local-route-hint span{font-size:12px;overflow-wrap:anywhere}
+@media(max-width:600px){.local-route-hint{flex-direction:column;gap:4px;padding:10px 12px}}
