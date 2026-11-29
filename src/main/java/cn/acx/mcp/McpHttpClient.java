@@ -8,7 +8,6 @@ import java.util.concurrent.Semaphore;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.*;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
-import org.springframework.http.converter.json.JacksonJsonHttpMessageConverter;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.server.ResponseStatusException;
@@ -35,18 +34,28 @@ public class McpHttpClient {
     public Discovery discover(){
         if(endpoint==null)throw new ResponseStatusException(HttpStatus.CONFLICT,"MCP 服务尚未配置");
         if(!slot.tryAcquire())throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"MCP 正在连接，请稍后重试");
+        String session=null;
         try{
             String id=UUID.randomUUID().toString();
             var init=exchange(McpProtocol.initialize(id),null,false);
+            session=init.session();
             McpProtocol.validateInitialization(McpProtocol.requireResult(id,init.body()));
-            String session=init.session();
             exchange(McpProtocol.initialized(),session,true);
             String listId=UUID.randomUUID().toString();
             var page=McpProtocol.parseTools(McpProtocol.requireResult(listId,exchange(McpProtocol.listTools(listId,null),session,false).body()));
             return new Discovery(McpProtocol.VERSION,page.tools(),page.nextCursor()!=null);
         }catch(RuntimeException e){
             throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,"MCP 连接或协议校验失败");
-        }finally{slot.release();}
+        }finally{try{if(session!=null)closeSession(session);}finally{slot.release();}}
+    }
+    private void closeSession(String session){
+        try{
+            client.delete().uri(endpoint).header("Mcp-Session-Id",session)
+                .header("MCP-Protocol-Version",McpProtocol.VERSION)
+                .exchange((request,response)->Boolean.TRUE);
+        }catch(RuntimeException e){
+            org.slf4j.LoggerFactory.getLogger(McpHttpClient.class).warn("MCP session termination failed: {}",e.getClass().getSimpleName());
+        }
     }
     private record Reply(Map<?,?> body,String session){}
     private Reply exchange(Map<String,Object> message,String session,boolean notification){
