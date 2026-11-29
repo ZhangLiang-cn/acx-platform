@@ -962,3 +962,13 @@ pre,code{overflow-wrap:anywhere}
 .verification-error{border-color:#ecd6d5;background:#fff8f7;color:#853b38}
 .verification-notice{border-color:#e8dfc6;background:#fffcf4;color:#785b25}
 @media(max-width:480px){.verification-finding{grid-template-columns:1fr;gap:3px}}
+
+.calculator-form{display:grid;grid-template-columns:minmax(0,1fr) minmax(108px,.55fr) minmax(0,1fr) auto;gap:12px;align-items:end}
+.calculator-form label{min-width:0}
+.calculator-form button{min-height:40px}
+.calculator-result{margin-top:16px;padding:16px 20px;border:1px solid #d9e3ef;border-radius:12px;background:#f7fafe}
+.calculator-result small{font-size:12px;color:#536a85}
+.calculator-result strong{display:block;margin:5px 0;font-size:26px;line-height:1.3;color:#223d60;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.calculator-result p{font-size:12px;color:#62748b;margin:5px 0 0}
+@media(max-width:700px){.calculator-form{grid-template-columns:1fr 1fr}.calculator-form button{width:100%}}
+@media(max-width:400px){.calculator-form{grid-template-columns:1fr}}
