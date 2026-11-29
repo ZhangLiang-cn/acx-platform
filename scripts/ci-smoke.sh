@@ -48,6 +48,10 @@ edit='{"title":"CI fixture","source":"CI only","content":"Updated CI fixture","r
 curl -fsS --max-time 10 "$base/api/v1/context/$id/update" "${auth[@]}" -H 'Content-Type: application/json' -d "$edit" | jq -e '.revision == 2'
 curl -fsS --max-time 10 "$base/api/v1/context/$id/revisions" "${auth[@]}" | jq -e 'length == 1 and .[0].revision == 1'
 curl -fsS --max-time 10 "$base/api/v1/context/$id/restore" "${auth[@]}" -H 'Content-Type: application/json' -d '{"targetRevision":1,"expectedRevision":2}' | jq -e '.revision == 3 and .content == "ACX CI persistence fixture"'
+curl -fsS --max-time 10 "$base/api/v1/context/$id/lifecycle" "${auth[@]}" | jq -e '.status == "ACTIVE" and .revision == 1'
+curl -fsS --max-time 10 "$base/api/v1/context/$id/lifecycle" "${auth[@]}" -H 'Content-Type: application/json' -d '{"enabled":false,"expectedRevision":1}' | jq -e '.status == "DISABLED"'
+curl -fsS --max-time 10 "$base/api/v1/context/search" "${auth[@]}" -H 'Content-Type: application/json' -d '{"query":"ACX CI persistence fixture","knowledge":false,"memory":true}' | jq -e 'length == 0'
+curl -fsS --max-time 10 "$base/api/v1/context/$id/lifecycle" "${auth[@]}" -H 'Content-Type: application/json' -d '{"enabled":true,"ttlDays":0,"expectedRevision":2}' | jq -e '.status == "ACTIVE"'
 "${compose[@]}" restart acx
 ready=false
 for i in $(seq 1 60); do
