@@ -17,7 +17,8 @@ export function exactMcNemar(acxOnly,controlOnly){
 }
 export function pairedStats(records){
  const groups=new Map()
- for(const r of records){if(r.id==null||!['string','number'].includes(typeof r.id)||!String(r.id).trim()||(typeof r.id==='number'&&!Number.isSafeInteger(r.id)))continue;const k=String(r.id);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)}
+ let invalidRecords=0
+ for(const r of records){if(!r||r.id==null||!['string','number'].includes(typeof r.id)||!String(r.id).trim()||(typeof r.id==='number'&&!Number.isSafeInteger(r.id))){invalidRecords++;continue;}const k=String(r.id);if(!groups.has(k))groups.set(k,[]);groups.get(k).push(r)}
  const latencyPairs=[]
  let total=0,both=0,acxOnly=0,controlOnly=0,neither=0,excluded=0,acxCalls=0,controlCalls=0,acxTokens=0,controlTokens=0,knownPairs=0,knownCallPairs=0,mismatched=0,tokenOverflow=false
  for(const rows of groups.values()){
@@ -34,5 +35,5 @@ export function pairedStats(records){
  }
  const sorted=latencyPairs.sort((a,b)=>a-b),mid=Math.floor(sorted.length/2);
  const medianLatencyDeltaMs=sorted.length?(sorted.length%2?sorted[mid]:sorted[mid-1]/2+sorted[mid]/2):null;
- return {knownLatencyPairs:sorted.length,medianLatencyDeltaMs,total,both,acxOnly,controlOnly,neither,excluded,mismatched,delta:total?100*(acxOnly-controlOnly)/total:null,acxCalls:knownCallPairs?acxCalls:null,controlCalls:knownCallPairs?controlCalls:null,knownCallPairs,knownPairs,acxTokens:knownPairs&&!tokenOverflow?acxTokens:null,controlTokens:knownPairs&&!tokenOverflow?controlTokens:null,tokenDelta:knownPairs&&!tokenOverflow?acxTokens-controlTokens:null,pValue:total?exactMcNemar(acxOnly,controlOnly):null}
+ return {knownLatencyPairs:sorted.length,medianLatencyDeltaMs,total,both,acxOnly,controlOnly,neither,excluded,mismatched,invalidRecords,delta:total?100*(acxOnly-controlOnly)/total:null,acxCalls:knownCallPairs?acxCalls:null,controlCalls:knownCallPairs?controlCalls:null,knownCallPairs,knownPairs,acxTokens:knownPairs&&!tokenOverflow?acxTokens:null,controlTokens:knownPairs&&!tokenOverflow?controlTokens:null,tokenDelta:knownPairs&&!tokenOverflow?acxTokens-controlTokens:null,pValue:total?exactMcNemar(acxOnly,controlOnly):null}
 }
