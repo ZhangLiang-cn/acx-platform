@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import {ref,computed,onUnmounted,watch} from 'vue'
 import DatasetRepeatPanel from './DatasetRepeatPanel.vue'
-import type {DatasetItem,DatasetSummary,DatasetBatchRequest,DatasetBatchResult,DatasetGroup,DatasetRepeatReport} from '../evaluation-dataset'
-const props=defineProps<{models:{id:string,name:string}[],busy:boolean,list:()=>Promise<DatasetSummary[]>,create:(input:{title:string,items:DatasetItem[]})=>Promise<DatasetSummary>,makeBatches:(id:string,input:DatasetBatchRequest)=>Promise<DatasetBatchResult>,remove:(id:string)=>Promise<unknown>,groups:(id:string)=>Promise<DatasetGroup[]>,report:(id:string,groupId:string)=>Promise<DatasetRepeatReport>}>()
+import type {DatasetItem,DatasetSummary,DatasetBatchRequest,DatasetBatchResult,DatasetGroup,DatasetRepeatReport,EvidenceGate,EvidenceReview,EvidenceReviewRequest} from '../evaluation-dataset'
+const props=defineProps<{models:{id:string,name:string}[],busy:boolean,list:()=>Promise<DatasetSummary[]>,create:(input:{title:string,items:DatasetItem[]})=>Promise<DatasetSummary>,makeBatches:(id:string,input:DatasetBatchRequest)=>Promise<DatasetBatchResult>,remove:(id:string)=>Promise<unknown>,groups:(id:string)=>Promise<DatasetGroup[]>,report:(id:string,groupId:string)=>Promise<DatasetRepeatReport>,gate:(id:string,groupId:string)=>Promise<EvidenceGate>,reviewHistory:(id:string,groupId:string)=>Promise<EvidenceReview[]>,review:(id:string,groupId:string,input:EvidenceReviewRequest)=>Promise<EvidenceReview>}>()
 const emit=defineEmits<{batches:[]}>()
 const title=ref(''),source=ref(''),rows=ref<DatasetSummary[]|null>(null),selected=ref(''),model=ref(''),partition=ref<'DEV'|'HOLDOUT'>('HOLDOUT'),offset=ref(0),count=ref(1),repeats=ref(1),budget=ref(128),working=ref(false),error=ref(''),result=ref<DatasetBatchResult|null>(null)
 watch([selected,model,partition,offset,count,repeats,budget],()=>{result.value=null})
@@ -56,7 +56,7 @@ function remove(){
  <p>所选分区 {{available}} 题 · 最多 {{count*repeats*6}} 次模型调用 · 请求输出上限 {{count*repeats*6*budget}} Token（不含输入）。</p>
  <button type="button" class="primary" :disabled="busy||working||!valid" @click="generate">生成重复实验草稿</button>
  <div v-if="result" class="info"><strong>已创建 {{result.batchIds.length}} 个草稿</strong><p>实验组 {{result.groupId}}</p><p>请在评测批次中分别启动。来源指纹与分区已保存。</p><small v-for="id in result.batchIds" :key="id" class="batch-id">{{id}}</small></div>
- <DatasetRepeatPanel :key="dataset.id" :dataset-id="dataset.id" :busy="busy||working" :list="groups" :read="report"/>
+ <DatasetRepeatPanel :key="dataset.id" :dataset-id="dataset.id" :busy="busy||working" :list="groups" :read="report" :gate="gate" :review-history="reviewHistory" :review="review"/>
  </template></template>
 </section>
 </template>

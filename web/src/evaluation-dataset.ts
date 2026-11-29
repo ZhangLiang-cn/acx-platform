@@ -6,3 +6,7 @@ export type DatasetBatchResult={datasetId:string,groupId:string,fingerprint:stri
 import type {PairedEvidence} from './model-evidence'
 export type DatasetGroup={id:string,modelId:string,modelName:string,split:string,offset:number,budget:number,batches:number,createdAt:string}
 export type DatasetRepeatReport={groupId:string,datasetFingerprint:string,repeats:{repeat:number,batchId:string,state:string,planned:number,linked:number,paired:PairedEvidence}[],pooled:PairedEvidence,distinctPlannedQuestions:number,fullyObservedQuestions:number,questionMeanDelta:number|null,status:string}
+
+export type EvidenceGate={policy:string,eligible:boolean,checks:{code:string,passed:boolean}[],evidence:DatasetRepeatReport}
+export type EvidenceReview={id:string,createdAt:string,decision:string,note:string,snapshot:EvidenceGate}
+export type EvidenceReviewRequest={decision:'ACCEPT_EVIDENCE'|'REJECT_EVIDENCE',note:string}

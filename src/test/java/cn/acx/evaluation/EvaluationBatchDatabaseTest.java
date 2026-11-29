@@ -187,6 +187,12 @@ class EvaluationBatchDatabaseTest {
             assertEquals(1,evidence.groups(dataset.id()).size());
             var draft=evidence.report(dataset.id(),created.groupId());
             assertEquals(2,draft.pooled().runs());assertEquals(0,draft.pooled().validPairs());assertEquals("PARTIAL",draft.status());
+            var reviews=new EvidenceReviewService(jdbc,evidence);
+            assertFalse(reviews.gate(dataset.id(),created.groupId()).eligible());
+            assertThrows(ResponseStatusException.class,()->reviews.review(dataset.id(),created.groupId(),new EvidenceReviewService.Request("ACCEPT_EVIDENCE","premature")));
+            var rejection=reviews.review(dataset.id(),created.groupId(),new EvidenceReviewService.Request("REJECT_EVIDENCE","not enough data"));
+            assertEquals(rejection.id(),reviews.history(dataset.id(),created.groupId()).getFirst().id());
+            assertEquals(rejection.snapshot(),reviews.history(dataset.id(),created.groupId()).getFirst().snapshot());
             UUID batchId=created.batchIds().getFirst(),runId=UUID.randomUUID();
             String fp=jdbc.queryForObject("SELECT config_fingerprint FROM acx_eval_batches WHERE id=?",String.class,batchId);
             try{
@@ -210,6 +216,7 @@ class EvaluationBatchDatabaseTest {
             assertThrows(ResponseStatusException.class,()->datasets.delete(dataset.id()));
             assertNotEquals(dataset.fingerprint(),EvaluationDatasetService.fingerprint(List.of(holdout,dev)));
         }finally{
+            jdbc.update("DELETE FROM acx_eval_group_reviews WHERE dataset_id=?",dataset.id());
             jdbc.update("DELETE FROM acx_eval_batches WHERE dataset_id=?",dataset.id());
             datasets.delete(dataset.id());
         }

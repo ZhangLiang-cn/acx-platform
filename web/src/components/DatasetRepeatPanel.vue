@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import {ref,onUnmounted} from 'vue'
-import type {DatasetGroup,DatasetRepeatReport} from '../evaluation-dataset'
-const props=defineProps<{datasetId:string,busy:boolean,list:(id:string)=>Promise<DatasetGroup[]>,read:(id:string,groupId:string)=>Promise<DatasetRepeatReport>}>()
+import EvidenceReviewPanel from './EvidenceReviewPanel.vue'
+import type {DatasetGroup,DatasetRepeatReport,EvidenceGate,EvidenceReview,EvidenceReviewRequest} from '../evaluation-dataset'
+const props=defineProps<{datasetId:string,busy:boolean,list:(id:string)=>Promise<DatasetGroup[]>,read:(id:string,groupId:string)=>Promise<DatasetRepeatReport>,gate:(id:string,groupId:string)=>Promise<EvidenceGate>,reviewHistory:(id:string,groupId:string)=>Promise<EvidenceReview[]>,review:(id:string,groupId:string,input:EvidenceReviewRequest)=>Promise<EvidenceReview>}>()
 const groups=ref<DatasetGroup[]|null>(null),selected=ref(''),report=ref<DatasetRepeatReport|null>(null),working=ref(false),error=ref('')
 let generation=0
 onUnmounted(()=>generation++)
@@ -31,6 +32,7 @@ const metric=(n:number|null)=>n==null?'—':n.toFixed(1)
   <div class="repeat-table"><table><thead><tr><th>重复</th><th>批次状态</th><th>有效 / 计划</th><th>通过率差</th><th>平均 Token（增强 / 对照）</th></tr></thead><tbody><tr v-for="r in report.repeats" :key="r.batchId"><td>R{{r.repeat}}</td><td>{{r.state}}</td><td>{{r.paired.validPairs}} / {{r.planned}}</td><td>{{delta(r.paired.accuracyDelta)}}</td><td>{{metric(r.paired.enhancedMeanTokens)}} / {{metric(r.paired.controlMeanTokens)}}</td></tr></tbody></table></div>
   <p>全部有效题次通过率差 {{delta(report.pooled.accuracyDelta)}}；双侧 Token 已知 {{report.pooled.knownTokenPairs}} 对；每次成功 Token（含失败任务消耗） {{metric(report.pooled.enhancedTokensPerSuccess)}} / {{metric(report.pooled.controlTokensPerSuccess)}}。</p>
  </div>
+ <EvidenceReviewPanel v-if="report" :key="report.groupId" :dataset-id="datasetId" :group-id="report.groupId" :busy="busy||working" :gate="gate" :history="reviewHistory" :review="review"/>
 </section>
 </template>
 <style scoped>
