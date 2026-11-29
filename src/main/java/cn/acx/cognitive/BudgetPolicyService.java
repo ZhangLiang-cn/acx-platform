@@ -18,7 +18,7 @@ public class BudgetPolicyService {
     public record Switch(UUID targetId,int expectedRevision,boolean experimentalConsent,String note){}
     public record Event(int revision,UUID previousId,UUID activeId,String note,String createdAt){}
     public record Allocation(int tokens,String strategy){}
-    static Allocation baseline(String level){return new Allocation(switch(level){case "LOW"->512;case "HIGH"->2048;default->1024;},"COMPLEXITY_RULES_V1");}
+    public static Allocation baseline(String level){return new Allocation(switch(level){case "LOW"->512;case "HIGH"->2048;default->1024;},"COMPLEXITY_RULES_V1");}
     private static ResponseStatusException bad(String note){return new ResponseStatusException(HttpStatus.BAD_REQUEST,note);}
     private static void validText(String text,int limit){
         if(text==null||text.isBlank()||text.length()>limit||OutputVerification.hasInvalidEncoding(text)||!OutputVerification.hasVisibleOutput(text))throw bad("文本不合法");
@@ -27,7 +27,7 @@ public class BudgetPolicyService {
         return new Policy(rs.getObject(1,UUID.class),rs.getString(2),rs.getInt(3),rs.getInt(4),rs.getInt(5),rs.getString(6));
     }
     public List<Policy> list(){return jdbc.query("SELECT id,title,low_tokens,medium_tokens,high_tokens,created_at::text FROM acx_budget_policies ORDER BY created_at DESC,id DESC LIMIT 100",BudgetPolicyService::row);}
-    private Policy get(UUID id){return jdbc.query("SELECT id,title,low_tokens,medium_tokens,high_tokens,created_at::text FROM acx_budget_policies WHERE id=?",BudgetPolicyService::row,id).stream().findFirst().orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"预算策略不存在"));}
+    public Policy get(UUID id){return jdbc.query("SELECT id,title,low_tokens,medium_tokens,high_tokens,created_at::text FROM acx_budget_policies WHERE id=?",BudgetPolicyService::row,id).stream().findFirst().orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"预算策略不存在"));}
     @Transactional public Policy create(Create input){
         if(input==null||input.low()<32||input.high()>2048||input.low()>input.medium()||input.medium()>input.high())throw bad("预算须满足 32 ≤ 低 ≤ 中 ≤ 高 ≤ 2048");
         validText(input.title(),120);
@@ -45,7 +45,9 @@ public class BudgetPolicyService {
                 new Policy(rs.getObject(3,UUID.class),rs.getString(4),rs.getInt(5),rs.getInt(6),rs.getInt(7),rs.getString(8))));
     }
     public Allocation allocate(String level){
-        var selected=current();var p=selected.policy();
+        return allocation(current().policy(),level);
+    }
+    public static Allocation allocation(Policy p,String level){
         if(p==null)return baseline(level);
         return new Allocation(switch(level){case "LOW"->p.low();case "HIGH"->p.high();default->p.medium();},"EXPERIMENTAL_BUDGET:"+p.id());
     }

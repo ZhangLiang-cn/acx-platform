@@ -59,12 +59,18 @@ public class EvaluationService {
         if(!runs.tryAcquire())throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"已有评测运行中");
         try{var report=EqualBudgetExperiment.run(gateway,request);return equalBudgetArchive.save(request,report);}finally{runs.release();}
     }
+    public BudgetPolicyExperiment.Report runBudgetTrial(BudgetPolicyExperiment.Request request,cn.acx.cognitive.BudgetPolicyService policies){
+        BudgetPolicyExperiment.validate(request);
+        if(!runs.tryAcquire())throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"已有评测运行中");
+        try{return BudgetPolicyExperiment.run(gateway,policies.get(request.policyId()),request);}finally{runs.release();}
+    }
     public List<EqualBudgetArchive.Summary> equalBudgetHistory(int page){return equalBudgetArchive.list(page);}
     public EqualBudgetArchive.Stored equalBudgetDetail(UUID id){return equalBudgetArchive.get(id);}
     public void deleteEqualBudget(UUID id){equalBudgetArchive.delete(id);}
     public Run run(Request request) {return runForFingerprint(request,null);}
     public Run runForFingerprint(Request request,String expectedFingerprint) {
         if(request==null)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"缺少实验请求");
+        validateExactText(request.modelId(),200,"模型 ID");
         validateExactText(request.question(),8000,"题目");validateExactText(request.expected(),2000,"标准答案");
         if(request.budget()<32 || request.budget()>512) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"单次输出预算须为 32 至 512 Token");
         Object identity; String modelName;

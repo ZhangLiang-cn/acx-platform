@@ -30,7 +30,7 @@ public final class EqualBudgetExperiment {
         if(fingerprint==null)throw new ResponseStatusException(HttpStatus.CONFLICT,"模型未配置或配置已变化");
         int first=r.totalOutputBudget()/2,second=r.totalOutputBudget()-first;
         var initialMessages=List.of(ModelGateway.message("system","仔细检查题目约束，只输出最终答案。"),ModelGateway.message("user",r.question()));
-        var initial=attempt(gateway,r,identity,initialMessages,first);
+        var initial=attempt(gateway,r.modelId(),r.expected(),identity,initialMessages,first);
         if(!valid(initial))return new Report(PROTOCOL,r.modelId(),fingerprint,first,second,r.totalOutputBudget(),first+2*second,1,initial,null,null,initial.tokens(),null,null,"INCONCLUSIVE");
         var base=new ArrayList<>(initialMessages);
         base.add(ModelGateway.message("assistant",initial.output()));
@@ -39,19 +39,19 @@ public final class EqualBudgetExperiment {
         var blindMessages=new ArrayList<>(base);
         blindMessages.add(ModelGateway.message("user","未提供标准答案比对结果。再次核查原题约束，只输出最终答案。"));
         // No automatic retry or selection using the expected answer; both final answers are scored.
-        var feedback=attempt(gateway,r,identity,feedbackMessages,second);
-        var blind=attempt(gateway,r,identity,blindMessages,second);
+        var feedback=attempt(gateway,r.modelId(),r.expected(),identity,feedbackMessages,second);
+        var blind=attempt(gateway,r.modelId(),r.expected(),identity,blindMessages,second);
         return new Report(PROTOCOL,r.modelId(),fingerprint,first,second,r.totalOutputBudget(),first+2*second,3,initial,feedback,blind,
             EvaluationService.add(EvaluationService.add(initial.tokens(),feedback.tokens()),blind.tokens()),
             EvaluationService.add(initial.tokens(),feedback.tokens()),EvaluationService.add(initial.tokens(),blind.tokens()),
             valid(feedback)&&valid(blind)?"COMPARABLE":"INCONCLUSIVE");
     }
     private static boolean valid(Stage s){return "PASSED".equals(s.outcome())||"ANSWER_MISMATCH".equals(s.outcome());}
-    private static Stage attempt(ModelGateway gateway,Request r,Object identity,List<Map<String,String>> messages,int limit){
+    static Stage attempt(ModelGateway gateway,String modelId,String expected,Object identity,List<Map<String,String>> messages,int limit){
         long start=System.nanoTime();
         try{
-            var answer=gateway.generateForConfiguration(r.modelId(),identity,messages,limit);
-            String outcome=EvaluationService.answerOutcome(answer,r.expected());
+            var answer=gateway.generateForConfiguration(modelId,identity,messages,limit);
+            String outcome=EvaluationService.answerOutcome(answer,expected);
             if(answer.completionTokens()!=null&&answer.completionTokens()>limit)outcome="OUTPUT_CAP_EXCEEDED";
             String text=OutputVerification.hasInvalidEncoding(answer.content())?"":Objects.toString(answer.content(),"");
             String error="OUTPUT_CAP_EXCEEDED".equals(outcome)?"供应商报告的输出 Token 超过请求上限":EvaluationService.incompleteReason(answer);
