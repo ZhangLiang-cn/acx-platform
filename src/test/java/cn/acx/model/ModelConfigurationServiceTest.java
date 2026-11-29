@@ -83,4 +83,16 @@ class ModelConfigurationServiceTest {
         verifyNoMoreInteractions(jdbc);
         verifyNoInteractions(gateway);
     }
+    @Test void cloudModelsRequireApiKeyButLocalOllamaDoesNot(){
+        var jdbc=mock(JdbcTemplate.class);
+        var gateway=mock(ModelGateway.class);
+        var cfg=new ModelConfigurationService(jdbc,gateway,Base64.getEncoder().encodeToString(new byte[32]),
+            "https://api.example.com/v1,http://ollama:11434/v1");
+        assertThrows(ResponseStatusException.class,()->cfg.create(new ModelConfigurationService.Create("cloud","https://api.example.com/v1","")));
+        verifyNoInteractions(jdbc,gateway);
+        when(jdbc.queryForObject("SELECT count(*) FROM acx_custom_models",Long.class)).thenReturn(0L);
+        when(jdbc.update(anyString(),any(),any(),any(),any())).thenReturn(1);
+        assertDoesNotThrow(()->cfg.create(new ModelConfigurationService.Create("qwen3:4b","http://ollama:11434/v1","")));
+    }
+
 }
