@@ -1009,3 +1009,10 @@ pre,code{overflow-wrap:anywhere}
 .mcp-discovery details p{padding:0 16px;white-space:pre-wrap;overflow-wrap:anywhere}
 .mcp-discovery pre{margin:12px 16px;padding:14px;background:#edf2f8;color:#293c53;border-radius:8px;max-height:320px;overflow:auto;font-size:12px;line-height:1.6}
 @media(max-width:620px){.mcp-meta{grid-template-columns:1fr}.mcp-panel .actions{flex-wrap:wrap}}
+
+.mcp-directory-head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;margin:16px 0 12px}
+.mcp-directory-head h3{margin:0}
+.mcp-search{display:flex;flex-direction:column;gap:6px;min-width:180px;width:min(100%,320px);font-size:12px;color:#526781}
+.mcp-search input{width:100%;min-height:38px;padding:8px 12px;border:1px solid #dce5ef;border-radius:8px;background:var(--surface,#fff);color:inherit}
+.mcp-search input:focus-visible{outline:2px solid #6289c5;outline-offset:2px}
+@media(max-width:620px){.mcp-directory-head{align-items:stretch;flex-direction:column;gap:10px}.mcp-search{width:100%;min-width:0}}
