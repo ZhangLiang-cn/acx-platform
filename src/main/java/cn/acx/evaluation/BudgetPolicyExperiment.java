@@ -26,8 +26,12 @@ public final class BudgetPolicyExperiment {
         return run(gateway,policy,r,java.util.concurrent.ThreadLocalRandom.current().nextBoolean());
     }
     static Report run(ModelGateway gateway,BudgetPolicyService.Policy policy,Request r,boolean candidateFirst){
+        return runPinned(gateway,policy,r,candidateFirst,null);
+    }
+    static Report runPinned(ModelGateway gateway,BudgetPolicyService.Policy policy,Request r,boolean candidateFirst,String expectedFingerprint){
         var identity=gateway.configurationIdentity(r.modelId());
         String fp=ModelGateway.evaluationFingerprint(identity);
+        if(expectedFingerprint!=null&&!expectedFingerprint.equals(fp))throw new ResponseStatusException(HttpStatus.CONFLICT,"专项评测模型配置已变化，请创建新批次");
         if(fp==null)throw new ResponseStatusException(HttpStatus.CONFLICT,"模型配置不可用");
         var complexity=TaskComplexity.assess(r.question(),0,0,false);
         int baselineCap=BudgetPolicyService.baseline(complexity.level()).tokens();

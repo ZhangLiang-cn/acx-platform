@@ -117,6 +117,34 @@ public class EvaluationDatasetService {
             return new BatchResult(id,groupId,dataset.fingerprint(),partition,request.offset(),request.count(),request.repeats(),List.copyOf(ids),attempts,(long)attempts*request.maxOutputTokens());
         });
     }
+    public record BudgetBatchRequest(UUID policyId,String modelId,String split,int offset,int count){}
+    public record BudgetBatchResult(UUID batchId,UUID datasetId,UUID policyId,int count,int maxCallAttempts,long requestedOutputCap){}
+    public BudgetBatchResult createBudgetBatch(UUID id,BudgetBatchRequest request){
+        if(request==null||request.policyId()==null||request.offset()<0||request.offset()>99||request.count()<1||request.count()>10)
+            throw bad("请选择候选版本，每批1至10题");
+        EvaluationService.validateExactText(request.modelId(),200,"模型 ID");
+        String partition=split(request.split());
+        return transactions.execute(status->{
+            if(jdbc.queryForList("SELECT id FROM acx_eval_datasets WHERE id=? FOR KEY SHARE",id).isEmpty())
+                throw new ResponseStatusException(HttpStatus.NOT_FOUND,"测试集不存在");
+            var snapshot=get(id);
+            var policy=new cn.acx.cognitive.BudgetPolicyService(jdbc).get(request.policyId());
+            var items=jdbc.query("SELECT question,expected FROM acx_eval_dataset_items WHERE dataset_id=? AND split=? ORDER BY item_no LIMIT ? OFFSET ?",
+                (rs,n)->new EvaluationBatchService.Item(rs.getString(1),rs.getString(2)),id,partition,request.count(),request.offset());
+            if(items.size()!=request.count())throw bad("所选范围超过分区题数");
+            UUID batch=batches.create(new EvaluationBatchService.Create("预算专项 "+partition+" "+(request.offset()+1)+"+"+request.count(),request.modelId(),512,items));
+            if(jdbc.queryForObject("SELECT config_fingerprint FROM acx_eval_batches WHERE id=?",String.class,batch)==null)
+                throw new ResponseStatusException(HttpStatus.CONFLICT,"模型配置不可用");
+            jdbc.update("UPDATE acx_eval_batches SET dataset_id=?,dataset_fingerprint=?,dataset_split=?,dataset_offset=?,budget_policy_id=? WHERE id=?",
+                id,snapshot.fingerprint(),partition,request.offset(),policy.id(),batch);
+            long cap=0;
+            for(var item:items){
+                String level=cn.acx.cognitive.TaskComplexity.assess(item.question(),0,0,false).level();
+                cap+=cn.acx.cognitive.BudgetPolicyService.baseline(level).tokens()+cn.acx.cognitive.BudgetPolicyService.allocation(policy,level).tokens();
+            }
+            return new BudgetBatchResult(batch,id,policy.id(),items.size(),items.size()*2,cap);
+        });
+    }
     public void delete(UUID id){
         transactions.executeWithoutResult(status->{
             if(jdbc.queryForList("SELECT id FROM acx_eval_datasets WHERE id=? FOR UPDATE",id).isEmpty())

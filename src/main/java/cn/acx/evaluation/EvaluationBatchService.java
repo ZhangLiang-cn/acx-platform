@@ -22,8 +22,8 @@ public class EvaluationBatchService {
     public UUID create(Create input){
         if(input==null||input.items()==null||input.items().isEmpty()||input.items().size()>10)
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"每批须包含 1–10 道题");
-        EvaluationService.validate(input.title(),120,"批次名称");
-        EvaluationService.validate(input.modelId(),200,"模型 ID");
+        EvaluationService.validateExactText(input.title(),120,"批次名称");
+        EvaluationService.validateExactText(input.modelId(),200,"模型 ID");
         int budget=input.maxOutputTokens()==null?512:input.maxOutputTokens();
         if(budget<32||budget>512)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"单次输出预算须为 32 至 512 Token");
         for(var item:input.items()){
@@ -63,6 +63,15 @@ public class EvaluationBatchService {
             FROM acx_eval_batch_items i JOIN acx_eval_results e ON e.run_id=i.run_id
             WHERE i.batch_id=? ORDER BY i.item_no,e.mode
             """,id);
+        results=new java.util.ArrayList<>(results);
+        results.addAll(jdbc.queryForList("""
+            SELECT i.item_no,'BUDGET_'||upper(s.side) AS mode,(s.stage->>'passed')::boolean AS passed,
+                   1 AS calls,(s.stage->>'tokens')::bigint AS tokens,(s.stage->>'latencyMs')::bigint AS latency_ms,
+                   s.stage->>'error' AS error_code,s.stage->>'outcome' AS outcome
+            FROM acx_eval_batch_items i JOIN acx_budget_trial_runs t ON t.id=i.budget_trial_id
+            CROSS JOIN LATERAL (VALUES ('baseline',t.report->'baseline'),('candidate',t.report->'candidate')) s(side,stage)
+            WHERE i.batch_id=? ORDER BY i.item_no,s.side
+            """,id));
         var grouped=new java.util.HashMap<Object,java.util.List<Map<String,Object>>>();
         for(var result:results)grouped.computeIfAbsent(result.get("item_no"),k->new java.util.ArrayList<>()).add(result);
         for(var item:items)item.put("results",grouped.getOrDefault(item.get("item_no"),java.util.List.of()));
@@ -108,7 +117,8 @@ public class EvaluationBatchService {
             jdbc.update("UPDATE acx_eval_batches SET state='CANCELLED',updated_at=now() WHERE id=?",id);
         });
     }
-    public record Claim(UUID batchId,int itemNo,String modelId,String modelName,int budget,String question,String expected,String configFingerprint){
+    public record Claim(UUID batchId,int itemNo,String modelId,String modelName,int budget,String question,String expected,String configFingerprint,UUID budgetPolicyId){
+        public Claim(UUID batchId,int itemNo,String modelId,String modelName,int budget,String question,String expected,String configFingerprint){this(batchId,itemNo,modelId,modelName,budget,question,expected,configFingerprint,null);}
         public Claim(UUID batchId,int itemNo,String modelId,String modelName,int budget,String question,String expected){this(batchId,itemNo,modelId,modelName,budget,question,expected,null);}
     }
     private void expireClaims(){
@@ -141,16 +151,18 @@ public class EvaluationBatchService {
             int no=((Number)i.get("item_no")).intValue();
             jdbc.update("UPDATE acx_eval_batches SET state='RUNNING',updated_at=now() WHERE id=?",id);
             jdbc.update("UPDATE acx_eval_batch_items SET state='RUNNING',lease_until=now()+interval '35 minutes' WHERE batch_id=? AND item_no=?",id,no);
-            return new Claim(id,no,(String)b.get("model_id"),(String)b.get("model_name"),((Number)b.get("max_output_tokens")).intValue(),(String)i.get("question"),(String)i.get("expected"),(String)b.get("config_fingerprint"));
+            return new Claim(id,no,(String)b.get("model_id"),(String)b.get("model_name"),((Number)b.get("max_output_tokens")).intValue(),(String)i.get("question"),(String)i.get("expected"),(String)b.get("config_fingerprint"),(UUID)b.get("budget_policy_id"));
         });
     }
-    public void finish(Claim c,UUID runId,String error){
+    public void finish(Claim c,UUID runId,String error){finishResult(c,runId,null,error);}
+    public void finishBudgetTrial(Claim c,UUID trialId,String error){finishResult(c,null,trialId,error);}
+    private void finishResult(Claim c,UUID runId,UUID trialId,String error){
         transactions.executeWithoutResult(status->{
             jdbc.queryForList("SELECT id FROM acx_eval_batches WHERE id=? FOR UPDATE",c.batchId());
             if(jdbc.update("UPDATE acx_eval_batch_items SET state='FAILED',lease_until=NULL,error='执行租约已失效，结果及费用未知；请核对实验历史，不会自动重试' WHERE batch_id=? AND item_no=? AND state='RUNNING' AND (lease_until IS NULL OR lease_until<=now())",c.batchId(),c.itemNo())>0){
                 jdbc.update("UPDATE acx_eval_batches SET state='FAILED',updated_at=now() WHERE id=?",c.batchId());return;
             }
-            if(jdbc.update("UPDATE acx_eval_batch_items SET state=?,run_id=?,error=?,lease_until=NULL WHERE batch_id=? AND item_no=? AND state='RUNNING'",error==null?"DONE":"FAILED",runId,error,c.batchId(),c.itemNo())==0)return;
+            if(jdbc.update("UPDATE acx_eval_batch_items SET state=?,run_id=?,budget_trial_id=?,error=?,lease_until=NULL WHERE batch_id=? AND item_no=? AND state='RUNNING'",error==null?"DONE":"FAILED",runId,trialId,error,c.batchId(),c.itemNo())==0)return;
             jdbc.update("""
                 UPDATE acx_eval_batches b SET updated_at=now(),state=CASE
                   WHEN CAST(? AS integer) IS NOT NULL THEN 'FAILED'

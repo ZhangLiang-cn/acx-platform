@@ -18,5 +18,6 @@ public class EvaluationDatasetController {
     @GetMapping("/{id}/groups/{groupId}/gate") public Object gate(@PathVariable UUID id,@PathVariable UUID groupId){return reviews.gate(id,groupId);}
     @GetMapping("/{id}/groups/{groupId}/reviews") public Object reviews(@PathVariable UUID id,@PathVariable UUID groupId){return reviews.history(id,groupId);}
     @PostMapping("/{id}/groups/{groupId}/reviews") public Object review(@PathVariable UUID id,@PathVariable UUID groupId,@RequestBody cn.acx.evaluation.EvidenceReviewService.Request request){return reviews.review(id,groupId,request);}
+    @PostMapping("/{id}/budget-batch") public Object budgetBatch(@PathVariable UUID id,@RequestBody EvaluationDatasetService.BudgetBatchRequest request){return service.createBudgetBatch(id,request);}
     @PostMapping("/{id}/delete") public Object delete(@PathVariable UUID id){service.delete(id);return Map.of("deleted",true);}
 }

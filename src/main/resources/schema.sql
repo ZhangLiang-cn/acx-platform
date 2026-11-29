@@ -365,3 +365,8 @@ CREATE TABLE IF NOT EXISTS acx_budget_trial_runs (
  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS acx_budget_trial_recent_idx ON acx_budget_trial_runs(policy_id,model_id,config_fingerprint,protocol,created_at DESC,id DESC);
+
+-- Budget trials share the existing durable queue, with separate result provenance.
+ALTER TABLE acx_eval_batches ADD COLUMN IF NOT EXISTS budget_policy_id UUID REFERENCES acx_budget_policies(id);
+ALTER TABLE acx_eval_batch_items ADD COLUMN IF NOT EXISTS budget_trial_id UUID REFERENCES acx_budget_trial_runs(id);
+CREATE UNIQUE INDEX IF NOT EXISTS acx_eval_batch_items_trial_idx ON acx_eval_batch_items(budget_trial_id) WHERE budget_trial_id IS NOT NULL;

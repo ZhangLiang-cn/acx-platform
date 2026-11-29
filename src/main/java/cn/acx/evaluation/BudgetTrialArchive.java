@@ -41,7 +41,11 @@ public final class BudgetTrialArchive {
             .stream().findFirst().orElseThrow(()->new ResponseStatusException(HttpStatus.NOT_FOUND,"专项实验不存在"));
     }
     public void delete(UUID id){
-        if(jdbc.update("DELETE FROM acx_budget_trial_runs WHERE id=?",id)==0)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"专项实验不存在");
+        try{
+            if(jdbc.update("DELETE FROM acx_budget_trial_runs WHERE id=?",id)==0)throw new ResponseStatusException(HttpStatus.NOT_FOUND,"专项实验不存在");
+        }catch(org.springframework.dao.DataIntegrityViolationException e){
+            throw new ResponseStatusException(HttpStatus.CONFLICT,"专项实验已关联批次，不能删除来源记录");
+        }
     }
     public Evidence evidence(UUID policyId,String modelId,String fingerprint){
         EvaluationService.validateExactText(modelId,200,"模型 ID");

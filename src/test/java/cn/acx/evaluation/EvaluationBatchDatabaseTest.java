@@ -226,4 +226,39 @@ class EvaluationBatchDatabaseTest {
             datasets.delete(dataset.id());
         }
     }
+
+    @Test void budgetBatchSharesQueueAndPreservesTrialProvenance(){
+        var gateway=mock(ModelGateway.class);
+        var real=new ModelGateway("","","","http://127.0.0.1:11434/v1","fixture","");
+        when(gateway.modelName("fixture")).thenReturn("test-model");
+        when(gateway.configurationIdentity("fixture")).thenReturn(real.configurationIdentity("local"));
+        var batches=new EvaluationBatchService(jdbc,gateway,tx);
+        var datasets=new EvaluationDatasetService(jdbc,tx,batches);
+        var policies=new cn.acx.cognitive.BudgetPolicyService(jdbc);
+        var policy=tx.execute(s->policies.create(new cn.acx.cognitive.BudgetPolicyService.Create("batch fixture",64,128,256)));
+        var d=datasets.create(new EvaluationDatasetService.Create("fixture",List.of(new EvaluationDatasetService.Item("HOLDOUT","q","a"))));
+        UUID id=null,trialId=null;
+        try{
+            var created=datasets.createBudgetBatch(d.id(),new EvaluationDatasetService.BudgetBatchRequest(policy.id(),"fixture","HOLDOUT",0,1));
+            id=created.batchId();assertEquals(2,created.maxCallAttempts());assertEquals(576,created.requestedOutputCap());
+            assertEquals("DRAFT",state(id));assertNull(batches.claim());
+            batches.start(id);var claim=batches.claim();assertEquals(policy.id(),claim.budgetPolicyId());
+            var stage=new EqualBudgetExperiment.Stage("a","PASSED",true,10L,2L,1,null);
+            var report=new BudgetPolicyExperiment.Report(BudgetPolicyExperiment.PROTOCOL,"fixture",claim.configFingerprint(),policy,cn.acx.cognitive.TaskComplexity.assess("q",0,0,false),512,64,"BASELINE_FIRST",2,stage,stage,20L,0L,"OBSERVED_PAIR");
+            var archive=new BudgetTrialArchive(jdbc);
+            var stored=archive.save(new BudgetPolicyExperiment.Request(policy.id(),"fixture","q","a",true),report);
+            trialId=stored.id();batches.finishBudgetTrial(claim,trialId,null);
+            assertEquals("COMPLETED",state(id));
+            assertEquals(trialId,jdbc.queryForObject("SELECT budget_trial_id FROM acx_eval_batch_items WHERE batch_id=?",UUID.class,id));
+            assertNull(jdbc.queryForObject("SELECT run_id FROM acx_eval_batch_items WHERE batch_id=?",UUID.class,id));
+            var items=(List<?>)batches.detail(id).get("items");
+            assertEquals(2,((List<?>)((java.util.Map<?,?>)items.getFirst()).get("results")).size());
+            assertThrows(ResponseStatusException.class,()->archive.delete(stored.id()));
+            assertTrue(new DatasetRepeatEvidence(jdbc).groups(d.id()).isEmpty());
+        }finally{
+            if(id!=null)jdbc.update("DELETE FROM acx_eval_batches WHERE id=?",id);
+            if(trialId!=null)jdbc.update("DELETE FROM acx_budget_trial_runs WHERE id=?",trialId);
+            datasets.delete(d.id());jdbc.update("DELETE FROM acx_budget_policies WHERE id=?",policy.id());
+        }
+    }
 }
