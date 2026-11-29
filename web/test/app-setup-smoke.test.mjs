@@ -24,3 +24,12 @@ test('download recovery gates new pulls until server state has been checked',()=
  assert.match(source,/!ollamaRecoveryChecked\.value/)
  assert.match(source,/ollamaPullJob\.value=result\.job;resumeOllamaPolling\(\)/)
 })
+
+
+test('all navigation routes have an actual workspace',()=>{
+ for(const id of ['chat','compare','tasks','context','evolution','lab','history','models','skills','tools','overview','traces']){
+  assert.ok(source.includes("v-if=\"tab==='"+id+"'\"")||source.includes("v-if=\"tab==='"+id+"'&&"), 'missing workspace '+id)
+ }
+ assert.match(source,/<McpRuntimePolicyPanel :busy="busy" :access="mcpRuntimeAccess"/)
+ assert.match(source,/<ToolAuditOverview :busy="busy"/)
+})
