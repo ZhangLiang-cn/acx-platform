@@ -5,6 +5,13 @@ export function preflightMcp(raw,schema){
  try{args=JSON.parse(raw);bytes=new TextEncoder().encode(JSON.stringify(args)).length}catch{return {bytes,issues:['参数必须为有效的 JSON 对象']}}
  if(!object(args))return {bytes,issues:['参数必须为有效的 JSON 对象']}
  if(bytes>32768)return {bytes,issues:['工具参数超过 32 KiB']}
+ // JSON.parse can produce Infinity or round unsafe integers; neither may be sent silently.
+ const pending=[args]
+ while(pending.length){
+  const value=pending.pop()
+  if(typeof value==='number'&&(!Number.isFinite(value)||(Number.isInteger(value)&&!Number.isSafeInteger(value))))return {bytes,issues:['参数包含非有限数值或超出 JavaScript 安全整数范围的数值，请使用字符串传递精确大数']}
+  if(value!==null&&typeof value==='object')for(const child of Object.values(value))pending.push(child)
+ }
  const issues=[]
  function inspect(rule,value,path,depth){
   if(issues.length>=20)return
