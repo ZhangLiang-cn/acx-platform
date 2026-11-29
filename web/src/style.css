@@ -1070,3 +1070,12 @@ pre,code{overflow-wrap:anywhere}
 .tool-audit-filters :focus-visible{outline:2px solid #6289c5;outline-offset:2px}
 @media(max-width:640px){.tool-audit-filters{grid-template-columns:1fr 1fr}.tool-audit-filters label:first-child{grid-column:1/-1}.tool-audit-summary{gap:6px}.tool-audit-summary>div{padding:12px 9px}.tool-audit-summary strong{font-size:21px}}
 @media(max-width:360px){.tool-audit-filters{grid-template-columns:1fr}.tool-audit-filters label:first-child{grid-column:auto}}
+
+/* Audit header actions: consistent touch targets and compact layout. */
+.tool-history-panel .section-head{flex-wrap:wrap;align-items:center;gap:12px}
+.tool-audit-actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.tool-audit-actions button{min-height:40px;white-space:normal}
+.tool-audit-actions button:focus-visible{outline:2px solid #6289c5;outline-offset:2px}
+.tool-history-scroll{max-height:560px;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.tool-history-table th{position:sticky;top:0;z-index:1}
+@media(max-width:640px){.tool-audit-actions{width:100%}.tool-audit-actions button{flex:1 1 120px}}
