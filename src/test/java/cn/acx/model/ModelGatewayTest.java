@@ -276,4 +276,22 @@ class ModelGatewayTest {
         assertEquals(0,gateway.runtimeLimits().activeRequests());
         assertEquals(0,gateway.localRuntime().activeRequests());
     }
+    @Test void realUpstreamFailuresApplyCooldownAndSuccessClearsIt(){
+        var messages=List.of(ModelGateway.message("user","test"));
+        assertEquals(0,gateway.routingCooldownRemainingMs("local"));
+        status=400;
+        assertThrows(ResponseStatusException.class,()->gateway.generate("local",messages,32));
+        assertEquals(0,gateway.routingCooldownRemainingMs("local"));
+        status=402;
+        assertThrows(ResponseStatusException.class,()->gateway.generate("local",messages,32));
+        assertTrue(gateway.routingCooldownRemainingMs("local")>0);
+        assertTrue(gateway.routingCooldownRemainingMs("local")<=300000);
+        status=200;
+        gateway.generate("local",messages,32);
+        assertEquals(0,gateway.routingCooldownRemainingMs("local"));
+        status=429;
+        assertThrows(ResponseStatusException.class,()->gateway.generate("local",messages,32));
+        assertTrue(gateway.routingCooldownRemainingMs("local")>0);
+        assertTrue(gateway.routingCooldownRemainingMs("local")<=60000);
+    }
 }
