@@ -1,0 +1,19 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {readFileSync} from 'node:fs'
+
+const source=readFileSync(new URL('../src/App.vue',import.meta.url),'utf8')
+
+test('synchronous setup watchers only reference initialized mode state',()=>{
+ const declaration=source.indexOf("const mode=ref('enhanced')")
+ const watcher=source.indexOf('watch([mode,selected,prompt,outputBudget]')
+ assert.ok(declaration>=0,'mode state declaration must exist')
+ assert.ok(watcher>=0,'mode watcher must exist')
+ assert.ok(declaration<watcher,'mode must be initialized before the synchronous watcher')
+})
+
+test('model center includes the built-in local runtime workflow',()=>{
+ assert.match(source,/api\/v1\/ollama/)
+ assert.match(source,/registerOllamaModel/)
+ assert.match(source,/startOllamaPull/)
+})
