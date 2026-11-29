@@ -13,6 +13,7 @@ class WorkerSchedulingConfigurationTest {
         var firstStarted = new CountDownLatch(1);
         var releaseFirst = new CountDownLatch(1);
         var secondRan = new CountDownLatch(1);
+        var thirdRan = new CountDownLatch(1);
         scheduler.initialize();
         try {
             scheduler.schedule(() -> {
@@ -26,6 +27,8 @@ class WorkerSchedulingConfigurationTest {
             assertTrue(firstStarted.await(5, TimeUnit.SECONDS), "first worker did not start");
             scheduler.schedule(secondRan::countDown, Instant.now());
             assertTrue(secondRan.await(5, TimeUnit.SECONDS), "blocked worker starved the other worker");
+            scheduler.schedule(thirdRan::countDown, Instant.now());
+            assertTrue(thirdRan.await(5, TimeUnit.SECONDS));
         } finally {
             releaseFirst.countDown();
             scheduler.destroy();

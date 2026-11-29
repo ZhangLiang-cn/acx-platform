@@ -107,10 +107,16 @@ public class TaskService {
                 jdbc.update("UPDATE acx_tasks SET tokens=NULL WHERE id=?",id);
                 state(id,"FAILED");event(id,"LEASE_EXPIRED","结果不确定，须人工批准重试以避免重复调用");
             }
-            var rows=jdbc.queryForList("SELECT * FROM acx_tasks WHERE state='READY' ORDER BY created_at,id LIMIT 1 FOR UPDATE SKIP LOCKED");
-            if(rows.isEmpty())return null;
-            var t=rows.getFirst();UUID id=(UUID)t.get("id");
+            var rows=jdbc.queryForList("""
+                SELECT t.* FROM acx_tasks t WHERE t.state IN ('READY','RUNNING')
+                  AND EXISTS (SELECT 1 FROM acx_task_steps n WHERE n.task_id=t.id AND n.state='PENDING')
+                  AND (SELECT count(*) FROM acx_task_steps n WHERE n.task_id=t.id AND n.state='RUNNING')<2
+                ORDER BY CASE WHEN t.state='READY' THEN 0 ELSE 1 END,t.created_at,t.id LIMIT 10 FOR UPDATE OF t SKIP LOCKED
+                """);
+            for(var t:rows){
+            UUID id=(UUID)t.get("id");
             List<Map<String,Object>> nodes=steps(id);
+            boolean inFlight=nodes.stream().anyMatch(n->"RUNNING".equals(n.get("state")));
             var done=new HashMap<Integer,String>();
             for(var n:nodes)if("DONE".equals(n.get("state")))done.put((Integer)n.get("step_no"),(String)n.get("output"));
             for(var n:nodes){
@@ -122,13 +128,13 @@ public class TaskService {
                     if(deps.stream().anyMatch(d->d<1||d>=step)||new HashSet<>(deps).size()!=deps.size())throw new IllegalArgumentException("invalid dependencies");
                 }catch(RuntimeException e){
                     jdbc.update("UPDATE acx_task_steps SET state='FAILED',error='持久化依赖格式异常' WHERE task_id=? AND step_no=?",id,n.get("step_no"));
-                    state(id,"FAILED");event(id,"INVALID_STATE","节点依赖格式异常，已停止调度；请重新创建任务");return null;
+                    failInFlight(id);state(id,"FAILED");event(id,"INVALID_STATE","节点依赖格式异常，已停止调度；请重新创建任务");return null;
                 }
                 if(!done.keySet().containsAll(deps))continue;
                 int number=(Integer)n.get("step_no");
                 if(((Number)t.get("calls")).intValue()>=((Number)t.get("max_calls")).intValue()){
                     jdbc.update("UPDATE acx_task_steps SET state='FAILED',error='调用预算耗尽' WHERE task_id=? AND step_no=?",id,number);
-                    state(id,"FAILED");event(id,"BUDGET_EXHAUSTED","没有剩余模型调用预算");return null;
+                    failInFlight(id);state(id,"FAILED");event(id,"BUDGET_EXHAUSTED","没有剩余模型调用预算");return null;
                 }
                 UUID lease=UUID.randomUUID();
                 jdbc.update("UPDATE acx_task_steps SET state='RUNNING',attempt=attempt+1,lease_id=?,lease_until=now()+interval '360 seconds',error=NULL WHERE task_id=? AND step_no=?",lease,id,number);
@@ -137,8 +143,15 @@ public class TaskService {
                 return new Claim(id,number,lease,(String)t.get("model_id"),(String)t.get("model_name"),(String)t.get("goal"),(String)n.get("instruction"),
                     deps.stream().map(d->"节点 "+d+" 输出：\n"+bounded(done.get(d),4000)).toList(),(String)t.get("expected"),number==nodes.size(),(String)t.get("config_fingerprint"));
             }
+            if(inFlight)continue;
             state(id,"FAILED");event(id,"INVALID_STATE","没有满足依赖条件的待执行节点");return null;
+            }
+            return null;
         });
+    }
+    private void failInFlight(UUID id){
+        if(jdbc.update("UPDATE acx_task_steps SET state='FAILED',error='并行节点终止，供应商费用或结果未知',lease_id=NULL,lease_until=NULL WHERE task_id=? AND state='RUNNING'",id)>0)
+            jdbc.update("UPDATE acx_tasks SET tokens=NULL WHERE id=?",id);
     }
     public void execute(Claim claim){
         ModelGateway.Answer answer=null;
@@ -172,17 +185,20 @@ public class TaskService {
             if(!Boolean.TRUE.equals(row.get("lease_valid"))){
                 jdbc.update("UPDATE acx_task_steps SET state='FAILED',error='执行租约过期，迟到响应已丢弃',lease_id=NULL,lease_until=NULL WHERE task_id=? AND step_no=?",c.taskId(),c.number());
                 jdbc.update("UPDATE acx_tasks SET tokens=NULL WHERE id=?",c.taskId());
-                state(c.taskId(),"FAILED");event(c.taskId(),"LEASE_EXPIRED","迟到响应不再接受，须人工批准重试");return;
+                failInFlight(c.taskId());state(c.taskId(),"FAILED");event(c.taskId(),"LEASE_EXPIRED","迟到响应不再接受，须人工批准重试");return;
             }
-            Long tokens=a==null?null:a.tokens();
+            Long tokens=a==null||a.tokens()==null||a.tokens()<0?null:a.tokens();
             jdbc.update("UPDATE acx_tasks SET tokens=CASE WHEN tokens IS NULL OR CAST(? AS bigint) IS NULL OR tokens::numeric+CAST(? AS numeric)>9223372036854775807 THEN NULL ELSE tokens+CAST(? AS bigint) END WHERE id=?",tokens,tokens,tokens,c.taskId());
             jdbc.update("UPDATE acx_task_steps SET state=?,output=?,error=?,tokens=?,latency_ms=?,lease_id=NULL,lease_until=NULL WHERE task_id=? AND step_no=?",
                 error==null?"DONE":"FAILED",a==null||cn.acx.cognitive.OutputVerification.hasInvalidEncoding(a.content())?null:bounded(a.content(),16000),error,tokens,a==null?null:a.latencyMs(),c.taskId(),c.number());
-            if(error!=null){state(c.taskId(),"FAILED");event(c.taskId(),"STEP_FAILED","节点 "+c.number()+"："+error);}
+            if(error!=null){failInFlight(c.taskId());state(c.taskId(),"FAILED");event(c.taskId(),"STEP_FAILED","节点 "+c.number()+"："+error);}
             else if(c.last()){
                 state(c.taskId(),"COMPLETED");
                 event(c.taskId(),"COMPLETED",c.expected()!=null?"最终节点精确匹配通过":"节点执行完成；仅结构校验通过，未验证事实准确性");
-            }else{state(c.taskId(),"READY");event(c.taskId(),"STEP_DONE","节点 "+c.number()+" 已保存检查点");}
+            }else{
+                boolean running=Boolean.TRUE.equals(jdbc.queryForObject("SELECT EXISTS(SELECT 1 FROM acx_task_steps WHERE task_id=? AND state='RUNNING')",Boolean.class,c.taskId()));
+                state(c.taskId(),running?"RUNNING":"READY");event(c.taskId(),"STEP_DONE","节点 "+c.number()+" 已保存检查点");
+            }
         });
     }
     private ModelGateway.Answer generatePinned(String id,String name,Object identity,String fingerprint,List<Map<String,String>> messages,int budget){

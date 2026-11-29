@@ -15,5 +15,8 @@
     "vite": "7.2.2",
     "@vitejs/plugin-vue": "6.0.1",
     "typescript": "5.9.3"
+  },
+  "overrides": {
+    "rollup": "4.67.3"
   }
 }

@@ -240,4 +240,39 @@ class TaskDatabaseTest {
             verify(model,times(1)).generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(1024));
         }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}
     }
+
+    @Test void independentDagNodesCanRunTogetherAndJoinWaitsForBoth(){
+        var model=mock(ModelGateway.class);
+        when(model.modelName("fixture")).thenReturn("test-model");
+        when(model.generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(768))).thenReturn(answer("1|-|A\n2|-|B\n3|1,2|join"));
+        when(model.generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(1024))).thenReturn(answer("first"),answer("second"),answer("final"));
+        var service=new TaskService(jdbc,tx,model);
+        UUID id=(UUID)((java.util.Map<?,?>)service.create(new TaskService.Create("parallel","goal","fixture","final")).get("task")).get("id");
+        try{
+            service.approve(id);
+            var a=service.claim();var b=service.claim();
+            assertEquals(1,a.number());assertEquals(2,b.number());assertNotEquals(a.lease(),b.lease());
+            assertNull(service.claim());service.execute(b);assertNull(service.claim());
+            service.execute(a);var join=service.claim();assertEquals(3,join.number());assertEquals(2,join.inputs().size());
+            service.execute(join);
+            assertEquals("COMPLETED",((java.util.Map<?,?>)service.detail(id).get("task")).get("state"));
+            assertEquals(4,jdbc.queryForObject("SELECT calls FROM acx_tasks WHERE id=?",Integer.class,id));
+        }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}
+    }
+    @Test void failedParallelNodeInvalidatesSiblingLease(){
+        var model=mock(ModelGateway.class);
+        when(model.modelName("fixture")).thenReturn("test-model");
+        when(model.generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(768))).thenReturn(answer("1|-|A\n2|-|B\n3|1,2|join"));
+        when(model.generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(1024))).thenReturn(answer(""),answer("late"));
+        var service=new TaskService(jdbc,tx,model);
+        UUID id=(UUID)((java.util.Map<?,?>)service.create(new TaskService.Create("parallel failure","goal","fixture",null)).get("task")).get("id");
+        try{
+            service.approve(id);var a=service.claim();var b=service.claim();
+            service.execute(a);service.execute(b);
+            assertEquals("FAILED",jdbc.queryForObject("SELECT state FROM acx_tasks WHERE id=?",String.class,id));
+            assertEquals(2,jdbc.queryForObject("SELECT count(*) FROM acx_task_steps WHERE task_id=? AND state='FAILED'",Integer.class,id));
+            assertNull(jdbc.queryForObject("SELECT tokens FROM acx_tasks WHERE id=?",Long.class,id));
+            assertNull(service.claim());
+        }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}
+    }
 }
