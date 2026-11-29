@@ -29,10 +29,12 @@ if (-not (Get-Command docker -ErrorAction SilentlyContinue)) {
     Start-Process "https://www.docker.com/products/docker-desktop/"
     throw "Docker Desktop is required. Re-run this installer after installation."
 }
-try { docker compose version | Out-Null; docker info | Out-Null }
-catch {
+docker compose version | Out-Null
+if ($LASTEXITCODE -ne 0) { throw "Docker Compose v2 is required." }
+docker info | Out-Null
+if ($LASTEXITCODE -ne 0) {
     Write-Host "Docker Engine is not running. Start Docker Desktop and retry." -ForegroundColor Yellow
-    throw
+    throw "Docker Engine is unavailable."
 }
 
 if (Test-Path (Join-Path $Root ".env")) {
@@ -83,6 +85,17 @@ $url = "http://127.0.0.1:18790"
 Write-Host ""
 Write-Host "Deployment containers:" -ForegroundColor Cyan
 docker compose ps
+$ready = $false
+for ($attempt = 0; $attempt -lt 60; $attempt++) {
+    try {
+        $response = Invoke-WebRequest -Uri $url -UseBasicParsing -TimeoutSec 3
+        if ($response.StatusCode -eq 200) { $ready = $true; break }
+    } catch { Start-Sleep -Seconds 2 }
+}
+if (-not $ready) {
+    docker compose logs --tail 120 acx
+    throw "ACX did not become ready within 120 seconds. Review the application and database logs."
+}
 Write-Host ""
 Write-Host "ACX URL: $url" -ForegroundColor Green
 if ($bindAddress -eq "0.0.0.0") {
