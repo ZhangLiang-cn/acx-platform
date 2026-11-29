@@ -13,9 +13,10 @@ public class AcxController {
     private final EvaluationService evaluations;
     private final ModelHealthService health;
     public AcxController(ModelGateway gateway,EvaluationService evaluations,ModelHealthService health) {this.gateway=gateway;this.evaluations=evaluations;this.health=health;}
-    public record Chat(String modelId,String message,Integer maxOutputTokens,boolean reuseCache) {
-        public Chat(String modelId,String message,Integer maxOutputTokens){this(modelId,message,maxOutputTokens,false);}
-        public Chat(String modelId,String message){this(modelId,message,null,false);}
+    public record Chat(String modelId,String message,Integer maxOutputTokens,boolean reuseCache,List<cn.acx.cognitive.ConversationHistory.Turn> history) {
+        public Chat(String modelId,String message,Integer maxOutputTokens,boolean reuseCache){this(modelId,message,maxOutputTokens,reuseCache,List.of());}
+        public Chat(String modelId,String message,Integer maxOutputTokens){this(modelId,message,maxOutputTokens,false,List.of());}
+        public Chat(String modelId,String message){this(modelId,message,null,false,List.of());}
     }
     @GetMapping("/api/v1/model-runtime/cache") public Object cache(){return gateway.cacheStatus();}
     @PostMapping("/api/v1/model-runtime/cache/clear") public Object clearCache(){gateway.clearCache();return gateway.cacheStatus();}
@@ -30,18 +31,21 @@ public class AcxController {
     @GetMapping("/api/v1/model-profiles") public Object profiles(){return health.profiles();}
     @PostMapping("/api/v1/chat") public Object chat(@RequestBody Chat request){
         EvaluationService.validate(request.message(),16000,"消息");
+        var history=cn.acx.cognitive.ConversationHistory.validate(request.history());
         int limit=request.maxOutputTokens()==null?1024:request.maxOutputTokens();
+        if(request.reuseCache()&&!history.isEmpty())throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"多轮对话不支持单轮缓存");
         if(request.reuseCache()){
             var result=gateway.generateDirectCached(request.modelId(),request.message(),limit);
             var answer=result.answer();
             Map<String,Object> data=new LinkedHashMap<>();
             data.put("content",answer.content());data.put("tokens",answer.tokens());data.put("promptTokens",answer.promptTokens());data.put("completionTokens",answer.completionTokens());data.put("finishReason",answer.finishReason());data.put("latencyMs",answer.latencyMs());data.put("cacheHit",result.cacheHit());data.put("coalesced",result.coalesced());data.put("calls",result.calls());return data;
         }
-        return gateway.generate(request.modelId(),List.of(ModelGateway.message("user",request.message())),limit);
+        return gateway.generate(request.modelId(),cn.acx.cognitive.ConversationHistory.messages(history,request.message()),limit);
     }
     @PostMapping(value="/api/v1/chat/stream",produces="application/x-ndjson")
     public void stream(@RequestBody Chat request,jakarta.servlet.http.HttpServletResponse response) throws java.io.IOException {
         EvaluationService.validate(request.message(),16000,"消息");
+        var history=cn.acx.cognitive.ConversationHistory.validate(request.history());
         int limit=request.maxOutputTokens()==null?1024:request.maxOutputTokens();
         if(limit<1||limit>2048||request.reuseCache())throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"流式模式不支持缓存，且预算须为 1–2048");
         gateway.modelName(request.modelId());
@@ -54,7 +58,7 @@ public class AcxController {
             catch(java.io.IOException e){throw new java.io.UncheckedIOException(e);}
         };
         try{
-            var result=gateway.stream(request.modelId(),List.of(ModelGateway.message("user",request.message())),limit,
+            var result=gateway.stream(request.modelId(),cn.acx.cognitive.ConversationHistory.messages(history,request.message()),limit,
                 delta->send.accept(Map.of("type","delta","text",delta)));
             send.accept(Map.of("type","done","result",result));
         }catch(java.io.UncheckedIOException disconnected){/* browser disconnected; gateway closes upstream and releases slots */}

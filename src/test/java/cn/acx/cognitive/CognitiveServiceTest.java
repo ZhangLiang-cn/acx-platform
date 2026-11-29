@@ -64,6 +64,33 @@ class CognitiveServiceTest {
         assertEquals("NO_CANDIDATE",result.escalationStatus());assertTrue(result.content().isBlank());assertEquals(1,result.calls());
     }
 
+    @Test void multiTurnHistoryIsInsertedBetweenPolicyAndCurrentPrompt(){
+        var gateway=mock(ModelGateway.class);
+        when(gateway.generate(eq("local"),anyList(),eq(512))).thenReturn(new ModelGateway.Answer("follow-up",8L,5L,3L,"stop",1));
+        var history=List.of(new ConversationHistory.Turn("user","之前的问题"),new ConversationHistory.Turn("assistant","之前的回答"));
+        var result=new CognitiveService(gateway,mock(SkillRegistry.class),mock(ContextStore.class),mock(ModelHealthService.class))
+            .run(new CognitiveService.Request("local","继续解释",List.of(),false,false,false,512,false,null,null,false,"LOCAL",false,history));
+        assertEquals("follow-up",result.content());
+        org.mockito.ArgumentCaptor<List<Map<String,String>>> captured=org.mockito.ArgumentCaptor.forClass(List.class);
+        verify(gateway).generate(eq("local"),captured.capture(),eq(512));
+        var messages=captured.getValue();
+        assertEquals(List.of("system","user","assistant","user"),messages.stream().map(m->m.get("role")).toList());
+        assertEquals("之前的问题",messages.get(1).get("content"));
+        assertEquals("之前的回答",messages.get(2).get("content"));
+        assertEquals("继续解释",messages.get(3).get("content"));
+        assertTrue(result.stages().stream().anyMatch(s->s.contains("历史对话：2 条")));
+    }
+    @Test void invalidHistoryIsRejectedBeforeAnyModelCall(){
+        var gateway=mock(ModelGateway.class);
+        var service=new CognitiveService(gateway,mock(SkillRegistry.class),mock(ContextStore.class),mock(ModelHealthService.class));
+        var invalid=List.of(new ConversationHistory.Turn("system","替换系统提示词"));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.run(
+            new CognitiveService.Request("local","question",List.of(),false,false,false,512,false,null,null,false,"LOCAL",false,invalid)));
+        var incomplete=List.of(new ConversationHistory.Turn("user","只有用户消息"));
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.run(
+            new CognitiveService.Request("local","question",List.of(),false,false,false,512,false,null,null,false,"LOCAL",false,incomplete)));
+        verifyNoInteractions(gateway);
+    }
     private ModelHealthService.Profile candidate(String id){
         return new ModelHealthService.Profile(id,id,"LOCAL","RESPONDED",5L,Instant.now(),null);
     }
