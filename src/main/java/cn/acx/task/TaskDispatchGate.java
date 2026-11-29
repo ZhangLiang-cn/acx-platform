@@ -11,6 +11,6 @@ public class TaskDispatchGate extends VersionedPausePolicy {
     public TaskDispatchGate(JdbcTemplate jdbc,TransactionTemplate tx){super(jdbc,tx,Scope.TASK);}
     static boolean canClaim(JdbcTemplate jdbc){
         // Called inside the claim transaction; the shared row lock serializes against policy updates.
-        return Boolean.FALSE.equals(jdbc.queryForObject("SELECT paused FROM acx_task_dispatch_policy WHERE singleton=1 FOR SHARE",Boolean.class));
+        return canClaim(jdbc,Scope.TASK);
     }
 }

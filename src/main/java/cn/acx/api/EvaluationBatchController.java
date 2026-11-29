@@ -9,7 +9,11 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/evaluation-batches")
 public class EvaluationBatchController {
     private final EvaluationBatchService service;
-    public EvaluationBatchController(EvaluationBatchService service){this.service=service;}
+    private final cn.acx.evaluation.EvaluationDispatchGate dispatch;
+    public EvaluationBatchController(EvaluationBatchService service,cn.acx.evaluation.EvaluationDispatchGate dispatch){this.service=service;this.dispatch=dispatch;}
+    @GetMapping("/dispatch-policy") public Object dispatchPolicy(){return dispatch.state();}
+    @GetMapping("/dispatch-policy/history") public Object dispatchHistory(){return dispatch.history();}
+    @PostMapping("/dispatch-policy") public Object dispatchPolicy(@RequestBody cn.acx.security.VersionedPausePolicy.Change change){return dispatch.change(change);}
     @PostMapping public Object create(@RequestBody EvaluationBatchService.Create input){return Map.of("id",service.create(input));}
     @GetMapping public Object list(){return service.list();}
     @GetMapping("/{id}") public Object detail(@PathVariable UUID id){return service.detail(id);}

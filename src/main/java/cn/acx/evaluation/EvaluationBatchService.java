@@ -144,6 +144,7 @@ public class EvaluationBatchService {
     public Claim claim(){
         return transactions.execute(status->{
             expireClaims();
+            if(!EvaluationDispatchGate.canClaim(jdbc))return null;
             var batches=jdbc.queryForList("""
                 SELECT * FROM acx_eval_batches b WHERE state='READY'
                 AND EXISTS (SELECT 1 FROM acx_eval_batch_items i WHERE i.batch_id=b.id AND i.state='PENDING')

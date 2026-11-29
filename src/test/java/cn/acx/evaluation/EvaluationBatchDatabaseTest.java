@@ -37,6 +37,31 @@ class EvaluationBatchDatabaseTest {
     private String state(UUID id){
         return jdbc.queryForObject("SELECT state FROM acx_eval_batches WHERE id=?",String.class,id);
     }
+    @Test void globalDispatchPausePreservesCheckpointsAndExpiresClaims(){
+        var s=service();var id=create(s);
+        var gate=new EvaluationDispatchGate(jdbc,tx);
+        var before=gate.state();
+        try{
+            s.start(id);var first=s.claim();assertNotNull(first);assertEquals(id,first.batchId());
+            var paused=gate.change(new cn.acx.security.VersionedPausePolicy.Change(true,before.revision(),true,"maintenance"));
+            s.finish(first,null,null);
+            assertEquals("READY",state(id));
+            assertNull(service().claim());
+            assertEquals("DONE",jdbc.queryForObject("SELECT state FROM acx_eval_batch_items WHERE batch_id=? AND item_no=1",String.class,id));
+            assertEquals(paused,new EvaluationDispatchGate(jdbc,tx).state());
+            assertThrows(ResponseStatusException.class,()->gate.change(new cn.acx.security.VersionedPausePolicy.Change(false,before.revision(),true,"stale")));
+            var resumed=gate.change(new cn.acx.security.VersionedPausePolicy.Change(false,paused.revision(),true,"resume"));
+            var second=s.claim();assertNotNull(second);assertEquals(2,second.itemNo());
+            gate.change(new cn.acx.security.VersionedPausePolicy.Change(true,resumed.revision(),true,"second pause"));
+            jdbc.update("UPDATE acx_eval_batch_items SET lease_until=now()-interval '1 second' WHERE batch_id=?",id);
+            assertNull(s.claim());assertEquals("FAILED",state(id));
+            assertEquals(3,gate.history().stream().filter(e->e.revision()>before.revision()).count());
+        }finally{
+            jdbc.update("DELETE FROM acx_eval_batches WHERE id=?",id);
+            jdbc.update("DELETE FROM acx_eval_dispatch_events WHERE revision>?",before.revision());
+            jdbc.update("UPDATE acx_eval_dispatch_policy SET paused=?,revision=? WHERE singleton=1",before.paused(),before.revision());
+        }
+    }
     @Test void cancelledDraftCannotStart(){
         var s=service();var id=create(s);
         try{

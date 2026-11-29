@@ -444,3 +444,17 @@ CREATE TABLE IF NOT EXISTS acx_budget_sweep_groups (
 ALTER TABLE acx_eval_batches ADD COLUMN IF NOT EXISTS budget_sweep_id UUID REFERENCES acx_budget_sweep_groups(id);
 CREATE INDEX IF NOT EXISTS acx_budget_sweep_groups_dataset_idx ON acx_budget_sweep_groups(dataset_id,created_at DESC,id DESC);
 CREATE INDEX IF NOT EXISTS acx_eval_batches_sweep_idx ON acx_eval_batches(budget_sweep_id);
+
+-- Evaluation dispatch safety gate, independent of task and MCP.
+CREATE TABLE IF NOT EXISTS acx_eval_dispatch_policy (
+ singleton INTEGER PRIMARY KEY CHECK(singleton=1),
+ paused BOOLEAN NOT NULL,
+ revision BIGINT NOT NULL CHECK(revision>=1)
+);
+INSERT INTO acx_eval_dispatch_policy(singleton,paused,revision) VALUES(1,FALSE,1) ON CONFLICT DO NOTHING;
+CREATE TABLE IF NOT EXISTS acx_eval_dispatch_events (
+ revision BIGINT PRIMARY KEY,
+ paused BOOLEAN NOT NULL,
+ note VARCHAR(200) NOT NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);

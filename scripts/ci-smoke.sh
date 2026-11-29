@@ -93,6 +93,12 @@ curl -fsS --max-time 10 "$base/api/v1/tasks/dispatch-policy" "${auth[@]}" | jq -
 curl -fsS --max-time 10 "$base/api/v1/tasks/dispatch-policy" "${auth[@]}" -H 'Content-Type: application/json' -d '{"paused":true,"expectedRevision":1,"confirmed":true,"note":"CI maintenance"}' | jq -e '.paused==true and .revision==2'
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/tasks/dispatch-policy" "${auth[@]}" -H 'Content-Type: application/json' -d '{"paused":false,"expectedRevision":1,"confirmed":true,"note":"stale"}')" == 409 ]]
 curl -fsS --max-time 10 "$base/api/v1/tasks/dispatch-policy" "${auth[@]}" -H 'Content-Type: application/json' -d '{"paused":false,"expectedRevision":2,"confirmed":true,"note":"CI resume"}' | jq -e '.paused==false and .revision==3'
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/evaluation-batches/dispatch-policy")" == 401 ]]
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/evaluation-batches/dispatch-policy" "${mon[@]}")" == 403 ]]
+curl -fsS --max-time 10 "$base/api/v1/evaluation-batches/dispatch-policy" "${auth[@]}" | jq -e '.paused==false and .revision==1'
+curl -fsS --max-time 10 "$base/api/v1/evaluation-batches/dispatch-policy" "${auth[@]}" -H 'Content-Type: application/json' -d '{"paused":true,"expectedRevision":1,"confirmed":true,"note":"CI eval pause"}' | jq -e '.paused==true and .revision==2'
+[[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/evaluation-batches/dispatch-policy" "${auth[@]}" -H 'Content-Type: application/json' -d '{"paused":false,"expectedRevision":1,"confirmed":true,"note":"stale"}')" == 409 ]]
+curl -fsS --max-time 10 "$base/api/v1/evaluation-batches/dispatch-policy" "${auth[@]}" -H 'Content-Type: application/json' -d '{"paused":false,"expectedRevision":2,"confirmed":true,"note":"CI eval resume"}' | jq -e '.paused==false and .revision==3'
 artifact_task=00000000-0000-0000-0000-000000000042
 "${compose[@]}" exec -T postgres psql -v ON_ERROR_STOP=1 -U acx -d acx <<'SQL'
 INSERT INTO acx_tasks(id,title,goal,model_id,model_name,state,expected,calls,tokens)

@@ -13,7 +13,8 @@ public class VersionedPausePolicy {
     private final TransactionTemplate tx;
     protected enum Scope {
         MCP("acx_mcp_runtime_policy","acx_mcp_runtime_events","远程工具执行已被管理员暂停"),
-        TASK("acx_task_dispatch_policy","acx_task_dispatch_events","任务调度已暂停");
+        TASK("acx_task_dispatch_policy","acx_task_dispatch_events","任务调度已暂停"),
+        EVALUATION("acx_eval_dispatch_policy","acx_eval_dispatch_events","评测调度已暂停");
         final String policy,events,lockedMessage;
         Scope(String policy,String events,String lockedMessage){this.policy=policy;this.events=events;this.lockedMessage=lockedMessage;}
     }
@@ -22,6 +23,10 @@ public class VersionedPausePolicy {
     public record State(boolean paused,long revision){}
     public record Change(boolean paused,long expectedRevision,boolean confirmed,String note){}
     public record Event(long revision,boolean paused,String note,String createdAt){}
+    /** Must be called inside the claim transaction. A shared lock serializes claims with pause changes. */
+    protected static boolean canClaim(JdbcTemplate jdbc,Scope scope){
+        return Boolean.FALSE.equals(jdbc.queryForObject("SELECT paused FROM "+scope.policy+" WHERE singleton=1 FOR SHARE",Boolean.class));
+    }
     public State state(){
         try{return jdbc.queryForObject("SELECT paused,revision FROM "+scope.policy+" WHERE singleton=1",
             (rs,n)->new State(rs.getBoolean(1),rs.getLong(2)));}
