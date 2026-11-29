@@ -429,3 +429,18 @@ CREATE TABLE IF NOT EXISTS acx_task_dispatch_events (
  note VARCHAR(200) NOT NULL,
  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS acx_budget_sweep_groups (
+ id UUID PRIMARY KEY,
+ dataset_id UUID NOT NULL REFERENCES acx_eval_datasets(id) ON DELETE CASCADE,
+ model_id TEXT NOT NULL,
+ fingerprint VARCHAR(64) NOT NULL,
+ planned_batches INTEGER NOT NULL CHECK(planned_batches BETWEEN 2 AND 9),
+ max_calls INTEGER NOT NULL CHECK(max_calls BETWEEN 4 AND 180),
+ output_cap BIGINT NOT NULL CHECK(output_cap BETWEEN 1 AND 368640),
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ started_at TIMESTAMPTZ
+);
+ALTER TABLE acx_eval_batches ADD COLUMN IF NOT EXISTS budget_sweep_id UUID REFERENCES acx_budget_sweep_groups(id);
+CREATE INDEX IF NOT EXISTS acx_budget_sweep_groups_dataset_idx ON acx_budget_sweep_groups(dataset_id,created_at DESC,id DESC);
+CREATE INDEX IF NOT EXISTS acx_eval_batches_sweep_idx ON acx_eval_batches(budget_sweep_id);

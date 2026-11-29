@@ -153,7 +153,7 @@ public class EvaluationDatasetService {
     }
     public record SweepCandidate(UUID policyId,String title,int batches,int maxCallAttempts,long requestedOutputCap){}
     public record BudgetSweepPreview(int repeats,int batches,int maxCallAttempts,long requestedOutputCap,List<SweepCandidate> candidates){}
-    public record BudgetSweepResult(List<BudgetBatchResult> batches,int maxCallAttempts,long requestedOutputCap){}
+    public record BudgetSweepResult(UUID groupId,List<BudgetBatchResult> batches,int maxCallAttempts,long requestedOutputCap){}
     private static int validateSweep(BudgetSweepRequest request){
         if(request==null||request.policyIds()==null||request.policyIds().size()<2||request.policyIds().size()>3||
             request.policyIds().stream().anyMatch(Objects::isNull)||new HashSet<>(request.policyIds()).size()!=request.policyIds().size()||
@@ -200,8 +200,31 @@ public class EvaluationDatasetService {
             }
             if(calls!=preview.maxCallAttempts()||cap!=preview.requestedOutputCap())
                 throw new ResponseStatusException(HttpStatus.CONFLICT,"实验预算已变化，全部草稿回滚");
-            return new BudgetSweepResult(List.copyOf(results),calls,cap);
+            UUID group=UUID.randomUUID();
+            jdbc.update("INSERT INTO acx_budget_sweep_groups(id,dataset_id,model_id,fingerprint,planned_batches,max_calls,output_cap) VALUES (?,?,?,?,?,?,?)",
+                group,id,request.modelId(),fingerprint,results.size(),calls,cap);
+            for(var result:results)jdbc.update("UPDATE acx_eval_batches SET budget_sweep_id=? WHERE id=?",group,result.batchId());
+            return new BudgetSweepResult(group,List.copyOf(results),calls,cap);
         });
+    }
+    public record SweepGroup(UUID id,String modelId,String fingerprint,int planned,int draft,int ready,int running,int paused,int completed,int failed,int cancelled,int missing,int maxCallAttempts,long requestedOutputCap,String createdAt,String startedAt,List<UUID> batchIds){}
+    public List<SweepGroup> sweepGroups(UUID datasetId){
+        return jdbc.query("""
+            WITH recent AS (SELECT * FROM acx_budget_sweep_groups WHERE dataset_id=? ORDER BY created_at DESC,id DESC LIMIT 30)
+            SELECT g.id,g.model_id,g.fingerprint,g.planned_batches,
+              count(b.id) FILTER(WHERE b.state='DRAFT')::int,
+              count(b.id) FILTER(WHERE b.state='READY')::int,
+              count(b.id) FILTER(WHERE b.state='RUNNING')::int,
+              count(b.id) FILTER(WHERE b.state='PAUSED')::int,
+              count(b.id) FILTER(WHERE b.state='COMPLETED')::int,
+              count(b.id) FILTER(WHERE b.state='FAILED')::int,
+              count(b.id) FILTER(WHERE b.state='CANCELLED')::int,
+              (g.planned_batches-count(b.id))::int,g.max_calls,g.output_cap,g.created_at::text,g.started_at::text,
+              string_agg(b.id::text,',' ORDER BY b.id)
+            FROM recent g LEFT JOIN acx_eval_batches b ON b.budget_sweep_id=g.id AND b.dataset_id=g.dataset_id
+            GROUP BY g.id,g.model_id,g.fingerprint,g.planned_batches,g.max_calls,g.output_cap,g.created_at,g.started_at
+            ORDER BY g.created_at DESC,g.id DESC
+            """,(rs,n)->new SweepGroup(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),rs.getInt(4),rs.getInt(5),rs.getInt(6),rs.getInt(7),rs.getInt(8),rs.getInt(9),rs.getInt(10),rs.getInt(11),rs.getInt(12),rs.getInt(13),rs.getLong(14),rs.getString(15),rs.getString(16),rs.getString(17)==null?List.of():Arrays.stream(rs.getString(17).split(",")).map(UUID::fromString).toList()),datasetId);
     }
     public record SweepStart(List<UUID> batchIds,int expectedCalls,long expectedOutputCap,boolean confirmed){}
     public record SweepStarted(List<UUID> batchIds,int queued,int maxCallAttempts,long requestedOutputCap){}
@@ -217,6 +240,7 @@ public class EvaluationDatasetService {
             String datasetFingerprint=(String)dataset.getFirst().get("fingerprint");
             var ids=request.batchIds().stream().sorted().toList();
             String model=null,fingerprint=null;
+            UUID groupId=null;boolean first=true;
             Integer offset=null,count=null;
             int calls=0;long cap=0;
             var policyCounts=new HashMap<UUID,Integer>();
@@ -225,7 +249,9 @@ public class EvaluationDatasetService {
                 var matches=jdbc.queryForList("SELECT * FROM acx_eval_batches WHERE id=? AND dataset_id=? FOR UPDATE",id,datasetId);
                 if(matches.isEmpty())throw conflictSweep();
                 var row=matches.getFirst();
-                UUID policyId=(UUID)row.get("budget_policy_id");
+                UUID policyId=(UUID)row.get("budget_policy_id"),actualGroup=(UUID)row.get("budget_sweep_id");
+                if(!first&&!Objects.equals(groupId,actualGroup))throw conflictSweep();
+                groupId=actualGroup;first=false;
                 String actualModel=(String)row.get("model_id"),actualFingerprint=(String)row.get("config_fingerprint");
                 Integer actualOffset=(Integer)row.get("dataset_offset");
                 if(!"DRAFT".equals(row.get("state"))||!"DEV".equals(row.get("dataset_split"))||policyId==null||
@@ -247,8 +273,17 @@ public class EvaluationDatasetService {
             if(policyCounts.size()<2||policyCounts.size()>3||new HashSet<>(policyCounts.values()).size()!=1||
                 policyCounts.values().stream().anyMatch(n->n<1||n>3)||calls!=request.expectedCalls()||cap!=request.expectedOutputCap())
                 throw conflictSweep();
+            if(groupId!=null){
+                var groups=jdbc.queryForList("SELECT * FROM acx_budget_sweep_groups WHERE id=? AND dataset_id=? FOR UPDATE",groupId,datasetId);
+                if(groups.isEmpty())throw conflictSweep();
+                var group=groups.getFirst();
+                if(group.get("started_at")!=null||!Objects.equals(group.get("model_id"),model)||!Objects.equals(group.get("fingerprint"),fingerprint)||
+                    !Objects.equals(group.get("planned_batches"),ids.size())||!Objects.equals(group.get("max_calls"),calls)||
+                    !Objects.equals(group.get("output_cap"),cap))throw conflictSweep();
+            }
             batches.requireCurrentConfiguration(model,fingerprint);
             for(UUID id:ids)batches.start(id);
+            if(groupId!=null)jdbc.update("UPDATE acx_budget_sweep_groups SET started_at=now() WHERE id=?",groupId);
             return new SweepStarted(List.copyOf(request.batchIds()),ids.size(),calls,cap);
         });
     }

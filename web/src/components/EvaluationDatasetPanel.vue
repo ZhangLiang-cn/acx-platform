@@ -2,13 +2,14 @@
 import {ref,computed,onUnmounted,watch} from 'vue'
 import DatasetRepeatPanel from './DatasetRepeatPanel.vue'
 import BudgetBatchEvidencePanel from './BudgetBatchEvidencePanel.vue'
+import BudgetSweepGroups from './BudgetSweepGroups.vue'
 import type {BudgetPolicy} from '../budget-policy'
 import type {DatasetItem,DatasetSummary,DatasetBatchRequest,DatasetBatchResult,DatasetGroup,DatasetRepeatReport,EvidenceGate,EvidenceReview,EvidenceReviewRequest,BudgetDatasetBatchRequest,BudgetDatasetBatchResult,BudgetDatasetAccess,BudgetSweepResult,BudgetSweepPreview} from '../evaluation-dataset'
 const props=defineProps<{models:{id:string,name:string}[],busy:boolean,list:()=>Promise<DatasetSummary[]>,create:(input:{title:string,items:DatasetItem[]})=>Promise<DatasetSummary>,makeBatches:(id:string,input:DatasetBatchRequest)=>Promise<DatasetBatchResult>,remove:(id:string)=>Promise<unknown>,budgetPolicies:()=>Promise<BudgetPolicy[]>,budgetBatch:(id:string,input:BudgetDatasetBatchRequest)=>Promise<BudgetDatasetBatchResult>,budgetAccess:BudgetDatasetAccess,groups:(id:string)=>Promise<DatasetGroup[]>,report:(id:string,groupId:string)=>Promise<DatasetRepeatReport>,gate:(id:string,groupId:string)=>Promise<EvidenceGate>,reviewHistory:(id:string,groupId:string)=>Promise<EvidenceReview[]>,review:(id:string,groupId:string,input:EvidenceReviewRequest)=>Promise<EvidenceReview>}>()
 const emit=defineEmits<{batches:[]}>()
 const title=ref(''),source=ref(''),rows=ref<DatasetSummary[]|null>(null),selected=ref(''),model=ref(''),partition=ref<'DEV'|'HOLDOUT'>('HOLDOUT'),offset=ref(0),count=ref(1),repeats=ref(1),budget=ref(128),working=ref(false),error=ref(''),result=ref<DatasetBatchResult|null>(null)
 const policies=ref<BudgetPolicy[]|null>(null),policyId=ref(''),budgetResult=ref<BudgetDatasetBatchResult|null>(null)
-const sweepIds=ref<string[]>([]),sweepRepeats=ref(2),sweepPreview=ref<BudgetSweepPreview|null>(null),sweepResult=ref<BudgetSweepResult|null>(null),sweepStartState=ref<'DRAFT'|'QUEUED'|'UNKNOWN'>('DRAFT'),sweepConsent=ref(false),evidenceRevision=ref(0)
+const sweepIds=ref<string[]>([]),sweepRepeats=ref(2),sweepPreview=ref<BudgetSweepPreview|null>(null),sweepResult=ref<BudgetSweepResult|null>(null),evidenceRevision=ref(0)
 watch([selected,model,partition,offset,count,repeats,budget,policyId],()=>{result.value=null;budgetResult.value=null;sweepResult.value=null})
 watch([selected,model,partition,offset,count,sweepIds,sweepRepeats],()=>{sweepPreview.value=null;sweepResult.value=null},{deep:true})
 let generation=0
@@ -55,22 +56,7 @@ function previewSweep(){
 function generateSweep(){
  const preview=sweepPreview.value
  if(!sweepValid.value||!preview||!window.confirm('创建 '+preview.batches+' 个开发集草稿？创建不调用模型，分别启动后最多发起 '+preview.maxCallAttempts+' 次调用。'))return
- return work(async ticket=>{const data=await props.budgetAccess.sweep(selected.value,sweepInput());if(ticket===generation){sweepResult.value=data;sweepPreview.value=null;sweepStartState.value='DRAFT';sweepConsent.value=false;evidenceRevision.value++;emit('batches')}})
-}
-function startSweep(){
- const draft=sweepResult.value
- if(!draft||sweepStartState.value!=='DRAFT'||!sweepConsent.value||!window.confirm('确认启动全部 '+draft.batches.length+' 批实验？最多 '+draft.maxCallAttempts+' 次模型调用，可能产生费用。'))return
- return work(async ticket=>{
-  const ids=draft.batches.map(b=>b.batchId)
-  try{
-   const result=await props.budgetAccess.start(selected.value,{batchIds:ids,expectedCalls:draft.maxCallAttempts,expectedOutputCap:draft.requestedOutputCap,confirmed:true})
-   if(ticket!==generation)return
-   if(result.queued!==ids.length||result.maxCallAttempts!==draft.maxCallAttempts||result.requestedOutputCap!==draft.requestedOutputCap||!Array.isArray(result.batchIds)||result.batchIds.length!==ids.length||ids.some((id,i)=>id!==result.batchIds[i]))throw Error('启动响应异常，请核对批次状态')
-   sweepStartState.value='QUEUED'
-  }catch(e){
-   if(ticket===generation){sweepStartState.value='UNKNOWN';throw e}
-  }finally{if(ticket===generation){sweepConsent.value=false;emit('batches')}}
- })
+ return work(async ticket=>{const data=await props.budgetAccess.sweep(selected.value,sweepInput());if(ticket===generation){sweepResult.value=data;sweepPreview.value=null;evidenceRevision.value++;emit('batches')}})
 }
 function remove(){
  if(!dataset.value||!window.confirm('永久删除未关联实验的测试集？'))return
@@ -111,13 +97,10 @@ function remove(){
    <p>不含输入 Token、实际费用及重试；预览不保证模型可用。草稿需分别启动，不会自动启用策略。</p>
    <button type="button" class="primary" :disabled="busy||working||!sweepValid" @click="generateSweep">确认创建 {{sweepPreview.batches}} 个草稿</button>
   </div>
-  <div v-if="sweepResult" class="sweep-launch">
-   <div class="section-head"><div><h4>{{sweepStartState==='QUEUED'?'已提交调度队列':sweepStartState==='UNKNOWN'?'请核对实际批次状态':'实验草稿已创建'}}</h4><p>{{sweepResult.batches.length}} 批 · 最多 {{sweepResult.maxCallAttempts}} 次调用 · 输出上限 {{sweepResult.requestedOutputCap.toLocaleString()}} Token</p></div><span>{{sweepStartState==='DRAFT'?'待授权':sweepStartState==='QUEUED'?'已入队':'结果待确认'}}</span></div>
-   <template v-if="sweepStartState==='DRAFT'"><label class="sweep-consent"><input type="checkbox" v-model="sweepConsent" :disabled="busy||working">我已核对调用预算，授权启动这些草稿，模型服务可能计费。</label><button type="button" class="primary" :disabled="busy||working||!sweepConsent" @click="startSweep">授权并启动全部批次</button></template>
-   <p v-else class="info">{{sweepStartState==='QUEUED'?'已进入队列，不代表实验完成。请在评测批次查看执行状态。':'不自动重试启动，请在评测批次核对现有草稿，防止重复调用。'}}</p>
-  </div>
+  <div v-if="sweepResult" class="info">已创建 {{sweepResult.batches.length}} 批，请在下方寻优实验组管理中核对预算并授权启动。</div>
  </div>
  </details>
+ <BudgetSweepGroups :key="dataset.id" :dataset-id="dataset.id" :busy="busy||working" :revision="evidenceRevision" :access="budgetAccess" @changed="emit('batches')"/>
  <BudgetBatchEvidencePanel :key="dataset.id+'-'+evidenceRevision" :dataset-id="dataset.id" :busy="busy||working" :policies="policies??[]" :access="budgetAccess"/>
  <DatasetRepeatPanel :key="dataset.id" :dataset-id="dataset.id" :busy="busy||working" :list="groups" :read="report" :gate="gate" :review-history="reviewHistory" :review="review"/>
  </template></template>
@@ -126,5 +109,4 @@ function remove(){
 <style scoped>
 .dataset-panel details{border:1px solid #dce5f0;padding:12px;border-radius:8px;margin:12px 0}.dataset-panel summary{cursor:pointer;font-weight:600;margin-bottom:8px}.dataset-meta{padding:12px;background:#f7f9fc;border-radius:8px;display:grid;gap:6px}.dataset-meta code{overflow-wrap:anywhere;font-size:12px}.fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 16px}.batch-id{display:block;overflow-wrap:anywhere}@media(max-width:700px){.fields{grid-template-columns:1fr}}
 .sweep-panel{margin-top:16px;border:1px solid #dce5f0;border-radius:12px;padding:16px;background:#fff}.sweep-panel h3{margin:0;font-size:16px}.sweep-step{font-size:12px;color:#64748b}.sweep-options{display:grid;grid-template-columns:2fr 1fr;gap:16px}.sweep-options small,.sweep-preview p{display:block;font-size:12px;color:#64748b}.sweep-preview{margin-top:14px;padding:14px;background:#f5f8fc;border-radius:10px}.sweep-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.sweep-metrics>div{padding:10px;background:#fff;border:1px solid #dce5f0;border-radius:8px}.sweep-metrics small{display:block;color:#64748b;font-size:11px}.sweep-metrics strong{font-size:22px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}.sweep-candidate{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:9px 0;border-bottom:1px solid #dce5f0;font-size:12px}.sweep-preview p{line-height:1.6}@media(max-width:650px){.sweep-options,.sweep-metrics{grid-template-columns:1fr}}
-.sweep-launch{margin-top:14px;border:1px solid #dce5f0;border-radius:10px;padding:14px;background:#f8fafc}.sweep-launch h4{margin:0;font-size:15px}.sweep-launch .section-head{flex-wrap:wrap}.sweep-consent{display:flex!important;align-items:flex-start;gap:8px;font-size:13px;line-height:1.6;margin:12px 0}.sweep-consent input{width:auto!important;flex-shrink:0;margin:4px 0 0!important}
 </style>

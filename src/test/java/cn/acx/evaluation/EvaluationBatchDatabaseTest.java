@@ -246,6 +246,8 @@ class EvaluationBatchDatabaseTest {
             assertThrows(ResponseStatusException.class,()->datasets.createBudgetSweep(d.id(),new EvaluationDatasetService.BudgetSweepRequest(List.of(p.id(),q.id()),"fixture",0,1,4)));
             var result=datasets.createBudgetSweep(d.id(),request);
             assertEquals(preview.batches(),result.batches().size());
+            var restored=new EvaluationDatasetService(jdbc,tx,batches).sweepGroups(d.id()).getFirst();
+            assertEquals(result.groupId(),restored.id());assertEquals(4,restored.draft());assertEquals(0,restored.missing());
             assertEquals(preview.requestedOutputCap(),result.requestedOutputCap());
             assertEquals(4L,jdbc.queryForObject("SELECT count(*) FROM acx_eval_batches WHERE dataset_id=? AND state='DRAFT'",Long.class,d.id()));
             assertEquals(1L,jdbc.queryForObject("SELECT count(DISTINCT config_fingerprint) FROM acx_eval_batches WHERE dataset_id=?",Long.class,d.id()));
@@ -255,8 +257,11 @@ class EvaluationBatchDatabaseTest {
             assertThrows(ResponseStatusException.class,()->datasets.startBudgetSweep(d.id(),new EvaluationDatasetService.SweepStart(ids,8,2431,true)));
             assertThrows(ResponseStatusException.class,()->datasets.startBudgetSweep(d.id(),new EvaluationDatasetService.SweepStart(ids.subList(0,3),6,2432,true)));
             assertEquals(4L,jdbc.queryForObject("SELECT count(*) FROM acx_eval_batches WHERE dataset_id=? AND state='DRAFT'",Long.class,d.id()));
+            assertThrows(ResponseStatusException.class,()->datasets.startBudgetSweep(d.id(),new EvaluationDatasetService.SweepStart(List.of(ids.get(0),ids.get(2)),4,1216,true)));
             var started=datasets.startBudgetSweep(d.id(),new EvaluationDatasetService.SweepStart(ids,8,2432,true));
             assertEquals(4,started.queued());
+            var after=datasets.sweepGroups(d.id()).getFirst();assertEquals(4,after.ready());assertNotNull(after.startedAt());
+            assertEquals(0,after.draft());
             assertEquals(4L,jdbc.queryForObject("SELECT count(*) FROM acx_eval_batches WHERE dataset_id=? AND state='READY'",Long.class,d.id()));
             assertThrows(ResponseStatusException.class,()->datasets.startBudgetSweep(d.id(),new EvaluationDatasetService.SweepStart(ids,8,2432,true)));
         }finally{
