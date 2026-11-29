@@ -27,6 +27,30 @@ class TaskDatabaseTest {
         jdbc=new JdbcTemplate(ds);tx=new TransactionTemplate(new DataSourceTransactionManager(ds));
     }
     static ModelGateway.Answer answer(String content){return new ModelGateway.Answer(content,10L,8L,2L,"stop",1);}
+    @Test void customBudgetSurvivesRestartAndRejectsOverCapCheckpoint(){
+        var model=mock(ModelGateway.class);
+        when(model.modelName("fixture")).thenReturn("test-model");
+        when(model.generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(768))).thenReturn(answer("1|-|分析\n2|1|综合"));
+        when(model.generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(256))).thenReturn(
+            new ModelGateway.Answer("over",300L,20L,280L,"stop",1),answer("analysis"),answer("final"));
+        var service=new TaskService(jdbc,tx,model);
+        assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.create(new TaskService.Create("invalid","Analyze","fixture",null,4,256)));
+        verifyNoInteractions(model);
+        UUID id=(UUID)((java.util.Map<?,?>)service.create(new TaskService.Create("custom cap","Analyze","fixture",null,5,256)).get("task")).get("id");
+        try{
+            service.approve(id);
+            var restored=new TaskService(jdbc,tx,model);
+            var first=restored.claim();assertEquals(256,first.nodeOutputTokens());restored.execute(first);
+            var step=jdbc.queryForMap("SELECT state,completion_tokens FROM acx_task_steps WHERE task_id=? AND step_no=1",id);
+            assertEquals("FAILED",step.get("state"));assertEquals(280L,step.get("completion_tokens"));
+            assertEquals(5,jdbc.queryForObject("SELECT max_calls FROM acx_tasks WHERE id=?",Integer.class,id));
+            restored.retry(id);
+            assertNull(jdbc.queryForObject("SELECT completion_tokens FROM acx_task_steps WHERE task_id=? AND step_no=1",Long.class,id));
+            restored.execute(restored.claim());restored.execute(restored.claim());
+            assertEquals("COMPLETED",jdbc.queryForObject("SELECT state FROM acx_tasks WHERE id=?",String.class,id));
+            verify(model,times(3)).generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(256));
+        }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}
+    }
     @Test void approvalAndCheckpointSurviveServiceReconstruction(){
         var model=mock(ModelGateway.class);
         when(model.modelName("fixture")).thenReturn("test-model");

@@ -122,6 +122,7 @@ CREATE TABLE IF NOT EXISTS acx_tasks (
  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 ALTER TABLE acx_tasks ADD COLUMN IF NOT EXISTS config_fingerprint VARCHAR(64);
+ALTER TABLE acx_tasks ADD COLUMN IF NOT EXISTS node_output_tokens INTEGER NOT NULL DEFAULT 1024 CHECK(node_output_tokens IN (256,512,1024,2048));
 CREATE TABLE IF NOT EXISTS acx_task_steps (
  task_id UUID NOT NULL REFERENCES acx_tasks(id) ON DELETE CASCADE,
  step_no INTEGER NOT NULL CHECK(step_no BETWEEN 1 AND 4),
@@ -137,6 +138,7 @@ CREATE TABLE IF NOT EXISTS acx_task_steps (
  latency_ms BIGINT,
  PRIMARY KEY(task_id,step_no)
 );
+ALTER TABLE acx_task_steps ADD COLUMN IF NOT EXISTS completion_tokens BIGINT CHECK(completion_tokens>=0);
 CREATE TABLE IF NOT EXISTS acx_task_events (
  event_id BIGSERIAL PRIMARY KEY,
  task_id UUID NOT NULL REFERENCES acx_tasks(id) ON DELETE CASCADE,
