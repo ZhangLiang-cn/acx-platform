@@ -24,3 +24,15 @@ test('end-to-end success includes unsuccessful and blocked records',()=>{
  assert.equal(summarizeEvaluation([]).endToEndRate,null);
  assert.equal(summarizeEvaluation([{error_code:'timeout'}]).endToEndRate,0);
 });
+
+test('latency coverage excludes invalid measurements and preserves measured zero',()=>{
+ const s=summarizeEvaluation([{latency_ms:0},{latency_ms:350},{latency_ms:null},{latency_ms:-1},{latency_ms:1.5},{latency_ms:'12'},{latency_ms:Infinity}]);
+ assert.equal(s.latency,350);assert.equal(s.knownLatency,2);
+ assert.equal(summarizeEvaluation([{latency_ms:0}]).latency,0);
+ assert.equal(summarizeEvaluation([]).latency,null);
+ assert.equal(summarizeEvaluation([{latency_ms:NaN}]).knownLatency,0);
+});
+test('overflowing latency totals remain unknown while coverage is retained',()=>{
+ const s=summarizeEvaluation([{latency_ms:Number.MAX_SAFE_INTEGER},{latency_ms:1}]);
+ assert.equal(s.latency,null);assert.equal(s.knownLatency,2);
+});
