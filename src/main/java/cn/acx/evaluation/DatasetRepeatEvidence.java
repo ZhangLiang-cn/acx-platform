@@ -33,11 +33,16 @@ public class DatasetRepeatEvidence {
               e.mode,e.outcome,e.passed,e.calls,e.error_code,e.tokens,e.latency_ms
             FROM acx_eval_batches b JOIN acx_eval_datasets d ON d.id=b.dataset_id
             JOIN acx_eval_batch_items i ON i.batch_id=b.id
+            LEFT JOIN LATERAL (
+                SELECT question,expected FROM acx_eval_dataset_items
+                WHERE dataset_id=b.dataset_id AND split=b.dataset_split
+                ORDER BY item_no LIMIT 1 OFFSET (b.dataset_offset+i.item_no-1)
+            ) original ON true
             LEFT JOIN acx_eval_runs r ON r.id=i.run_id
               AND r.model_id=b.model_id AND r.model_name=b.model_name
               AND r.config_fingerprint=b.config_fingerprint AND r.max_output_tokens=b.max_output_tokens
               AND r.protocol_version=? AND r.question=i.question AND r.expected=i.expected
-              AND b.dataset_fingerprint=d.fingerprint
+              AND b.dataset_fingerprint=d.fingerprint AND original.question=i.question AND original.expected=i.expected
               AND i.state='DONE' AND i.error IS NULL
             LEFT JOIN acx_eval_results e ON e.run_id=r.id AND e.mode IN ('ACX','RETRY_CONTROL')
             WHERE b.dataset_id=? AND b.dataset_group_id=?
@@ -74,7 +79,7 @@ public class DatasetRepeatEvidence {
             fully++;mean+=summary.accuracyDelta();
         }
         var pooled=PairedEvaluationEvidence.summarize(samples.values());
-        boolean complete=repeats.stream().allMatch(r->"COMPLETED".equals(r.state()))&&pooled.validPairs()==pooled.runs();
+        boolean complete=repeats.stream().allMatch(r->"COMPLETED".equals(r.state()))&&pooled.validPairs()==pooled.runs()&&fully==byQuestion.size();
         return new Report(id,rows.getFirst().fingerprint(),List.copyOf(repeats),pooled,byQuestion.size(),fully,fully==0?null:mean/fully,complete?"COMPLETE":"PARTIAL");
     }
 }

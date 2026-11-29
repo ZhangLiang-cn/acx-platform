@@ -317,3 +317,15 @@ CREATE INDEX IF NOT EXISTS acx_eval_batches_dataset_idx ON acx_eval_batches(data
 -- Repetition groups distinguish separate submissions of identical experimental settings.
 ALTER TABLE acx_eval_batches ADD COLUMN IF NOT EXISTS dataset_group_id UUID;
 CREATE UNIQUE INDEX IF NOT EXISTS acx_eval_batches_group_repeat_idx ON acx_eval_batches(dataset_group_id,dataset_repeat) WHERE dataset_group_id IS NOT NULL;
+
+-- Immutable human review events; approval is for evidence only, never a deployment.
+CREATE TABLE IF NOT EXISTS acx_eval_group_reviews (
+ id UUID PRIMARY KEY,
+ dataset_id UUID NOT NULL REFERENCES acx_eval_datasets(id),
+ group_id UUID NOT NULL,
+ created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+ decision TEXT NOT NULL CHECK(decision IN ('ACCEPT_EVIDENCE','REJECT_EVIDENCE')),
+ note TEXT NOT NULL,
+ snapshot JSONB NOT NULL CHECK(jsonb_typeof(snapshot)='object')
+);
+CREATE INDEX IF NOT EXISTS acx_eval_group_reviews_recent_idx ON acx_eval_group_reviews(dataset_id,group_id,created_at DESC,id DESC);

@@ -9,9 +9,11 @@ RUN npm test
 FROM maven:3.9-eclipse-temurin-25 AS build
 WORKDIR /app
 COPY pom.xml .
+# Stable dependency layer is reusable across source-only changes.
+RUN mvn -B -ntp dependency:go-offline
 COPY src ./src
 COPY --from=web /web/dist/ ./src/main/resources/static/
-RUN mvn -B clean verify
+RUN mvn -B -ntp clean verify
 
 FROM eclipse-temurin:25-jre
 WORKDIR /app
