@@ -1126,3 +1126,11 @@ pre,code{overflow-wrap:anywhere}
 .panel :is(button,a,summary):focus-visible{outline:2px solid #4675ba;outline-offset:3px}
 .panel input::placeholder,.panel textarea::placeholder{color:#68798e}
 @media(max-width:480px){.panel .results,.panel .skill-grid{grid-template-columns:minmax(0,1fr)}.panel .actions>*{max-width:100%;white-space:normal}.metrics strong{overflow-wrap:anywhere}}
+
+/* Responsive form controls: preserve label alignment and usable touch targets. */
+@media(max-width:600px){
+ .panel input:not([type=checkbox]):not([type=radio]),.panel select,.panel textarea{font-size:16px;min-width:0;max-width:100%}
+ .panel .primary,.panel .secondary{min-height:44px;max-width:100%;white-space:normal;text-align:center}
+ .panel .form-box{padding:14px;min-width:0}
+ .panel pre{max-width:100%}
+}
