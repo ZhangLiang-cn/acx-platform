@@ -8,14 +8,14 @@
 
 *让模型能力可编排、推理过程可追溯、增强效果可验证、资源消耗可衡量。*
 
-[![Development](https://img.shields.io/badge/Status-Development%20Preview-2563EB?style=flat-square)](https://github.com/ZhangLiang-cn/acx-platform/tree/feature/v0.1-model-lab)
-[![Java](https://img.shields.io/badge/Java-25-374151?style=flat-square&logo=openjdk)](https://github.com/ZhangLiang-cn/acx-platform/blob/feature/v0.1-model-lab/pom.xml)
-[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4-6DB33F?style=flat-square&logo=springboot)](https://github.com/ZhangLiang-cn/acx-platform/blob/feature/v0.1-model-lab/pom.xml)
-[![Vue](https://img.shields.io/badge/Vue-3-42B883?style=flat-square&logo=vuedotjs)](https://github.com/ZhangLiang-cn/acx-platform/blob/feature/v0.1-model-lab/web/package.json)
-[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?style=flat-square&logo=postgresql)](https://github.com/ZhangLiang-cn/acx-platform/blob/feature/v0.1-model-lab/docker-compose.yml)
-[![Docker](https://img.shields.io/badge/Deployment-Docker-2496ED?style=flat-square&logo=docker)](https://github.com/ZhangLiang-cn/acx-platform/blob/feature/v0.1-model-lab/Dockerfile)
+[![Development](https://img.shields.io/badge/Status-Development%20Preview-2563EB?style=flat-square)](https://github.com/ZhangLiang-cn/acx-platform/tree/main)
+[![Java](https://img.shields.io/badge/Java-25-374151?style=flat-square&logo=openjdk)](https://github.com/ZhangLiang-cn/acx-platform/blob/main/pom.xml)
+[![Spring Boot](https://img.shields.io/badge/Spring%20Boot-4-6DB33F?style=flat-square&logo=springboot)](https://github.com/ZhangLiang-cn/acx-platform/blob/main/pom.xml)
+[![Vue](https://img.shields.io/badge/Vue-3-42B883?style=flat-square&logo=vuedotjs)](https://github.com/ZhangLiang-cn/acx-platform/blob/main/web/package.json)
+[![PostgreSQL](https://img.shields.io/badge/PostgreSQL-17-4169E1?style=flat-square&logo=postgresql)](https://github.com/ZhangLiang-cn/acx-platform/blob/main/docker-compose.yml)
+[![Docker](https://img.shields.io/badge/Deployment-Docker-2496ED?style=flat-square&logo=docker)](https://github.com/ZhangLiang-cn/acx-platform/blob/main/Dockerfile)
 
-[**下载完整源码 ZIP**](https://github.com/ZhangLiang-cn/acx-platform/archive/refs/heads/feature/v0.1-model-lab.zip) · [**查看研发源码**](https://github.com/ZhangLiang-cn/acx-platform/tree/feature/v0.1-model-lab) · [安装教程](#04-安装与部署) · [使用指南](#05-使用指南) · [研发路线](https://github.com/ZhangLiang-cn/acx-platform/blob/feature/v0.1-model-lab/docs/roadmap.md) · [问题反馈](https://github.com/ZhangLiang-cn/acx-platform/issues)
+[**下载完整源码 ZIP**](https://github.com/ZhangLiang-cn/acx-platform/archive/refs/heads/main.zip) · [**查看研发源码**](https://github.com/ZhangLiang-cn/acx-platform/tree/main) · [安装教程](#04-安装与部署) · [使用指南](#05-使用指南) · [研发路线](https://github.com/ZhangLiang-cn/acx-platform/blob/main/docs/roadmap.md) · [问题反馈](https://github.com/ZhangLiang-cn/acx-platform/issues)
 
 <sub>Designed & developed by 张亮 · AIBOT 研发与探索</sub>
 
@@ -24,7 +24,7 @@
 ---
 
 > [!IMPORTANT]
-> ACX 目前为持续研发预览版本，完整代码位于 [feature/v0.1-model-lab](https://github.com/ZhangLiang-cn/acx-platform/tree/feature/v0.1-model-lab)，而非默认 main 分支。请使用上方专用下载入口或下文 Git 克隆命令。当前不是正式生产版本；模型效果、真实设备部署、费用与硬件收益仍需实测，不宣称已经实现通用智能提升。
+> ACX 当前为持续研发预览版本，完整代码已纳入默认 main 分支。请使用 main 源码或对应构建产物；当前不是正式生产版本，模型效果、真实设备部署、费用与硬件收益仍需实测，不宣称已经实现通用智能提升。
 
 ## 目录
 
@@ -161,7 +161,7 @@ git --version
 **第二步：** 克隆完整研发分支。
 
 ```powershell
-git clone -b feature/v0.1-model-lab https://github.com/ZhangLiang-cn/acx-platform.git ACX
+git clone -b main https://github.com/ZhangLiang-cn/acx-platform.git ACX
 cd ACX
 ```
 
@@ -179,7 +179,7 @@ cd ACX
 
 ### 4.3 ZIP 下载方式
 
-[下载完整研发分支 ZIP](https://github.com/ZhangLiang-cn/acx-platform/archive/refs/heads/feature/v0.1-model-lab.zip)，解压后确认目录中存在 `install.bat`、`Dockerfile`、`docker-compose.yml`、`.env.example`，然后按上面的安装流程执行。
+[下载完整研发分支 ZIP](https://github.com/ZhangLiang-cn/acx-platform/archive/refs/heads/main.zip)，解压后确认目录中存在 `install.bat`、`Dockerfile`、`docker-compose.yml`、`.env.example`，然后按上面的安装流程执行。
 
 **注意：** ZIP 解压目录不包含 Git 元数据，不能使用当前依赖 Git 的一键升级脚本。需要持续升级时，请优先使用 Git 克隆安装。
 
@@ -297,7 +297,7 @@ curl http://127.0.0.1:18790/v1/chat/completions \
 | GET | /v1/models | 兼容模型列表 |
 | POST | /v1/chat/completions | 兼容文本请求 |
 
-此处列出主要入口，非完整 API 规范；详细请求契约以 [研发源码](https://github.com/ZhangLiang-cn/acx-platform/tree/feature/v0.1-model-lab/src) 为准。管理 API 支持 Bearer 管理密钥或 X-ACX-Key。
+此处列出主要入口，非完整 API 规范；详细请求契约以 [研发源码](https://github.com/ZhangLiang-cn/acx-platform/tree/main/src) 为准。管理 API 支持 Bearer 管理密钥或 X-ACX-Key。
 
 ## 07 开发与验证
 
@@ -346,7 +346,7 @@ npm test
 npm run build
 ```
 
-[查看 GitHub Actions](https://github.com/ZhangLiang-cn/acx-platform/actions) · [查看研发与验收路线](https://github.com/ZhangLiang-cn/acx-platform/blob/feature/v0.1-model-lab/docs/roadmap.md)
+[查看 GitHub Actions](https://github.com/ZhangLiang-cn/acx-platform/actions) · [查看研发与验收路线](https://github.com/ZhangLiang-cn/acx-platform/blob/main/docs/roadmap.md)
 
 CI 结果与对应提交绑定。模拟模型、集成测试和浏览器冒烟不替代真实供应商、目标 Windows 设备、硬件采样或实际收益验收。
 
@@ -398,7 +398,7 @@ CI 结果与对应提交绑定。模拟模型、集成测试和浏览器冒烟�
 | v0.4 | 数据集、重复评测、策略优化、留出集审核与有限试点 |
 | v1.0 | 多租户、RBAC、安全审计、节点代理、真实部署及发布验收 |
 
-上述是阶段目标，不是已完成版本列表。阶段并行研发，部分功能已经存在，但正式发布仍需真实云端与本地实验、目标设备安装与升级、恢复演练、协议及安全验收。完整增量以 [研发路线与验收记录](https://github.com/ZhangLiang-cn/acx-platform/blob/feature/v0.1-model-lab/docs/roadmap.md) 为准。
+上述是阶段目标，不是已完成版本列表。阶段并行研发，部分功能已经存在，但正式发布仍需真实云端与本地实验、目标设备安装与升级、恢复演练、协议及安全验收。完整增量以 [研发路线与验收记录](https://github.com/ZhangLiang-cn/acx-platform/blob/main/docs/roadmap.md) 为准。
 
 ## 10 作者与生态
 
@@ -412,7 +412,7 @@ CI 结果与对应提交绑定。模拟模型、集成测试和浏览器冒烟�
 
 [![Website](https://img.shields.io/badge/官网-AIBOTCN-2563EB?style=flat-square)](https://www.aibotcn.com)
 [![GitHub](https://img.shields.io/badge/GitHub-ZhangLiang--cn-24292F?style=flat-square&logo=github)](https://github.com/ZhangLiang-cn)
-[![Email](https://img.shields.io/badge/Email-联系作者-EA4335?style=flat-square&logo=gmail&logoColor=white)](mailto:lightzhangpro@gmail.com)
+[![Email](https://img.shields.io/badge/Email-联系作者-EA4335?style=flat-square&logo=gmail&logoColor=white)](mailto:578069230zl@gmail.com)
 
 </div>
 
@@ -432,7 +432,7 @@ CI 结果与对应提交绑定。模拟模型、集成测试和浏览器冒烟�
 | 渠道 | 联系方式 |
 | :--- | :--- |
 | 作者 | 张亮 · AIBOT 研发与探索 |
-| 商务 / 技术邮箱 | [lightzhangpro@gmail.com](mailto:lightzhangpro@gmail.com) |
+| 商务 / 技术邮箱 | [578069230zl@gmail.com](mailto:578069230zl@gmail.com) |
 | 品牌官网 | [www.aibotcn.com](https://www.aibotcn.com) |
 | 作品网站 | [www.sosoos.com](https://www.sosoos.com) · [www.ailnc.com](https://www.ailnc.com) |
 | X（Twitter） | [AIBOT｜研发与探索 @J4pFj](https://x.com/search?q=AIBOT%7C%E7%A0%94%E5%8F%91%E4%B8%8E%E6%8E%A2%E7%B4%A2%20%40J4pFj) |
@@ -443,7 +443,7 @@ CI 结果与对应提交绑定。模拟模型、集成测试和浏览器冒烟�
 
 ### 许可与声明
 
-ACX 当前公开研发源码，尚未在已检查的分支确认明确开源许可证。公开可见不自动授予复制、修改、再发布或商业使用权；相关许可与授权事宜请联系作者。第三方组件遵循各自许可证。项目仅用于研发与受控试验，不承诺准确性、资源节省或生产可用性。
+本仓库原创代码采用 [MIT License](LICENSE)。第三方组件遵循各自许可证；使用和再分发时请同时遵守对应上游项目及模型的许可要求。项目仅用于研发与受控试验，不承诺准确性、资源节省或生产可用性。
 
 ---
 
@@ -453,7 +453,7 @@ ACX 当前公开研发源码，尚未在已检查的分支确认明确开源许�
 
 An experimental platform for measurable cognitive enhancement.
 
-[下载源码](https://github.com/ZhangLiang-cn/acx-platform/archive/refs/heads/feature/v0.1-model-lab.zip) · [源码与路线](https://github.com/ZhangLiang-cn/acx-platform/tree/feature/v0.1-model-lab) · [Star / 关注项目](https://github.com/ZhangLiang-cn/acx-platform) · [联系作者](mailto:lightzhangpro@gmail.com)
+[下载源码](https://github.com/ZhangLiang-cn/acx-platform/archive/refs/heads/main.zip) · [源码与路线](https://github.com/ZhangLiang-cn/acx-platform/tree/main) · [Star / 关注项目](https://github.com/ZhangLiang-cn/acx-platform) · [联系作者](mailto:578069230zl@gmail.com)
 
 <sub>© AIBOT 研发与探索 · 张亮</sub>
 

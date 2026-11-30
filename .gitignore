@@ -1,0 +1,9 @@
+.env
+target/
+node_modules/
+dist/
+.idea/
+*.log
+backups/
+.env-*.bak
+*.sql

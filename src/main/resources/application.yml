@@ -1,0 +1,21 @@
+server:
+  port: 18790
+  error:
+    include-message: always
+    include-stacktrace: never
+  tomcat:
+    max-http-form-post-size: 128KB
+spring:
+  datasource:
+    url: ${ACX_DB_URL:jdbc:postgresql://localhost:5432/acx}
+    username: ${ACX_DB_USER:acx}
+    password: ${POSTGRES_PASSWORD}
+  sql:
+    init:
+      mode: always
+  jackson:
+    default-property-inclusion: non_null
+
+logging:
+  pattern:
+    level: '%5p [acxRequestId:%X{acxRequestId:-none} clientId:%X{acxClientRequestId:-none}]'

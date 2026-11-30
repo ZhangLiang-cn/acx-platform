@@ -1,0 +1,1 @@
+export type ModelDetails={model:string,architecture:string|null,format:string|null,family:string|null,parameterSize:string|null,quantizationLevel:string|null,contextLength:number|null,capabilities:string[]|null,asOf:string}
