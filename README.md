@@ -412,7 +412,7 @@ CI 结果与对应提交绑定。模拟模型、集成测试和浏览器冒烟�
 
 [![Website](https://img.shields.io/badge/官网-AIBOTCN-2563EB?style=flat-square)](https://www.aibotcn.com)
 [![GitHub](https://img.shields.io/badge/GitHub-ZhangLiang--cn-24292F?style=flat-square&logo=github)](https://github.com/ZhangLiang-cn)
-[![Email](https://img.shields.io/badge/Email-联系作者-EA4335?style=flat-square&logo=gmail&logoColor=white)](mailto:578069230zl@gmail.com)
+[![Email](https://img.shields.io/badge/Email-联系作者-EA4335?style=flat-square&logo=gmail&logoColor=white)](mailto:lightzhangpro@gmail.com)
 
 </div>
 
@@ -432,7 +432,7 @@ CI 结果与对应提交绑定。模拟模型、集成测试和浏览器冒烟�
 | 渠道 | 联系方式 |
 | :--- | :--- |
 | 作者 | 张亮 · AIBOT 研发与探索 |
-| 商务 / 技术邮箱 | [578069230zl@gmail.com](mailto:578069230zl@gmail.com) |
+| 商务 / 技术邮箱 | [lightzhangpro@gmail.com](mailto:lightzhangpro@gmail.com) |
 | 品牌官网 | [www.aibotcn.com](https://www.aibotcn.com) |
 | 作品网站 | [www.sosoos.com](https://www.sosoos.com) · [www.ailnc.com](https://www.ailnc.com) |
 | X（Twitter） | [AIBOT｜研发与探索 @J4pFj](https://x.com/search?q=AIBOT%7C%E7%A0%94%E5%8F%91%E4%B8%8E%E6%8E%A2%E7%B4%A2%20%40J4pFj) |
@@ -453,7 +453,7 @@ CI 结果与对应提交绑定。模拟模型、集成测试和浏览器冒烟�
 
 An experimental platform for measurable cognitive enhancement.
 
-[下载源码](https://github.com/ZhangLiang-cn/acx-platform/archive/refs/heads/main.zip) · [源码与路线](https://github.com/ZhangLiang-cn/acx-platform/tree/main) · [Star / 关注项目](https://github.com/ZhangLiang-cn/acx-platform) · [联系作者](mailto:578069230zl@gmail.com)
+[下载源码](https://github.com/ZhangLiang-cn/acx-platform/archive/refs/heads/main.zip) · [源码与路线](https://github.com/ZhangLiang-cn/acx-platform/tree/main) · [Star / 关注项目](https://github.com/ZhangLiang-cn/acx-platform) · [联系作者](mailto:lightzhangpro@gmail.com)
 
 <sub>© AIBOT 研发与探索 · 张亮</sub>
 
