@@ -9,7 +9,7 @@ const enabled=computed(()=>props.options.map((o,i)=>({o,i})).filter(x=>!x.o.disa
 function focusIndex(index:number){if(!enabled.value.length)return;active.value=enabled.value[(index+enabled.value.length)%enabled.value.length].i}
 function move(delta:number){const index=enabled.value.findIndex(x=>x.i===active.value);focusIndex(index<0?(delta>0?0:enabled.value.length-1):index+delta)}
 function show(){if(props.disabled)return;const rect=root.value?.getBoundingClientRect();opensUp.value=!!rect&&window.innerHeight-rect.bottom<270&&rect.top>window.innerHeight-rect.bottom;open.value=true;const index=enabled.value.findIndex(x=>x.o.value===props.modelValue);focusIndex(Math.max(0,index))}
-function choose(option:AcxSelectOption){if(props.disabled||option.disabled)return;emit('update:modelValue',option.value);open.value=false}
+function choose(option:AcxSelectOption){if(props.disabled||option.disabled)return;emit('update:modelValue',option.value);open.value=false;nextTick(()=>root.value?.querySelector<HTMLButtonElement>('.acx-select-trigger')?.focus())}
 function keydown(event:KeyboardEvent){
  if(props.disabled)return
  if(['ArrowDown','ArrowUp','Home','End'].includes(event.key)){event.preventDefault();if(!open.value){show();if(event.key==='ArrowUp'&&!selected.value)focusIndex(enabled.value.length-1);if(event.key==='ArrowDown'||event.key==='ArrowUp')return}if(event.key==='ArrowDown')move(1);if(event.key==='ArrowUp')move(-1);if(event.key==='Home')focusIndex(0);if(event.key==='End')focusIndex(enabled.value.length-1)}

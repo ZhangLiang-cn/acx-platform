@@ -41,6 +41,23 @@ def main():
             expect(page.get_by_role("button", name="深度反思", exact=True)).to_be_visible()
             expect(page.get_by_role("button", name="转为任务", exact=True)).to_be_disabled()
             page.screenshot(path=str(output / "chat-workbench.png"), full_page=True)
+            nav = page.get_by_role("complementary", name="工作空间导航")
+            nav.get_by_role("button", name="工作台", exact=True).click()
+            expect(page.get_by_role("heading", name="开始你的工作", exact=True)).to_be_visible()
+            page.screenshot(path=str(output / "design-dashboard.png"), full_page=True)
+            nav.get_by_role("button", name="认知增强", exact=True).last.click()
+            expect(page.get_by_role("heading", name="认知能力体系", exact=True)).to_be_visible()
+            for label in ["自我认知","目标管理","思维调度","元认知","自主反思","记忆演化","经验复用","自主学习","幻觉治理","资源优化"]:
+                page.get_by_role("navigation", name="功能分类").get_by_role("button", name=label, exact=True).click()
+                expect(page.get_by_role("region", name="功能详情").get_by_role("heading", name=label, exact=True)).to_be_visible()
+            page.screenshot(path=str(output / "design-cognitive.png"), full_page=True)
+            for label, heading in [("专家中心","专家目录"),("连接器","远程工具连接"),("推理资源","模型资源池"),("系统设置","平台配置")]:
+                nav.get_by_role("button", name=label, exact=True).click()
+                expect(page.get_by_role("region", name="功能详情").get_by_role("heading", name=heading, exact=True)).to_be_visible()
+            page.screenshot(path=str(output / "design-settings.png"), full_page=True)
+            nav.get_by_role("button", name="智能对话", exact=True).click()
+            expect(page.get_by_role("heading", name="智能工作台", exact=True)).to_be_visible()
+
             page.get_by_role("complementary", name="工作空间导航").get_by_role("button", name="能力对照", exact=True).click()
             expect(page.get_by_role("heading", name="同一个模型，两种运行方式")).to_be_visible()
             expect(page.get_by_role("button", name="运行能力对照", exact=True)).to_be_disabled()
