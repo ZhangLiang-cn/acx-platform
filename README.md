@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="assets/repository-cover.svg" width="100%" alt="AIBOT 开源项目封面" />
+
 <h1>ACX</h1>
 
 <h3>Adaptive Cognitive eXtension</h3>
@@ -20,6 +22,14 @@
 <sub>Designed & developed by 张亮 · AIBOT 研发与探索</sub>
 
 </div>
+
+---
+
+| 产品形态 | 核心场景 | 获取方式 |
+| :--- | :--- | :--- |
+| 自托管 Web 平台 | 模型编排、RAG、记忆、任务与评测 | 研发预览 / Docker Compose |
+
+[全部开源作品](https://github.com/ZhangLiang-cn?tab=repositories) · [品牌官网](https://www.aibotcn.com) · [技术交流](mailto:578069230zl@gmail.com)
 
 ---
 
@@ -179,7 +189,7 @@ cd ACX
 
 ### 4.3 ZIP 下载方式
 
-[下载完整研发分支 ZIP](https://github.com/ZhangLiang-cn/acx-platform/archive/refs/heads/main.zip)，解压后确认目录中存在 `install.bat`、`Dockerfile`、`docker-compose.yml`、`.env.example`，然后按上面的安装流程执行。
+[下载完整主分支 ZIP](https://github.com/ZhangLiang-cn/acx-platform/archive/refs/heads/main.zip)，解压后确认目录中存在 `install.bat`、`Dockerfile`、`docker-compose.yml`、`.env.example`，然后按上面的安装流程执行。
 
 **注意：** ZIP 解压目录不包含 Git 元数据，不能使用当前依赖 Git 的一键升级脚本。需要持续升级时，请优先使用 Git 克隆安装。
 
@@ -432,7 +442,7 @@ CI 结果与对应提交绑定。模拟模型、集成测试和浏览器冒烟�
 | 渠道 | 联系方式 |
 | :--- | :--- |
 | 作者 | 张亮 · AIBOT 研发与探索 |
-| 商务 / 技术邮箱 | [lightzhangpro@gmail.com](mailto:lightzhangpro@gmail.com) |
+| 商务 / 技术邮箱 | [578069230zl@gmail.com](mailto:578069230zl@gmail.com) · [lightzhangpro@gmail.com](mailto:lightzhangpro@gmail.com) |
 | 品牌官网 | [www.aibotcn.com](https://www.aibotcn.com) |
 | 作品网站 | [www.sosoos.com](https://www.sosoos.com) · [www.ailnc.com](https://www.ailnc.com) |
 | X（Twitter） | [AIBOT｜研发与探索 @J4pFj](https://x.com/search?q=AIBOT%7C%E7%A0%94%E5%8F%91%E4%B8%8E%E6%8E%A2%E7%B4%A2%20%40J4pFj) |
