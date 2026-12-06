@@ -11,6 +11,26 @@ import static org.mockito.Mockito.*;
 import static org.mockito.ArgumentMatchers.*;
 
 class CognitiveServiceTest {
+    @Test void graphControlsBoundedReviewWithoutReceivingConversationData(){
+        var gateway=mock(ModelGateway.class);
+        var graph=mock(CognitiveGraph.class);
+        when(graph.enabled()).thenReturn(true);
+        when(graph.decide("DRAFT",false,false,true,false,false,true,false,false))
+            .thenReturn(new CognitiveGraph.Decision("REVIEW","INVALID_OUTPUT"));
+        when(gateway.generate(eq("local"),anyList(),eq(512))).thenReturn(
+            new ModelGateway.Answer("partial",10L,8L,2L,"length",1),
+            new ModelGateway.Answer("repaired",12L,8L,4L,"stop",1));
+        var service=new CognitiveService(gateway,mock(SkillRegistry.class),mock(ContextStore.class),mock(ModelHealthService.class));
+        org.springframework.test.util.ReflectionTestUtils.setField(service,"graph",graph);
+        var result=service.run(new CognitiveService.Request("local","你好",List.of(),false,false,false,512,
+            false,null,null,false,"LOCAL",false,List.of(),true));
+        assertEquals("repaired",result.content());
+        assertEquals(2,result.calls());
+        assertTrue(result.stages().contains("LangGraph: REVIEW"));
+        verify(gateway,times(2)).generate(eq("local"),anyList(),eq(512));
+        verifyNoMoreInteractions(gateway);
+    }
+
     @Test void adaptiveReflectionOnlyAddsSameModelCallWhenNeeded(){
         var gateway=mock(ModelGateway.class);
         var service=new CognitiveService(gateway,mock(SkillRegistry.class),mock(ContextStore.class),mock(ModelHealthService.class));

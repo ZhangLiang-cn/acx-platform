@@ -61,6 +61,18 @@ jobs:
             target/failsafe-reports/
           if-no-files-found: warn
           retention-days: 7
+  langgraph:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: runtime
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements.txt
+      - run: python -m unittest discover -s tests -v
   frontend:
     runs-on: ubuntu-latest
     defaults:
@@ -106,7 +118,7 @@ jobs:
   deployment:
     # Playwright 1.55 supports Noble; ubuntu-latest migrated to 26.04.
     runs-on: ubuntu-24.04
-    needs: [backend, frontend]
+    needs: [backend, frontend, langgraph]
     steps:
       - uses: actions/checkout@v4
       - name: Validate Docker Compose configuration

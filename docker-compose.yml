@@ -28,6 +28,7 @@ services:
     build: .
     env_file: .env
     environment:
+      ACX_COGNITIVE_ENGINE: ${ACX_COGNITIVE_ENGINE:-langgraph}
       ACX_DB_URL: jdbc:postgresql://postgres:5432/acx
       ACX_DB_USER: acx
       ACX_OLLAMA_URL: http://ollama:11434

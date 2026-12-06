@@ -7,3 +7,6 @@ dist/
 backups/
 .env-*.bak
 *.sql
+.venv/
+__pycache__/
+*.pyc
