@@ -37,5 +37,5 @@ function change(revoke:boolean){
 </section>
 </template>
 <style scoped>
-.pilot-panel{margin-top:16px;border:1px solid #dce5f0;background:#f7f9fc;padding:16px;border-radius:8px;overflow-wrap:anywhere}.consent{display:flex;gap:8px;align-items:center}.consent input{width:auto;margin:0}.pilot-panel article{padding:10px;border-bottom:1px solid #dce5f0}.pilot-panel small{display:block;color:#65758b}
+.pilot-panel{margin-top:16px;border:1px solid light-dark(#dce5f0,var(--night-border));background:light-dark(#f7f9fc,var(--night-subtle));padding:16px;border-radius:8px;overflow-wrap:anywhere}.consent{display:flex;gap:8px;align-items:center}.consent input{width:auto;margin:0}.pilot-panel article{padding:10px;border-bottom:1px solid light-dark(#dce5f0,var(--night-border))}.pilot-panel small{display:block;color:light-dark(#65758b,var(--night-muted))}
 </style>

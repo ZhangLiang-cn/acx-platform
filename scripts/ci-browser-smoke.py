@@ -35,11 +35,35 @@ def main():
             password.fill(key)
             connect.click()
             expect(page.get_by_role("heading", name="智能工作台", exact=True)).to_be_visible(timeout=90000)
-            expect(page.get_by_role("heading", name="今天需要完成什么？")).to_be_visible()
+            expect(page.get_by_role("heading", name="让模型更可靠、更专业、更懂业务")).to_be_visible()
             expect(page.get_by_role("button", name="接入模型", exact=True)).to_be_visible()
             expect(page.get_by_role("button", name="发送消息", exact=True)).to_be_disabled()
-            expect(page.get_by_role("button", name="深度反思", exact=True)).to_be_visible()
-            expect(page.get_by_role("button", name="转为任务", exact=True)).to_be_disabled()
+            expect(page.get_by_role("combobox", name="增强模式")).to_be_visible()
+            expect(page.get_by_role("button", name="转为任务", exact=True)).to_have_count(0)
+
+            appearance = page.get_by_role("combobox", name="界面主题")
+            appearance.click()
+            page.get_by_role("option", name="深色", exact=True).click()
+            expect(page.locator("html")).to_have_attribute("data-appearance", "dark")
+            assert page.locator("html").evaluate("(el) => getComputedStyle(el).colorScheme") == "dark"
+            appearance.click()
+            page.get_by_role("option", name="浅色", exact=True).click()
+            page.emulate_media(color_scheme="dark")
+            assert page.locator("html").evaluate("(el) => getComputedStyle(el).colorScheme") == "light"
+            appearance.click()
+            page.get_by_role("option", name="跟随系统", exact=True).click()
+            assert page.locator("html").evaluate("(el) => getComputedStyle(el).colorScheme") == "dark"
+            page.emulate_media(color_scheme="light")
+            with page.expect_file_chooser() as chooser:
+                page.get_by_role("button", name="上传文件", exact=True).click()
+            chooser.value.set_files({"name": "notes.txt", "mimeType": "text/plain", "buffer": "待审阅正文".encode()})
+            expect(page.locator("#acx-prompt")).to_have_value("文件正文：notes.txt\n待审阅正文")
+            expect(page.get_by_text("文件正文已加入输入框。确认后发送，不会自动上传或保存。")).to_be_visible()
+            page.locator("#acx-prompt").fill("")
+            page.set_viewport_size({"width": 390, "height": 844})
+            assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
+            page.set_viewport_size({"width": 1440, "height": 960})
+
             page.screenshot(path=str(output / "chat-workbench.png"), full_page=True)
             nav = page.get_by_role("complementary", name="工作空间导航")
             nav.get_by_role("button", name="工作台", exact=True).click()

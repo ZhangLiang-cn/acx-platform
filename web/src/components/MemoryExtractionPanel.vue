@@ -34,8 +34,8 @@ async function run(){
  </section>
 </template>
 <style scoped>
-.memory-extraction{border:1px solid #dce5f0;background:#f7f9fc;border-radius:10px;padding:16px;margin:16px 0}
-.memory-extraction article{margin-top:10px;border:1px solid #dce5f0;background:white;border-radius:8px;padding:12px;overflow-wrap:anywhere}
+.memory-extraction{border:1px solid light-dark(#dce5f0,var(--night-border));background:light-dark(#f7f9fc,var(--night-subtle));border-radius:10px;padding:16px;margin:16px 0}
+.memory-extraction article{margin-top:10px;border:1px solid light-dark(#dce5f0,var(--night-border));background:var(--acx-surface);border-radius:8px;padding:12px;overflow-wrap:anywhere}
 .memory-extraction .consent{display:flex;align-items:center;gap:8px}.memory-extraction .consent input{width:auto;margin:0}
-.memory-extraction article small{color:#65758b}
+.memory-extraction article small{color:light-dark(#65758b,var(--night-muted))}
 </style>

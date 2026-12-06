@@ -1,12 +1,12 @@
 <script setup lang="ts">
 import {computed,ref,watch} from 'vue'
 import {cognitiveFeatures,hubFeatures,navigationIcons} from '../navigation'
-const props=defineProps<{page:string,busy:boolean,modelCount:number,skillCount:number,enabledSkills:number}>()
+const props=defineProps<{page:string,selectedFeature?:string,busy:boolean,modelCount:number,skillCount:number,enabledSkills:number}>()
 const emit=defineEmits<{(e:'navigate',id:string):void}>()
 const active=ref('')
 const features=computed(()=>props.page==='cognitive'?cognitiveFeatures:hubFeatures[props.page]||[])
 const feature=computed(()=>features.value.find(f=>f.id===active.value)||features.value[0])
-watch(()=>props.page,()=>{active.value=features.value[0]?.id||''},{immediate:true})
+watch([()=>props.page,()=>props.selectedFeature],()=>{active.value=features.value.some(f=>f.id===props.selectedFeature)?props.selectedFeature!:features.value[0]?.id||''},{immediate:true})
 const shortcuts=[{id:'chat',icon:'chat',title:'开始对话',desc:'选择模型，直接问答或使用认知增强'},{id:'tasks',icon:'workflow',title:'执行任务',desc:'创建计划，审核并执行任务'},{id:'compare',icon:'compare',title:'验证能力',desc:'对比原始模型与增强结果'},{id:'evolution',icon:'brain',title:'持续改进',desc:'查看反馈与改进候选'}]
 const steps=[{id:'models',title:'接入模型',text:'配置本地或云端模型，验证可用性'},{id:'chat',title:'开始使用',text:'通过对话执行分析与工作任务'},{id:'compare',title:'比较效果',text:'用同一个问题检查增强效果'},{id:'evolution',title:'反馈与改进',text:'评估能力缺口，审查改进候选'}]
 </script>

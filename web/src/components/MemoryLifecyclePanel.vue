@@ -34,7 +34,7 @@ const labels:Record<string,string>={ACTIVE:'可检索',DISABLED:'已停用',EXPI
  </section>
 </template>
 <style scoped>
-.lifecycle-panel{padding:16px;margin-top:16px;border:1px solid #dce5f0;background:#f7f9fc;border-radius:10px}
+.lifecycle-panel{padding:16px;margin-top:16px;border:1px solid light-dark(#dce5f0,var(--night-border));background:light-dark(#f7f9fc,var(--night-subtle));border-radius:10px}
 .lifecycle-panel .section-head{flex-wrap:wrap}
 .toggle{display:flex;align-items:center;gap:8px}.toggle input{width:auto;margin:0}
 </style>

@@ -35,11 +35,11 @@ function submit(){if(!canRun.value)return;emit('run',{primaryId:primary.value,ve
 </template>
 
 <style scoped>
-.comparison-panel{background:#fff;border:1px solid #e2e7ed;border-radius:6px;padding:20px 22px;margin-bottom:16px}
-header h2{font-size:16px;margin:0;color:#25364a}header p,.comparison-result p{font-size:12px;color:#66758a;line-height:1.65}
+.comparison-panel{background:light-dark(#fff,var(--night-surface));border:1px solid light-dark(#e2e7ed,var(--night-border));border-radius:6px;padding:20px 22px;margin-bottom:16px}
+header h2{font-size:16px;margin:0;color:light-dark(#25364a,var(--night-ink))}header p,.comparison-result p{font-size:12px;color:light-dark(#66758a,var(--night-muted));line-height:1.65}
 form{display:grid;gap:12px}.comparison-fields{display:grid;grid-template-columns:1fr 1fr 150px;gap:12px}
 label{display:grid;gap:5px;min-width:0}select,textarea{width:100%;box-sizing:border-box}.comparison-consent{display:flex;align-items:center;gap:8px;font-weight:400}.comparison-consent input{width:auto}
-form button{justify-self:start}.comparison-result{margin-top:18px;border-top:1px solid #e2e7ed;padding-top:12px}.comparison-result h3{margin:0;font-size:15px}
-.comparison-outputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}.comparison-outputs article{border:1px solid #e2e7ed;border-radius:4px;padding:12px;min-width:0}.comparison-outputs h4{margin:0 0 6px;overflow-wrap:anywhere}.comparison-outputs small{color:#66758a}.comparison-panel pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;margin:10px 0;padding:10px;background:#f7f9fb;font:inherit;font-size:12px}
+form button{justify-self:start}.comparison-result{margin-top:18px;border-top:1px solid light-dark(#e2e7ed,var(--night-border));padding-top:12px}.comparison-result h3{margin:0;font-size:15px}
+.comparison-outputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:12px}.comparison-outputs article{border:1px solid light-dark(#e2e7ed,var(--night-border));border-radius:4px;padding:12px;min-width:0}.comparison-outputs h4{margin:0 0 6px;overflow-wrap:anywhere}.comparison-outputs small{color:light-dark(#66758a,var(--night-muted))}.comparison-panel pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:360px;overflow:auto;margin:10px 0;padding:10px;background:light-dark(#f7f9fb,var(--night-subtle));font:inherit;font-size:12px}
 @media(max-width:800px){.comparison-fields,.comparison-outputs{grid-template-columns:1fr}}
 </style>

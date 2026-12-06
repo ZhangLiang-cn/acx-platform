@@ -40,5 +40,5 @@ function decide(decision:EvidenceReviewRequest['decision']){
 </section>
 </template>
 <style scoped>
-.review-panel{border-top:1px solid #dce5f0;padding-top:16px;margin-top:18px}.checks{display:grid;gap:6px;margin:12px 0}.checks>div{display:flex;justify-content:space-between;gap:10px;padding:8px 12px;background:white;border:1px solid #dce5f0;border-radius:6px}.pass{color:#15803d}.blocked{color:#9a3412}.review-panel article{padding:10px;border-bottom:1px solid #dce5f0;overflow-wrap:anywhere}.review-panel article small{display:block;color:#65758b}.review-panel article p{white-space:pre-wrap}
+.review-panel{border-top:1px solid light-dark(#dce5f0,var(--night-border));padding-top:16px;margin-top:18px}.checks{display:grid;gap:6px;margin:12px 0}.checks>div{display:flex;justify-content:space-between;gap:10px;padding:8px 12px;background:var(--acx-surface);border:1px solid light-dark(#dce5f0,var(--night-border));border-radius:6px}.pass{color:light-dark(#15803d,var(--night-green))}.blocked{color:light-dark(#9a3412,var(--night-red))}.review-panel article{padding:10px;border-bottom:1px solid light-dark(#dce5f0,var(--night-border));overflow-wrap:anywhere}.review-panel article small{display:block;color:light-dark(#65758b,var(--night-muted))}.review-panel article p{white-space:pre-wrap}
 </style>
