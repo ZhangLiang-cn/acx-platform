@@ -39,7 +39,7 @@ async function download(){
 </div>
 </template>
 <style scoped>
-.artifact-panel{margin:12px 0;display:grid;gap:8px;justify-items:start}.artifact-meta{display:grid;gap:4px;background:#f7f9fc;border:1px solid #dce5f0;border-radius:8px;padding:10px;max-width:100%;overflow-wrap:anywhere}.artifact-meta code{font-size:12px;overflow-wrap:anywhere}.artifact-panel small{color:#65758b}
+.artifact-panel{margin:12px 0;display:grid;gap:8px;justify-items:start}.artifact-meta{display:grid;gap:4px;background:light-dark(#f7f9fc,var(--night-subtle));border:1px solid light-dark(#dce5f0,var(--night-border));border-radius:8px;padding:10px;max-width:100%;overflow-wrap:anywhere}.artifact-meta code{font-size:12px;overflow-wrap:anywhere}.artifact-panel small{color:light-dark(#65758b,var(--night-muted))}
 .export-bar{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;width:100%}.format-label{display:grid;gap:5px;min-width:0;flex:1;max-width:260px;font-size:12px}.format-label select{margin:0}.export-bar button{flex-shrink:0}
-.artifact-meta{width:100%;padding:14px;gap:6px}.artifact-meta summary{cursor:pointer;font-size:12px;color:#31588d}.artifact-meta code{display:block;padding-top:6px}.download-verification{font-weight:600}.artifact-panel .format-label{margin:0}.export-bar{align-items:flex-end}@media(max-width:450px){.format-label{max-width:none;flex-basis:100%}.export-bar button{width:100%}}
+.artifact-meta{width:100%;padding:14px;gap:6px}.artifact-meta summary{cursor:pointer;font-size:12px;color:light-dark(#31588d,var(--night-muted))}.artifact-meta code{display:block;padding-top:6px}.download-verification{font-weight:600}.artifact-panel .format-label{margin:0}.export-bar{align-items:flex-end}@media(max-width:450px){.format-label{max-width:none;flex-basis:100%}.export-bar button{width:100%}}
 </style>

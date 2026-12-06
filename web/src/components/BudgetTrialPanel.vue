@@ -45,5 +45,5 @@ function download(){
 </section>
 </template>
 <style scoped>
-.budget-trial{margin-top:20px;padding:16px;border:1px solid #dce5f0;border-radius:8px;background:#f7f9fc}.consent{display:flex;gap:8px;align-items:center}.consent input{width:auto;margin:0}.pair-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.pair-grid article{background:white;border:1px solid #dce5f0;border-radius:8px;padding:12px;min-width:0}.pair-grid pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto}@media(max-width:700px){.pair-grid{grid-template-columns:1fr}}
+.budget-trial{margin-top:20px;padding:16px;border:1px solid light-dark(#dce5f0,var(--night-border));border-radius:8px;background:light-dark(#f7f9fc,var(--night-subtle))}.consent{display:flex;gap:8px;align-items:center}.consent input{width:auto;margin:0}.pair-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.pair-grid article{background:var(--acx-surface);border:1px solid light-dark(#dce5f0,var(--night-border));border-radius:8px;padding:12px;min-width:0}.pair-grid pre{white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto}@media(max-width:700px){.pair-grid{grid-template-columns:1fr}}
 </style>

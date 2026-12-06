@@ -25,10 +25,10 @@ async function restoreSelected(){const target=selected.value?.revision;if(!targe
  </section>
 </template>
 <style scoped>
-.revision-panel{margin-top:16px;padding:16px;border:1px solid #dce5f0;background:#f7f9fc;border-radius:10px}
+.revision-panel{margin-top:16px;padding:16px;border:1px solid light-dark(#dce5f0,var(--night-border));background:light-dark(#f7f9fc,var(--night-subtle));border-radius:10px}
 .revision-panel .section-head{flex-wrap:wrap;margin-bottom:8px}
 .revision-list{display:flex;flex-wrap:wrap;gap:8px}
 .revision-list button{white-space:normal;text-align:left;overflow-wrap:anywhere}
-.revision-preview{margin-top:12px;border-top:1px solid #dce5f0;padding-top:12px}
+.revision-preview{margin-top:12px;border-top:1px solid light-dark(#dce5f0,var(--night-border));padding-top:12px}
 .revision-preview pre{max-height:300px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere}
 </style>

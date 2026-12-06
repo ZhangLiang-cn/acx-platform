@@ -33,9 +33,9 @@ async function inspect(){
  </section>
 </template>
 <style scoped>
-.memory-review{border:1px solid #dce5f0;background:#f7f9fc;border-radius:10px;padding:16px;margin:16px 0}
+.memory-review{border:1px solid light-dark(#dce5f0,var(--night-border));background:light-dark(#f7f9fc,var(--night-subtle));border-radius:10px;padding:16px;margin:16px 0}
 .memory-review .section-head{margin-bottom:8px;flex-wrap:wrap}
-.memory-review-match{background:white;border:1px solid #dce5f0;border-radius:8px;padding:12px;margin-top:8px}
-.memory-review-match small{color:#65758b}
+.memory-review-match{background:var(--acx-surface);border:1px solid light-dark(#dce5f0,var(--night-border));border-radius:8px;padding:12px;margin-top:8px}
+.memory-review-match small{color:light-dark(#65758b,var(--night-muted))}
 .memory-review-match pre{white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0 0;font:inherit;max-height:160px;overflow:auto}
 </style>

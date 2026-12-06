@@ -13,7 +13,7 @@ watch(()=>props.current,()=>{const group=navigation.find(n=>n.id===props.current
 </script>
 <template>
 <aside class="sidebar acx-navigation" aria-label="工作空间导航" :class="{'mobile-open':compact}">
- <div class="brand"><div class="mark" aria-hidden="true"><svg viewBox="0 0 36 36" fill="none"><path d="M6 27 15 8h6l9 19h-5l-2-5H13l-2 5z M15 18h6l-3-7z" fill="currentColor" stroke="none"/></svg></div><b>ACX</b><button class="mobile-menu-toggle" type="button" :aria-expanded="compact" aria-label="展开功能菜单" @click="compact=!compact"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button></div>
+ <div class="brand"><span class="acx-reference-logo" aria-hidden="true"></span><b><span>ACX</span> 认知增强平台</b><button class="mobile-menu-toggle" type="button" :aria-expanded="compact" aria-label="展开功能菜单" @click="compact=!compact"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button></div>
  <div class="navigation-content">
   <div class="nav-search"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 3a7 7 0 1 0 0 14 7 7 0 0 0 0-14m5 12 6 6"/></svg><input :value="search" aria-label="搜索功能模块" placeholder="搜索功能模块" :disabled="!connected" @input="emit('update:search',($event.target as HTMLInputElement).value)" @keydown.esc="emit('update:search','')"><button v-if="search" type="button" aria-label="清除模块搜索" @click="emit('update:search','')">×</button></div>
   <p v-if="!visible.length" class="nav-no-match" role="status">未找到匹配模块</p>

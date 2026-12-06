@@ -17,9 +17,9 @@ function delta(v:number|null|undefined){return v==null||!Number.isFinite(v)?'—
 
 <style scoped>
 
-.evaluation-evidence{margin:20px 0;border:1px solid var(--border);padding:16px;background:#fff;border-radius:6px}.evidence-table-wrap{overflow-x:auto}.evidence-table{width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap}.evidence-table th,.evidence-table td{padding:10px 12px;text-align:left;border-bottom:1px solid #e6ebf1}.evidence-table th{background:#f5f7fa;color:#53657b}.evidence-table td small{display:block;color:#77869a;font-size:11px;margin-top:3px}.evidence-table tbody tr:hover{background:#f7fafc}
+.evaluation-evidence{margin:20px 0;border:1px solid var(--border);padding:16px;background:light-dark(#fff,var(--night-surface));border-radius:6px}.evidence-table-wrap{overflow-x:auto}.evidence-table{width:100%;border-collapse:collapse;font-size:12px;white-space:nowrap}.evidence-table th,.evidence-table td{padding:10px 12px;text-align:left;border-bottom:1px solid light-dark(#e6ebf1,var(--night-border))}.evidence-table th{background:light-dark(#f5f7fa,var(--night-subtle));color:light-dark(#53657b,var(--night-muted))}.evidence-table td small{display:block;color:light-dark(#77869a,var(--night-muted));font-size:11px;margin-top:3px}.evidence-table tbody tr:hover{background:light-dark(#f7fafc,var(--night-subtle))}
 .section-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:14px}
-.section-head h3{margin:0;color:#29394c;font-size:14px;font-weight:650}
-.section-head p,.gateway-note{font-size:12px;color:#66758a;line-height:1.6;margin:4px 0}
-.paired-evidence{margin-top:18px;padding-top:16px;border-top:1px solid #e6ebf1}.paired-evidence h3{font-size:14px}.paired-evidence p{font-size:12px;color:#66758a;line-height:1.6}
+.section-head h3{margin:0;color:light-dark(#29394c,var(--night-ink));font-size:14px;font-weight:650}
+.section-head p,.gateway-note{font-size:12px;color:light-dark(#66758a,var(--night-muted));line-height:1.6;margin:4px 0}
+.paired-evidence{margin-top:18px;padding-top:16px;border-top:1px solid light-dark(#e6ebf1,var(--night-border))}.paired-evidence h3{font-size:14px}.paired-evidence p{font-size:12px;color:light-dark(#66758a,var(--night-muted));line-height:1.6}
 </style>
