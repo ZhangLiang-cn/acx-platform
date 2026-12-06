@@ -36,6 +36,10 @@
 > [!IMPORTANT]
 > ACX 当前为持续研发预览版本，完整代码已纳入默认 main 分支。请使用 main 源码或对应构建产物；当前不是正式生产版本，模型效果、真实设备部署、费用与硬件收益仍需实测，不宣称已经实现通用智能提升。
 
+### LangGraph + Python 迁移进度
+
+Docker Compose 的认知工作区决策已迁移到 Python LangGraph，继续使用现有 Web 控制台、API 和数据库。其余 Java 模块保留原实现。见 [迁移范围、验证和回滚](docs/langgraph-migration.md)。
+
 ## 目录
 
 | 产品与原理 | 部署与使用 | 工程与社区 |

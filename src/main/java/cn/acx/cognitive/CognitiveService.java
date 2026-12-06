@@ -64,6 +64,8 @@ public class CognitiveService {
     private final HybridRetrievalService hybrid;
     private final BudgetPolicyService budgets;
     private final cn.acx.evaluation.BudgetPilotService pilots;
+    @Autowired(required=false) private CognitiveGraph graph;
+    private boolean useGraph(){return graph!=null&&graph.enabled();}
     public CognitiveService(ModelGateway gateway,SkillRegistry registry,ContextStore context,ModelHealthService health){this(gateway,registry,context,health,null);}
     public CognitiveService(ModelGateway gateway,SkillRegistry registry,ContextStore context,ModelHealthService health,HybridRetrievalService hybrid){this(gateway,registry,context,health,hybrid,null);}
     public CognitiveService(ModelGateway gateway,SkillRegistry registry,ContextStore context,ModelHealthService health,HybridRetrievalService hybrid,BudgetPolicyService budgets){this(gateway,registry,context,health,hybrid,budgets,null);}
@@ -132,11 +134,13 @@ public class CognitiveService {
             &&(r.skillIds()==null||r.skillIds().isEmpty())&&(r.retrievalStrategy()==null||"LOCAL".equals(r.retrievalStrategy()))
             &&(r.routingStrategy()==null||"LOCAL_FIRST".equals(r.routingStrategy()))){
             var arithmetic=DeterministicArithmetic.tryCalculate(r.message());
-            if(arithmetic.isPresent()){
+            if(arithmetic.isPresent()&&(!useGraph()||
+                    "CALCULATE".equals(graph.decide("ENTRY",true,false,false,false,false,false,false,false).action()))){
                 var result=arithmetic.get();
                 String output=result.value();
                 return new Response(output,0L,(System.nanoTime()-started)/1_000_000,0,List.of(),
-                    List.of("任务输入校验","确定性算术识别","本地十进制计算（无模型调用）"),List.of(),0,
+                    (useGraph()?List.of("任务输入校验","LangGraph: CALCULATE","确定性算术识别","本地十进制计算（无模型调用）"):
+                     List.of("任务输入校验","确定性算术识别","本地十进制计算（无模型调用）")),List.of(),0,
                     "decimal-calculator","DISABLED",MAX_CONTEXT_CHARS,"stop",
                     auditCitations(output,List.of()),null,0L,0L,TaskComplexity.assess(r.message(),0,0,false),
                     List.of(),"DISABLED",null,null,"DETERMINISTIC");
@@ -270,7 +274,14 @@ public class CognitiveService {
         var attempts=new ArrayList<Attempt>();
         attempts.add(new Attempt(selectedModel,promptTokens,completionTokens,tokens,finishReason));
         String escalationStatus=r.allowEscalation()?"NOT_NEEDED":"DISABLED";
-        if(r.allowEscalation()&&(!validOutput(output,finishReason,refs)||needsEvidenceRepair(output,refs)||OutputVerification.exceedsOutputCap(answer.completionTokens(),outputLimit))){
+        boolean exceeds=OutputVerification.exceedsOutputCap(answer.completionTokens(),outputLimit);
+        boolean invalid=!validOutput(output,finishReason,refs);
+        boolean missing=needsEvidenceRepair(output,refs);
+        CognitiveGraph.Decision graphDecision=useGraph()?graph.decide("DRAFT",false,r.review(),r.adaptiveReflection(),
+            r.allowEscalation(),exceeds,invalid,missing,"HIGH".equals(complexity.level())):null;
+        if(graphDecision!=null)stages.add("LangGraph: "+graphDecision.action());
+        boolean shouldEscalate=graphDecision==null?(r.allowEscalation()&&(invalid||missing||exceeds)):"ESCALATE".equals(graphDecision.action());
+        if(shouldEscalate){
             boolean evidenceRepair=needsEvidenceRepair(output,refs);
             if(evidenceRepair)stages.add("证据引用缺失：存在参考资料但初稿未使用有效标签，尝试有限升级；不代表事实错误");
             var upgrade=health.selectUpgrade(selectedModel);
@@ -302,8 +313,16 @@ public class CognitiveService {
                 }
             }
         }
-        String reflectionReason=r.adaptiveReflection()?reflectionReason(complexity.level(),output,finishReason,refs,answer.completionTokens(),outputLimit):null;
-        boolean performReview=r.review()||reflectionReason!=null;
+        String reflectionReason=graphDecision==null
+            ?(r.adaptiveReflection()?reflectionReason(complexity.level(),output,finishReason,refs,answer.completionTokens(),outputLimit):null)
+            :switch(Objects.requireNonNullElse(graphDecision.reason(),"")){
+                case "OUTPUT_BUDGET" -> "初稿报告输出超预算";
+                case "INVALID_OUTPUT" -> "初稿未通过结构或引用检查";
+                case "MISSING_EVIDENCE" -> "初稿缺少有效来源标签";
+                case "HIGH_COMPLEXITY" -> "复杂任务需复核关键约束";
+                default -> null;
+            };
+        boolean performReview=graphDecision==null?(r.review()||reflectionReason!=null):"REVIEW".equals(graphDecision.action());
         if(r.adaptiveReflection())stages.add(reflectionReason==null?"自适应反思：初稿未触发额外检查，节省一次模型调用":"自适应反思："+reflectionReason+"，使用原模型复核");
         String reviewStatus=r.adaptiveReflection()&&!performReview?"NOT_NEEDED":"DISABLED";
         CitationAudit initialAudit=performReview?auditCitations(output,refs):null;

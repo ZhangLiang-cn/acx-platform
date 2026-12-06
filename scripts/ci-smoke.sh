@@ -113,6 +113,15 @@ curl -fsS --max-time 10 "$base/api/v1/budget-policies/pilot?modelId=local" "${au
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/budget-policies/trial" "${auth[@]}" -H 'Content-Type: application/json' -d '{"policyId":"00000000-0000-0000-0000-000000000000","modelId":"local","question":"q","expected":"a","consent":false}')" == 400 ]]
 curl -fsS --max-time 10 "$base/api/v1/budget-policies/trials?policyId=00000000-0000-0000-0000-000000000000" "${auth[@]}" | jq -e 'type == "array" and length == 0'
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/budget-policies/trials/00000000-0000-0000-0000-000000000000" "${auth[@]}")" == 404 ]]
+# The public route reaches the Python StateGraph with no external provider or model credentials.
+graph_request='{"modelId":"acx-auto","message":"2+3","maxOutputTokens":128,"skillIds":[],"useKnowledge":false,"useMemory":false,"review":false,"adaptiveReflection":false,"contextSharingConfirmed":false,"allowEscalation":false,"retrievalStrategy":"LOCAL","routingStrategy":"LOCAL_FIRST","embeddingConsent":false,"history":[]}'
+if ! graph_reply=$(curl --fail-with-body -sS --max-time 10 "$base/api/v1/acx/chat" "${auth[@]}" -H 'Content-Type: application/json' -d "$graph_request"); then
+  printf '%s\n' "$graph_reply" >&2
+  exit 1
+fi
+jq -e '.content=="5" and .calls==0 and (.stages | index("LangGraph: CALCULATE") != null)' <<< "$graph_reply"
+echo "ACX LangGraph public API smoke passed (zero model calls)"
+
 # Seed a finished legacy task in the disposable fixture only; no provider call or claimed model output.
 [[ "$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$base/api/v1/tasks/queue-summary")" == 401 ]]
 curl -fsS --max-time 10 "$base/api/v1/tasks/queue-summary" "${auth[@]}" | jq -e '.total==0 and .activeNodes==0 and .expiredNodes==0 and .nodeLimit==2'
