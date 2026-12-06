@@ -236,11 +236,15 @@ public class ModelGateway {
         if(!Objects.equals(m.name,expectedName))throw new ResponseStatusException(HttpStatus.CONFLICT,"任务模型名称已变化，请重新创建任务");
         return generate(m,messages,maxTokens);
     }
+    /** Raised only before any provider request was submitted. A provider's own 429 is not this type. */
+    public static final class InferenceCapacityUnavailable extends ResponseStatusException {
+        public InferenceCapacityUnavailable(String message) { super(HttpStatus.TOO_MANY_REQUESTS,message); }
+    }
     private Answer generate(Model m,List<Map<String,String>> messages,int maxTokens) {
         if(maxTokens<1 || maxTokens>2048) throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"输出预算不合法");
         boolean local=m.type.equals("LOCAL");
-        if(local&&!acquireLocalInference()){rejected.increment();throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"本地模型并发已满");}
-        if(!slots.tryAcquire()){if(local)releaseLocalInference();rejected.increment();throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"推理并发已满");}
+        if(local&&!acquireLocalInference()){rejected.increment();throw new InferenceCapacityUnavailable("本地模型并发已满");}
+        if(!slots.tryAcquire()){if(local)releaseLocalInference();rejected.increment();throw new InferenceCapacityUnavailable("推理并发已满");}
         accepted.increment();
         boolean completed=false;
         Long observedOutput=null;
@@ -305,8 +309,8 @@ public class ModelGateway {
         if(maxTokens<1||maxTokens>2048)throw new ResponseStatusException(HttpStatus.BAD_REQUEST,"输出预算不合法");
         Objects.requireNonNull(delta);
         boolean local=m.type.equals("LOCAL");
-        if(local&&!acquireLocalInference()){rejected.increment();throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"本地模型并发已满");}
-        if(!slots.tryAcquire()){if(local)releaseLocalInference();rejected.increment();throw new ResponseStatusException(HttpStatus.TOO_MANY_REQUESTS,"推理并发已满");}
+        if(local&&!acquireLocalInference()){rejected.increment();throw new InferenceCapacityUnavailable("本地模型并发已满");}
+        if(!slots.tryAcquire()){if(local)releaseLocalInference();rejected.increment();throw new InferenceCapacityUnavailable("推理并发已满");}
         accepted.increment();boolean completed=false;long started=System.nanoTime();
         Long observedOutput=null,firstText=null;
         try{

@@ -38,7 +38,7 @@
 
 ### LangGraph + Python 迁移进度
 
-Docker Compose 的认知工作区决策已迁移到 Python LangGraph，继续使用现有 Web 控制台、API 和数据库。其余 Java 模块保留原实现。见 [迁移范围、验证和回滚](docs/langgraph-migration.md)。
+Docker Compose 的认知工作区决策已迁移到 Python LangGraph，继续使用现有 Web 控制台、API 和数据库。其余 Java 模块保留原实现。见 [迁移范围、验证和回滚](docs/langgraph-migration.md)。 知识问答的严格证据模式、任务待验收状态与安全排队见[证据问答与任务验收](docs/evidence-task-acceptance.md)。
 
 ## 目录
 

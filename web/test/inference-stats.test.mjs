@@ -60,3 +60,14 @@ test('execution path classification is mutually exclusive',()=>{
  const s=summarizeInference(responses.map(response=>({request:{model:'m'},response})));
  assert.equal(s.cacheHits,1);assert.equal(s.coalesced,1);assert.equal(s.deterministic,1);assert.equal(s.freshRecordCount,3);assert.equal(s.reuseRecordCount,2);
 });
+
+test('exact evidence and abstention are local decisions, not billable generation', () => {
+ const rows=['SUPPORTED_EXACT','INSUFFICIENT_EVIDENCE'].map(evidenceStatus=>({
+   request:{model:'test-local',mode:'enhanced'},
+   response:{evidenceStatus,latencyMs:0,tokens:0,content:'证据处理结果',finishReason:'stop'}
+ }))
+ const summary=summarizeInference(rows)
+ assert.equal(summary.deterministic,2)
+ assert.equal(summary.models,0)
+ assert.equal(summary.calls,0)
+})

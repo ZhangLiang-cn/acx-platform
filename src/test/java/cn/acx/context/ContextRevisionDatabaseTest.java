@@ -174,4 +174,21 @@ class ContextRevisionDatabaseTest {
             jdbc.update("DELETE FROM acx_budget_policies WHERE id=?",candidate.id());
         }
     }
+
+    @Test void exactEvidenceScanUsesWholeDocumentAndHonorsKnowledgeAndMemoryScope(){
+        var ds=new DriverManagerDataSource(System.getenv("ACX_TEST_DB_URL"),System.getenv("ACX_TEST_DB_USER"),System.getenv("ACX_TEST_DB_PASSWORD"));
+        new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(ds);
+        var jdbc=new JdbcTemplate(ds);var tx=new TransactionTemplate(new DataSourceTransactionManager(ds));
+        var store=new ContextStore(jdbc);
+        String subject="qaexact"+UUID.randomUUID().toString().replace("-","");
+        String body="普通条款。".repeat(250)+subject+" 项目的质检复验期限为 41天，仅适用于试点。";
+        var kb=tx.execute(s->store.create(new ContextStore.Create("KNOWLEDGE","generic title","test source",body)));
+        var mem=tx.execute(s->store.create(new ContextStore.Create("MEMORY",subject,"test source","有时提供辅助信息。")));
+        try{
+            var onlyKnowledge=store.exactEvidenceCandidates(subject,true,false);
+            assertEquals(1,onlyKnowledge.size());assertEquals(kb.id(),onlyKnowledge.getFirst().id());assertEquals(body,onlyKnowledge.getFirst().text());
+            assertEquals(mem.id(),store.exactEvidenceCandidates(subject,false,true).getFirst().id());
+            assertTrue(store.exactEvidenceCandidates(subject,false,false).isEmpty());
+        }finally{jdbc.update("DELETE FROM acx_context_items WHERE id IN (?,?)",kb.id(),mem.id());}
+    }
 }

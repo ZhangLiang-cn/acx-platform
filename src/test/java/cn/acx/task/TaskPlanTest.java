@@ -5,6 +5,17 @@ import static org.junit.jupiter.api.Assertions.*;
 import org.springframework.web.server.ResponseStatusException;
 
 class TaskPlanTest {
+    @Test void acceptsStrictJsonAndRejectsAmbiguousOrDisconnectedPlans(){
+        String plan="""
+           [{"number":1,"dependencies":[],"instruction":"分析"},{"number":2,"dependencies":[1],"instruction":"撰写"}]
+           """;
+        var nodes=TaskPlan.parse(plan);
+        assertEquals(2,nodes.size());
+        assertEquals(java.util.List.of(1),nodes.getLast().dependencies());
+        for(String bad:new String[]{plan+"[]",plan.replace("[1]","[]"),plan.replace("[1]","[\"1\"]"),
+            plan.replace("\"number\":2","\"number\":1,\"number\":2"),plan.replace("\"number\":2","\"number\":2147483650")})
+            assertThrows(ResponseStatusException.class,()->TaskPlan.parse(bad));
+    }
     @Test void persistedGraphMustBeCompleteBeforeDispatch(){
         var steps=TaskPlan.parse("1|-|分析\n2|-|设计\n3|1,2|综合");
         assertEquals(steps,TaskPlan.validateGraph(steps));
