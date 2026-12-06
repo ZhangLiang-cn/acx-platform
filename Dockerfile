@@ -15,7 +15,15 @@ COPY scripts/maven-verify-with-retry.sh /usr/local/bin/acx-maven
 RUN sh /usr/local/bin/acx-maven dependency:go-offline
 COPY src ./src
 COPY --from=web /web/dist/ ./src/main/resources/static/
-RUN sh /usr/local/bin/acx-maven clean verify
+# Default builds still verify. CI's deployment job may reuse the successful
+# backend verification of the identical checkout instead of redownloading
+# Surefire's dynamic provider inside Docker.
+ARG ACX_TESTS_ALREADY_VERIFIED=0
+RUN case "$ACX_TESTS_ALREADY_VERIFIED" in \
+    0) sh /usr/local/bin/acx-maven clean verify ;; \
+    1) sh /usr/local/bin/acx-maven -Dmaven.test.skip=true clean package ;; \
+    *) echo "ACX_TESTS_ALREADY_VERIFIED must be 0 or 1" >&2; exit 1 ;; \
+    esac
 
 FROM eclipse-temurin:25-jre-noble
 RUN apt-get update && apt-get install -y --no-install-recommends fonts-wqy-zenhei fontconfig python3 python3-venv && rm -rf /var/lib/apt/lists/*
