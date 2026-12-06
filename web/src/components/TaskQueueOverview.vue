@@ -7,7 +7,7 @@ let generation=0,pending=true
 onUnmounted(()=>generation++)
 const fmt=(n:number)=>n.toLocaleString('zh-CN')
 function valid(r:TaskQueueSummary){
- return r&&[r.total,r.draft,r.ready,r.running,r.completed,r.failed,r.cancelled,r.activeNodes,r.expiredNodes,r.nodeLimit].every(n=>Number.isSafeInteger(n)&&n>=0)&&r.nodeLimit>0&&r.draft+r.ready+r.running+r.completed+r.failed+r.cancelled===r.total&&typeof r.asOf==='string'&&!!r.asOf
+ return r&&[r.total,r.draft,r.ready,r.running,r.reviewRequired??0,r.completed,r.failed,r.cancelled,r.activeNodes,r.expiredNodes,r.nodeLimit].every(n=>Number.isSafeInteger(n)&&n>=0)&&r.nodeLimit>0&&r.draft+r.ready+r.running+(r.reviewRequired??0)+r.completed+r.failed+r.cancelled===r.total&&typeof r.asOf==='string'&&!!r.asOf
 }
 async function refresh(){
  if(props.busy||working.value){pending=true;return}
@@ -24,7 +24,7 @@ watch(()=>[props.busy,props.revision],([busy],previous)=>{if(!previous||previous
  <p v-if="issue" class="info" role="status">{{report?'刷新失败，保留上次快照：':'读取队列失败：'}}{{issue}}</p>
  <div v-if="report">
   <div class="queue-kpis"><div><small>任务总数</small><strong>{{fmt(report.total)}}</strong></div><div><small>等待调度</small><strong>{{fmt(report.ready)}}</strong></div><div><small>执行中</small><strong>{{fmt(report.running)}}</strong></div><div><small>已完成</small><strong>{{fmt(report.completed)}}</strong></div></div>
-  <div class="queue-secondary"><div><span>待审批</span><b>{{fmt(report.draft)}}</b></div><div><span>失败</span><b>{{fmt(report.failed)}}</b></div><div><span>取消</span><b>{{fmt(report.cancelled)}}</b></div><div><span>有效执行租约</span><b>{{fmt(report.activeNodes)}}</b></div></div>
+  <div class="queue-secondary"><div><span>待审批</span><b>{{fmt(report.draft)}}</b></div><div><span>待验收</span><b>{{fmt(report.reviewRequired??0)}}</b></div><div><span>失败</span><b>{{fmt(report.failed)}}</b></div><div><span>取消</span><b>{{fmt(report.cancelled)}}</b></div><div><span>有效执行租约</span><b>{{fmt(report.activeNodes)}}</b></div></div>
   <p v-if="report.expiredNodes>0" class="queue-alert" role="status">发现 {{fmt(report.expiredNodes)}} 个过期或状态异常的执行租约。请核对任务详情；统计不触发重试，也不代表供应商请求已停止。</p>
   <div class="lease-capacity"><div><b>共享数据库调度容量</b><small>有效节点租约 · 不含外部请求或评测</small></div><strong>{{fmt(report.activeNodes)}} / {{fmt(report.nodeLimit)}}</strong><progress :value="Math.min(report.activeNodes,report.nodeLimit)" :max="report.nodeLimit" aria-label="任务节点租约容量"></progress><small v-if="report.activeNodes>report.nodeLimit">现有租约超过新版容量，不再新增派发，等待释放。</small><small v-else-if="report.activeNodes===report.nodeLimit">容量已满，等待节点释放。</small></div>
   <small class="queue-time">快照：{{report.asOf}}</small>

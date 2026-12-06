@@ -140,6 +140,10 @@ jobs:
           pull: true
           load: true
           tags: acx-platform:ci
+          # This job requires backend, frontend and LangGraph to pass on the same checkout.
+          # The production-image runtime smoke below is still mandatory.
+          build-args: |
+            ACX_TESTS_ALREADY_VERIFIED=1
           cache-from: type=gha,scope=acx-production
           cache-to: type=gha,scope=acx-production,mode=max,ignore-error=true
       - uses: actions/setup-python@v5

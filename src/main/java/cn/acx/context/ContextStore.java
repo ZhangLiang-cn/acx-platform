@@ -142,6 +142,24 @@ public class ContextStore {
         if(terms.isEmpty())return new SearchResult(List.of(),0,0,0);
         return diversifyDetailed(rank(candidates(knowledge,memory),query));
     }
+    /**
+     * Bounded, local-only candidate scan for exact evidence mode. BM25 top-k can omit a conflicting
+     * source. The verifier requires a statement in the body, not merely a title or word overlap.
+     */
+    public record ExactSource(UUID id,String kind,String title,String source,String text) {}
+    public List<ExactSource> exactEvidenceCandidates(String subject,boolean knowledge,boolean memory){
+        if(subject==null||subject.isBlank()||subject.length()>64||(!knowledge&&!memory))return List.of();
+        // Scan whole bounded documents, so a chunk boundary cannot erase a qualifier.
+        return jdbc.query("""
+            SELECT i.id,i.kind,i.title,i.source,i.content
+            FROM acx_retrievable_context_items i
+            WHERE ((i.kind='KNOWLEDGE' AND ?) OR (i.kind='MEMORY' AND ?))
+              AND (strpos(lower(i.content), lower(?))>0 OR strpos(lower(i.title), lower(?))>0)
+            ORDER BY i.id
+            LIMIT 101
+            """,(rs,n)->new ExactSource(rs.getObject(1,UUID.class),rs.getString(2),rs.getString(3),rs.getString(4),rs.getString(5)),
+            knowledge,memory,subject,subject);
+    }
     List<Hit> candidates(boolean knowledge,boolean memory){
         return jdbc.query("""
             SELECT i.id,i.kind,i.title,i.source,c.chunk_index,c.content

@@ -19,6 +19,7 @@ public class TaskController {
     @GetMapping("/artifacts") public Object artifacts(@RequestParam(defaultValue="") String search,@RequestParam(defaultValue="0") int page){return artifacts.list(search,page);}
     @GetMapping("/{id}") public Object detail(@PathVariable UUID id){return service.detail(id);}
     @PostMapping("/{id}/approve") public Object approve(@PathVariable UUID id){return service.approve(id);}
+    @PostMapping("/{id}/accept") public Object accept(@PathVariable UUID id,@RequestBody TaskService.Acceptance acceptance){return service.accept(id,acceptance);}
     @PostMapping("/{id}/retry") public Object retry(@PathVariable UUID id){return service.retry(id);}
     @PostMapping("/{id}/artifact") public Object materialize(@PathVariable UUID id){return artifacts.ensure(id);}
     @GetMapping("/{id}/artifact") public Object artifact(@PathVariable UUID id){return artifacts.metadata(id);}

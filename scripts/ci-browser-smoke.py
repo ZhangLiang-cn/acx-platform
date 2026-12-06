@@ -64,6 +64,37 @@ def main():
             assert page.evaluate("document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1")
             page.set_viewport_size({"width": 1440, "height": 960})
 
+            # This fixture intentionally has no generation model configured.
+            seeded = page.request.post(base + "/api/v1/context", headers={"X-ACX-Key": key}, data={
+                "kind": "KNOWLEDGE", "title": "Kestrel 采购审批规则", "source": "CI evidence fixture",
+                "content": "Kestrel 项目的采购审批期限为 27 天。"
+            })
+            assert seeded.ok
+            knowledge = page.get_by_role("button", name="知识库", exact=True)
+            knowledge.click()
+            expect(page.get_by_role("checkbox", name="仅按可核对的资料回答")).to_be_checked()
+            consent = page.get_by_role("checkbox", name="确认本次使用所选资料（普通模式可能发送给模型供应商）")
+            send = page.get_by_role("button", name="发送消息", exact=True)
+            for prompt, outcome in [
+                ("Kestrel 项目的采购审批期限是多少？", "SUPPORTED_EXACT"),
+                ("Juniper 项目的采购审批期限是多少？", "INSUFFICIENT_EVIDENCE"),
+            ]:
+                page.locator("#acx-prompt").fill(prompt)
+                expect(send).to_be_disabled()
+                consent.check()
+                expect(send).to_be_enabled()
+                with page.expect_response(lambda response: response.url.endswith("/api/v1/acx/chat")) as evidence_event:
+                    send.click()
+                report = evidence_event.value.json()
+                assert evidence_event.value.ok and report["evidenceStatus"] == outcome and report["calls"] == 0
+                if outcome == "SUPPORTED_EXACT":
+                    assert report["content"] == "27天" and report["references"][0]["id"] == seeded.json()["id"]
+                    expect(page.get_by_text("字段已核对", exact=True)).to_be_visible()
+                else:
+                    assert report.get("references", []) == []
+                    expect(page.get_by_text("证据不足", exact=True)).to_be_visible()
+            page.get_by_role("button", name="新建对话", exact=True).click()
+            knowledge.click()
             page.screenshot(path=str(output / "chat-workbench.png"), full_page=True)
             nav = page.get_by_role("complementary", name="工作空间导航")
             nav.get_by_role("button", name="工作台", exact=True).click()

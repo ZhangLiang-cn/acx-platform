@@ -7,9 +7,13 @@ import org.springframework.web.server.ResponseStatusException;
 /** Strict, bounded DAG format. No executable commands or tool dispatch. */
 public final class TaskPlan {
     public record Step(int number,List<Integer> dependencies,String instruction){}
+    private static final tools.jackson.databind.json.JsonMapper JSON=tools.jackson.databind.json.JsonMapper.builder()
+        .enable(tools.jackson.databind.DeserializationFeature.FAIL_ON_TRAILING_TOKENS)
+        .enable(tools.jackson.core.StreamReadFeature.STRICT_DUPLICATE_DETECTION).build();
     private TaskPlan(){}
     public static List<Step> parse(String raw){
         if(raw==null||raw.length()>8000||cn.acx.cognitive.OutputVerification.hasInvalidEncoding(raw))throw invalid();
+        if(raw.stripLeading().startsWith("["))return parseJson(raw);
         List<Step> steps=new ArrayList<>();
         for(String line:raw.strip().split("\\R")){
             if(line.isBlank())continue;
@@ -32,6 +36,27 @@ public final class TaskPlan {
             steps.add(new Step(n,List.copyOf(deps),instruction));
         }
         try{return validateGraph(steps);}catch(IllegalArgumentException e){throw invalid();}
+    }
+    private static List<Step> parseJson(String raw){
+        try{
+            var root=JSON.readTree(raw);
+            if(root==null||!root.isArray()||root.size()<2||root.size()>4)throw invalid();
+            var steps=new ArrayList<Step>();
+            for(var element:root){
+                if(!element.isObject()||element.size()!=3)throw invalid();
+                var n=element.path("number");
+                var deps=element.path("dependencies");
+                var instruction=element.path("instruction");
+                if(!n.isIntegralNumber()||!n.canConvertToInt()||!deps.isArray()||deps.size()>3||!instruction.isTextual())throw invalid();
+                var ids=new ArrayList<Integer>();
+                for(var d:deps){
+                    if(!d.isIntegralNumber()||!d.canConvertToInt())throw invalid();
+                    ids.add(d.intValue());
+                }
+                steps.add(new Step(n.intValue(),List.copyOf(ids),instruction.asText().strip()));
+            }
+            return validateGraph(steps);
+        }catch(tools.jackson.core.JacksonException|IllegalArgumentException e){throw invalid();}
     }
     /** Reused for persisted plans, not just newly generated model text. */
     static List<Step> validateGraph(List<Step> steps){

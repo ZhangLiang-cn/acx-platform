@@ -27,6 +27,66 @@ class TaskDatabaseTest {
         jdbc=new JdbcTemplate(ds);tx=new TransactionTemplate(new DataSourceTransactionManager(ds));
     }
     static ModelGateway.Answer answer(String content){return new ModelGateway.Answer(content,10L,8L,2L,"stop",1);}
+    @Test void malformedPlannerFallsBackWithoutSecondCallAndDraftRequiresHumanAcceptance(){
+        var model=mock(ModelGateway.class);
+        when(model.modelName("fixture")).thenReturn("test-model");
+        when(model.generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(768))).thenReturn(answer("unstructured text"));
+        when(model.generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(1024))).thenReturn(answer("facts"),answer("checked delivery"));
+        var service=new TaskService(jdbc,tx,model);
+        var created=service.create(new TaskService.Create("fallback test","Deliver text","fixture",null));
+        UUID id=(UUID)((java.util.Map<?,?>)created.get("task")).get("id");
+        try{
+            assertNull(service.claim());
+            assertTrue(created.get("events").toString().contains("PLAN_FALLBACK"));
+            verify(model,times(1)).generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(768));
+            service.approve(id);
+            service.execute(service.claim());
+            service.execute(service.claim());
+            assertEquals("REVIEW_REQUIRED",jdbc.queryForObject("SELECT state FROM acx_tasks WHERE id=?",String.class,id));
+            assertEquals(1,service.queueSummary().reviewRequired());
+            var artifacts=new TaskArtifactStore(jdbc,tx);
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,()->artifacts.ensure(id));
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,()->artifacts.read(id));
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.accept(id,new TaskService.Acceptance(false,"reviewed")));
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.accept(id,new TaskService.Acceptance(true,"")));
+            assertTrue(service.accept(id,new TaskService.Acceptance(true,"reviewed")).get("events").toString().contains("DELIVERABLE_ACCEPTED"));
+            assertEquals("COMPLETED",jdbc.queryForObject("SELECT state FROM acx_tasks WHERE id=?",String.class,id));
+            assertArrayEquals("checked delivery".getBytes(java.nio.charset.StandardCharsets.UTF_8),artifacts.read(id).content());
+            assertThrows(org.springframework.web.server.ResponseStatusException.class,()->service.accept(id,new TaskService.Acceptance(true,"duplicate")));
+            assertEquals(3,jdbc.queryForObject("SELECT calls FROM acx_tasks WHERE id=?",Integer.class,id));
+        }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}
+    }
+    @Test void preProviderCapacityDefersWithoutConsumingBudgetButUntypedFailureDoesNotRetry(){
+        var model=mock(ModelGateway.class);
+        when(model.modelName("fixture")).thenReturn("test-model");
+        when(model.generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(768))).thenReturn(answer("1|-|A\n2|1|B"));
+        when(model.generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(1024)))
+            .thenThrow(new ModelGateway.InferenceCapacityUnavailable("local capacity"))
+            .thenReturn(answer("facts"))
+            .thenThrow(new org.springframework.web.server.ResponseStatusException(org.springframework.http.HttpStatus.TOO_MANY_REQUESTS,"ambiguous response"));
+        var service=new TaskService(jdbc,tx,model);
+        UUID id=(UUID)((java.util.Map<?,?>)service.create(new TaskService.Create("capacity safely deferred","goal","fixture",null)).get("task")).get("id");
+        try{
+            service.approve(id);
+            var initial=service.claim();
+            service.execute(initial);
+            assertEquals("READY",jdbc.queryForObject("SELECT state FROM acx_tasks WHERE id=?",String.class,id));
+            assertEquals(1,jdbc.queryForObject("SELECT calls FROM acx_tasks WHERE id=?",Integer.class,id));
+            assertEquals(0,jdbc.queryForObject("SELECT attempt FROM acx_task_steps WHERE task_id=? AND step_no=1",Integer.class,id));
+            assertTrue(jdbc.queryForObject("SELECT not_before>clock_timestamp() FROM acx_task_steps WHERE task_id=? AND step_no=1",Boolean.class,id));
+            assertNull(service.claim());
+            assertEquals(0,jdbc.queryForObject("SELECT count(*) FROM acx_task_attempts WHERE task_id=?",Integer.class,id));
+            service.execute(initial);
+            verify(model,times(1)).generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(1024));
+            jdbc.update("UPDATE acx_task_steps SET not_before=clock_timestamp()-interval '1 second' WHERE task_id=? AND step_no=1",id);
+            var resumed=service.claim();assertNotEquals(initial.lease(),resumed.lease());
+            service.execute(resumed);
+            service.execute(service.claim());
+            assertEquals("FAILED",jdbc.queryForObject("SELECT state FROM acx_tasks WHERE id=?",String.class,id));
+            assertEquals(3,jdbc.queryForObject("SELECT calls FROM acx_tasks WHERE id=?",Integer.class,id));
+            assertNull(service.claim(),"unknown provider outcome requires manual retry");
+        }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}
+    }
     @Test void downstreamCorruptionBlocksAllDispatchAndApproval(){
         var model=mock(ModelGateway.class);
         when(model.modelName("fixture")).thenReturn("test-model");
@@ -114,7 +174,7 @@ class TaskDatabaseTest {
             assertNull(jdbc.queryForObject("SELECT completion_tokens FROM acx_task_steps WHERE task_id=? AND step_no=1",Long.class,id));
             assertEquals(280L,jdbc.queryForObject("SELECT completion_tokens FROM acx_task_attempts WHERE task_id=? AND step_no=1 AND attempt_no=1",Long.class,id));
             restored.execute(restored.claim());restored.execute(restored.claim());
-            assertEquals("COMPLETED",jdbc.queryForObject("SELECT state FROM acx_tasks WHERE id=?",String.class,id));
+            assertEquals("REVIEW_REQUIRED",jdbc.queryForObject("SELECT state FROM acx_tasks WHERE id=?",String.class,id));
             verify(model,times(3)).generateForModelName(eq("fixture"),eq("test-model"),anyList(),eq(256));
             var attempts=jdbc.queryForList("SELECT state FROM acx_task_attempts WHERE task_id=? ORDER BY step_no,attempt_no",String.class,id);
             assertEquals(List.of("FAILED","DONE","DONE"),attempts);
@@ -310,7 +370,7 @@ class TaskDatabaseTest {
             service.retry(id);
             service.execute(service.claim());
             service.execute(service.claim());
-            assertEquals("COMPLETED",jdbc.queryForObject("SELECT state FROM acx_tasks WHERE id=?",String.class,id));
+            assertEquals("REVIEW_REQUIRED",jdbc.queryForObject("SELECT state FROM acx_tasks WHERE id=?",String.class,id));
             assertEquals(4,jdbc.queryForObject("SELECT calls FROM acx_tasks WHERE id=?",Integer.class,id));
         }finally{jdbc.update("DELETE FROM acx_tasks WHERE id=?",id);}
     }

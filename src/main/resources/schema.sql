@@ -113,7 +113,7 @@ CREATE TABLE IF NOT EXISTS acx_tasks (
  goal TEXT NOT NULL,
  model_id TEXT NOT NULL,
  model_name TEXT NOT NULL,
- state TEXT NOT NULL CHECK(state IN ('DRAFT','READY','RUNNING','FAILED','COMPLETED','CANCELLED')),
+ state TEXT NOT NULL CHECK(state IN ('DRAFT','READY','RUNNING','FAILED','COMPLETED','CANCELLED','REVIEW_REQUIRED')),
  expected TEXT,
  calls INTEGER NOT NULL DEFAULT 1 CHECK(calls BETWEEN 1 AND 9),
  tokens BIGINT,
@@ -121,6 +121,8 @@ CREATE TABLE IF NOT EXISTS acx_tasks (
  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
  updated_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+ALTER TABLE acx_tasks DROP CONSTRAINT IF EXISTS acx_tasks_state_check;
+ALTER TABLE acx_tasks ADD CONSTRAINT acx_tasks_state_check CHECK(state IN ('DRAFT','READY','RUNNING','FAILED','COMPLETED','CANCELLED','REVIEW_REQUIRED'));
 ALTER TABLE acx_tasks ADD COLUMN IF NOT EXISTS config_fingerprint VARCHAR(64);
 ALTER TABLE acx_tasks ADD COLUMN IF NOT EXISTS node_output_tokens INTEGER NOT NULL DEFAULT 1024 CHECK(node_output_tokens IN (256,512,1024,2048));
 CREATE TABLE IF NOT EXISTS acx_task_steps (
@@ -139,6 +141,7 @@ CREATE TABLE IF NOT EXISTS acx_task_steps (
  PRIMARY KEY(task_id,step_no)
 );
 ALTER TABLE acx_task_steps ADD COLUMN IF NOT EXISTS completion_tokens BIGINT CHECK(completion_tokens>=0);
+ALTER TABLE acx_task_steps ADD COLUMN IF NOT EXISTS not_before TIMESTAMPTZ;
 CREATE TABLE IF NOT EXISTS acx_task_attempts (
  task_id UUID NOT NULL,
  step_no INTEGER NOT NULL,
